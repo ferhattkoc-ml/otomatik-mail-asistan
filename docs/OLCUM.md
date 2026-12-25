@@ -33,10 +33,13 @@ Test kümesinde 22 mail için 22 model çağrısı, 30.007 girdi + 1.656 çıkt�
 
 ## Diğer sektör profilleri
 
-Ayakkabı, matbaa, telefon aksesuarı, mobilya ve otomotiv profilleri **ölçülmedi**. Her biri için yalnız 8 sentetik demo maili Anthropic claude-haiku-5-5 ile bir kez işlendi ve yanıtlar kaydedildi (`scripts/demo_kaydet.sh`). Demoda görülen sınırlar:
+Ayakkabı, matbaa, telefon aksesuarı, mobilya ve otomotiv profilleri **ölçülmedi**. Her biri için yalnız 9 sentetik demo maili (biri çekimli yazımlı) Anthropic claude-haiku-5-5 ile bir kez işlendi ve yanıtlar kaydedildi (`scripts/demo_kaydet.sh`).
 
-- Doğrulayıcı, modelin çıkardığı değerin mailde aynen geçmesini ister. Türkçe çekimli yazım ("yemek masanızın") değeri ("yemek masası") eşleştirmeyeyince mail güvenli biçimde insana devredilir; yanlış cevap gitmez ama otomatik cevap da gitmez.
-- Serbest metin alanlarda katalogla eşleşme birebirdir. Model "ön fren balatası" yerine "fren balatası" çıkarırsa ürün bulunamaz; bu yüzden örnek katalogda parça adları yalın tutuldu.
+Çekim ekleri: Türkçe çekimli yazım ("yemek masanızın", "Egea'nın rüzgarlığı", "ayakkabıyı") hem değer doğrulamasında hem katalog eşleşmesinde hem sözlük çözümlemede ortak bir kök anahtarıyla (`src/posta/turkish.py`) karşılaştırılır. Kök bulucu sözlüksüz ve bilerek basittir: yaygın hâl/iyelik/çoğul eklerini soyar, geriye en az 4 harf bırakır, rakamlı belirteçlere (M4, 9x5, 42) dokunmaz. Sınırları:
+
+- İki farklı sözcük aynı köke inebilir; bu yüzden yalnız metin alanlarında kullanılır, sayı, birim ve ürün kodu kesin eşleşir.
+- Ek dışı farklar (eş anlamlı, kısaltma, yazım hatası) için sözlük (`esanlamlilar`) gerekir. Model sözcüğü eksik çıkarırsa ("ön fren balatası" yerine "fren balatası") eşleşme yine olmaz.
+- Bu düzeltme demo maillerinde ve birim testlerde doğrulandı; gerçek posta üzerinde ölçülmedi.
 
 ## Ölçülmeyenler
 

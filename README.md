@@ -14,7 +14,7 @@ Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yam
 | `telefon_aksesuar` | Telefon aksesuarı | marka, model, aksesuar türü |
 | `mobilya` | Mobilya | genişlik (cm/m dönüşümü), renk |
 
-Her sektörde 8 örnek mail ve kayıtlı model yanıtları vardır; `posta demo --profil <ad>` API anahtarı olmadan baştan sona çalışır. Örnek kataloglardaki ürün ve fiyatlar uydurmadır. Anlama başarısı **yalnız vida profilinde ölçüldü** ([docs/OLCUM.md](docs/OLCUM.md)); diğer sektörlerde ölçüm yoktur, demo yanıtları sentetik maillerle bir kez kaydedilmiştir. Kendi sektörünüz için bunlardan birini kopyalayıp düzenleyin.
+Her sektörde 8-9 örnek mail ve kayıtlı model yanıtları vardır; `posta demo --profil <ad>` API anahtarı olmadan baştan sona çalışır. Örnek kataloglardaki ürün ve fiyatlar uydurmadır. Anlama başarısı **yalnız vida profilinde ölçüldü** ([docs/OLCUM.md](docs/OLCUM.md)); diğer sektörlerde ölçüm yoktur, demo yanıtları sentetik maillerle bir kez kaydedilmiştir. Kendi sektörünüz için bunlardan birini kopyalayıp düzenleyin.
 
 > Durum: 0.1, ilk sürüm. Yalnız Türkçe. Gerçek posta kutusuyla üretimde denenmedi; ölçümler sentetik veriyledir ([docs/OLCUM.md](docs/OLCUM.md)).
 

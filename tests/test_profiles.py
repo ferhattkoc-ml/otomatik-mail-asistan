@@ -66,3 +66,19 @@ def test_demo_replays_for_every_profile(name, capsys):
     assert main(["demo", "--profil", name]) == 0
     out = capsys.readouterr().out
     assert out.count("GELEN") >= 8 and out.count("ASİSTAN") == out.count("GELEN")
+
+
+@pytest.mark.parametrize("name,fields,code", [
+    ("oto_yedek_parca", {"marka": "Fiat", "model": "Egea", "parca": "rüzgarlığı"}, "EGE-RZG-01"),
+    ("oto_yedek_parca", {"model": "Egea'nın", "parca": "paspasları"}, "EGE-PSP-01"),
+    ("mobilya", {"urun": "yemek masanızın", "renk": "cevizi", "genislik_cm": "180"}, "MBL-YMS-180-CVZ"),
+    ("ayakkabi", {"tur": "spor ayakkabıyı", "numara": "41", "renk": "siyahı"}, "AYK-SPR-41-SYH"),
+])
+def test_inflected_words_still_find_the_catalog_item(name, fields, code):
+    """Müşterinin çekimli yazdığı sözcük (rüzgarlığı, masanızın) kataloğun yalın değeriyle eşleşir."""
+    from posta.catalog_source import SqliteCatalog
+    from posta.query import ItemStatus, query_item
+
+    profile = load_profile(ROOT / "profiles" / f"{name}.yaml")
+    result = query_item(profile, SqliteCatalog.from_profile(profile), fields)
+    assert result.status is ItemStatus.MATCH and result.match is not None and result.match.code == code

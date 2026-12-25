@@ -1,0 +1,13 @@
+{
+  "message_id": "<09_cekimli@ornek.test>",
+  "sender": "hakan.demir@musteri-i.com",
+  "sender_name": "Hakan Demir",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Fiyat",
+  "text": "Merhaba,\nSiyah spor ayakkabıyı 41 numara olarak sizde bulabilir miyim, fiyatı nedir?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

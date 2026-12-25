@@ -17,7 +17,7 @@ from datetime import date
 from typing import Mapping, Protocol
 
 from .catalog import Catalog, Item, LoadResult, load_catalog
-from .prefilter import _fold
+from .turkish import match_key
 from .profile import Profile
 
 Criteria = Mapping[str, "str | float"]
@@ -87,7 +87,7 @@ class SqliteCatalog:
                 if not isinstance(value, str):
                     raise ValueError(f"{name}: metin bekleniyor")
                 clauses.append(f"f_{name} = ?")
-                params.append(_fold(value).strip())
+                params.append(match_key(value))
             elif name in self._number:
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     raise ValueError(f"{name}: sayı bekleniyor")
@@ -117,7 +117,7 @@ class SqliteCatalog:
                 row.append(float(v) if v is not None else None)
             for n in text:
                 v = item.values.get(n)
-                row.append(_fold(str(v)).strip() if v is not None else None)
+                row.append(match_key(str(v)) if v is not None else None)
             rows.append(row)
         marks = ", ".join("?" for _ in names)
         with self._lock:

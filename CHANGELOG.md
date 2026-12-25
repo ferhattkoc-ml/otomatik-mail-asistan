@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Türkçe çekim eklerine dayanıklı eşleşme: "yemek masanızın", "Egea'nın rüzgarlığı", "ayakkabıyı" gibi çekimli yazımlar artık değer doğrulamasında reddedilmiyor, katalogda ve sözlükte yalın değerle eşleşiyor (`turkish.py`, sözlüksüz basit kök bulucu; rakamlı belirteçler ve kısa sözcükler korunur). Her demo sektörüne çekimli yazımlı bir mail eklendi.
+
 - Beş yeni sektörün her birine 8 örnek mail ve kayıtlı model yanıtı eklendi; `posta demo --profil <ad>` hepsinde çalışır (testli). Yanıt kaydı için `scripts/demo_kaydet.sh`. Yeni profillerin anlama ölçümü yapılmadı (docs/OLCUM.md).
 
 - Hazır sektör profilleri: ayakkabı, matbaa, telefon aksesuarı, mobilya (otomotiv ve öncekilerle yedi). `posta profiller` listeler; `--profil` kısa ad kabul eder; Docker'da `POSTA_PROFIL`. Her profilin örnek kataloğu ve testi var.

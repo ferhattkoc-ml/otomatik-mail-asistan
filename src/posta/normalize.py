@@ -23,6 +23,7 @@ from fractions import Fraction
 
 from .catalog import parse_decimal
 from .prefilter import _fold
+from .turkish import stem
 from .profile import FieldSpec, Profile
 
 
@@ -104,6 +105,10 @@ class _TextIndex:
         for suffix in ("lar", "ler"):
             if token.endswith(suffix) and token[: -len(suffix)] in self.vocab:
                 return token[: -len(suffix)], False
+        # Çekimli yazım ("rüzgarlığı", "masanızın"): kökü sözlükteki bir sözcüğün köküyle aynıysa onu al.
+        rooted = {v for v in self.vocab if stem(v) == stem(token)}
+        if rooted:
+            return min(rooted, key=lambda v: (len(v), v)), False
         if len(token) >= 5:
             near = [v for v in self.long_vocab if _edit_distance_le1(token, v)]
             if len(near) == 1:

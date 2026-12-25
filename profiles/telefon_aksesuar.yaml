@@ -5,6 +5,7 @@ alanlar:
   - ad: marka
     etiket: Marka
     soru: "Telefonun markası (Apple, Samsung, Xiaomi)?"
+    ipucu: 'Marka açıkça yazılmasa da model adından anlaşılıyorsa (iPhone, Galaxy, Redmi) o sözcüğü marka olarak yaz.'
     tip: metin
     zorunlu: true
     esanlamlilar:
