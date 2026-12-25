@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..handoff import give_back, take_over
+from ..mailbox import MailboxConfig, check_mailbox
 from ..mailqueue import MailQueue
 from ..notifications import Notifier, validate_webhook_url
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
@@ -89,6 +90,18 @@ class UserUpdateBody(BaseModel):
     active: bool | None = None
 
 
+class MailboxBody(BaseModel):
+    imap_host: str = Field(max_length=253)
+    smtp_host: str = Field(max_length=253)
+    username: str = Field(max_length=254)
+    password: str = Field(default="", max_length=256)  # boşsa kayıtlı parola korunur
+    from_address: str = Field(default="", max_length=254)
+    from_name: str = Field(default="", max_length=100)
+    imap_port: int = 993
+    smtp_port: int = 465
+    folder: str = Field(default="INBOX", max_length=100)
+
+
 class WebhookBody(BaseModel):
     url: str = Field(max_length=512)
 
@@ -121,6 +134,8 @@ def create_app(
     catalog: ManagedCatalog | None = None,
     master_key: str | None = None,
     provider_transport: Transport | None = None,
+    mailbox_imap=None,
+    mailbox_smtp=None,
     environ: dict[str, str] | None = None,
     cookie_secure: bool = True,
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -467,6 +482,8 @@ def create_app(
             "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model,
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
             "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
+            "mailbox": {"values": settings.mailbox_values(), "password_set": settings.mailbox_password_set(),
+                        "last": settings.get("mailbox_last", "")},
             "webhook": {"set": bool(settings.webhook_host()), "host": settings.webhook_host(),
                         "last": settings.get("webhook_last", "")},
             "auto_send": {"enabled": auto.enabled, "delay_seconds": auto.delay_seconds,
@@ -507,6 +524,32 @@ def create_app(
         return _settings_view()
 
     notifier = Notifier(conn)
+
+    @app.put("/api/settings/mailbox")
+    def set_mailbox(body: MailboxBody, user: str = Depends(admin_guard)) -> dict:
+        values = body.model_dump(exclude={"password"})
+        _secrets_guard(lambda: settings.set_mailbox(values, body.password))
+        audit.add(clock(), user, "settings.mailbox", body.imap_host, "", "kaydedildi")  # parola yazılmaz
+        return _settings_view()
+
+    @app.delete("/api/settings/mailbox")
+    def delete_mailbox(user: str = Depends(admin_guard)) -> dict:
+        if not settings.delete_mailbox():
+            raise HTTPException(404, "kayıtlı mail kutusu yok")
+        audit.add(clock(), user, "settings.mailbox", "", "kaydedildi", "silindi")
+        return _settings_view()
+
+    @app.post("/api/settings/mailbox/test")
+    def test_mailbox(user: str = Depends(admin_guard)) -> dict:
+        """IMAP ve SMTP'de oturum açar; mail okumaz, göndermez."""
+        config = _secrets_guard(settings.mailbox_config)
+        if config is None:
+            raise HTTPException(409, "mail kutusu bilgileri girilmemiş")
+        kwargs = {"imap": mailbox_imap, "smtp": mailbox_smtp} if mailbox_imap and mailbox_smtp else {}
+        ok, message = check_mailbox(config, **kwargs)
+        settings.put("mailbox_last", f"{clock().isoformat(timespec='minutes')} · {'bağlantı çalışıyor' if ok else message}")
+        audit.add(clock(), user, "settings.mailbox_test", config.imap_host, "", "başarılı" if ok else "başarısız")
+        return {"ok": ok, "message": message}
 
     def _webhook_url() -> str:
         url = _secrets_guard(settings.webhook)

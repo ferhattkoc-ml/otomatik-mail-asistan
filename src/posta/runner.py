@@ -15,6 +15,7 @@ from datetime import datetime
 
 from .compose import compose_handoff, usable_name
 from .mail_io import MailSender, MailSource, build_outgoing
+from .mailbox import MailboxError
 from .mailqueue import MailQueue
 from .pipeline import Outcome, Pipeline, Result
 from .policy import FailureAction, RetryPolicy, classify_failure
@@ -32,6 +33,7 @@ class RunSummary:
     sent: int = 0
     send_retry: int = 0
     send_failed: int = 0
+    fetch_error: str = ""  # kutuya ulaşılamadıysa kısa neden (parola/ayrıntı içermez); kuyruk yine işlenir
 
 
 class Runner:
@@ -46,7 +48,11 @@ class Runner:
         s = RunSummary()
         self.p.outbox.recover_stuck(now)
 
-        for email in self.source.fetch(self.fetch_limit):
+        try:
+            fetched = self.source.fetch(self.fetch_limit)
+        except MailboxError as exc:  # kutu kapalı/parola yanlış: bekleyen mailler yine işlenir ve giden kutusu boşalır
+            fetched, s.fetch_error = [], str(exc)
+        for email in fetched:
             s.fetched += 1
             if self.queue.enqueue(email, now).duplicate:
                 s.duplicates += 1

@@ -156,6 +156,58 @@ class SettingsStore:
     def delete_webhook(self) -> bool:
         return bool(self.conn.execute("DELETE FROM app_secret WHERE name='webhook_url'").rowcount)
 
+    # --- mail kutusu (IMAP/SMTP) ------------------------------------------------
+
+    _MAILBOX_FIELDS = ("imap_host", "imap_port", "smtp_host", "smtp_port", "username", "from_address", "from_name", "folder")
+
+    def set_mailbox(self, values: dict[str, object], password: str | None) -> None:
+        """Parola boşsa kayıtlı parola korunur. Değerler `MailboxConfig` ile doğrulanır; parola ayrı, şifreli saklanır."""
+        import json
+
+        from .mailbox import MailboxConfig
+
+        fernet = self._need()
+        known = {k: values[k] for k in self._MAILBOX_FIELDS if k in values and values[k] not in (None, "")}
+        pw = password or self._mailbox_password()
+        if not pw:
+            raise ValueError("parola gerekli")
+        MailboxConfig(password=pw, **known)  # doğrulama; hata ValueError olarak çıkar
+        self.put("mailbox", json.dumps(known, ensure_ascii=False))
+        if password:
+            self.conn.execute(
+                "INSERT INTO app_secret(name, ciphertext, last4) VALUES ('mailbox_password',?,'') "
+                "ON CONFLICT(name) DO UPDATE SET ciphertext=excluded.ciphertext", (fernet.encrypt(password.encode("utf-8")),))
+
+    def _mailbox_password(self) -> str | None:
+        row = self.conn.execute("SELECT ciphertext FROM app_secret WHERE name='mailbox_password'").fetchone()
+        if row is None:
+            return None
+        try:
+            return self._need().decrypt(bytes(row["ciphertext"])).decode("utf-8")
+        except InvalidToken as exc:
+            raise SecretsUnavailable("kayıtlı mail parolası çözülemedi") from exc
+
+    def mailbox_values(self) -> dict[str, object] | None:
+        """Parolasız ayarlar (ekranda gösterilebilir); yoksa None."""
+        import json
+
+        raw = self.get("mailbox", "")
+        return json.loads(raw) if raw else None
+
+    def mailbox_config(self):
+        """Çalıştırıcının kullanacağı tam yapılandırma; ayar veya parola yoksa None."""
+        from .mailbox import MailboxConfig
+
+        values, pw = self.mailbox_values(), self._mailbox_password()
+        return MailboxConfig(password=pw, **values) if values and pw else None
+
+    def mailbox_password_set(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='mailbox_password'").fetchone() is not None
+
+    def delete_mailbox(self) -> bool:
+        self.conn.execute("DELETE FROM app_secret WHERE name='mailbox_password'")
+        return bool(self.conn.execute("DELETE FROM app_setting WHERE key='mailbox'").rowcount)
+
     # --- sağlayıcı seçimi -------------------------------------------------
 
     def provider(self) -> tuple[str, str]:

@@ -64,6 +64,54 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <h2>Mail kutusu</h2>
+      <form className="card" onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const body = Object.fromEntries(f.entries());
+        void run(() => send("PUT", "/api/settings/mailbox", { ...body, imap_port: Number(body.imap_port), smtp_port: Number(body.smtp_port) }),
+                 "Mail kutusu ayarları kaydedildi (parola şifreli).");
+      }}>
+        <div className="formgrid">
+          <div className="field"><label htmlFor="imap_host">IMAP sunucusu</label>
+            <input id="imap_host" name="imap_host" defaultValue={String(s.mailbox.values?.imap_host ?? "")} placeholder="imap.firma.com" required /></div>
+          <div className="field"><label htmlFor="imap_port">IMAP portu (TLS)</label>
+            <input id="imap_port" name="imap_port" type="number" defaultValue={Number(s.mailbox.values?.imap_port ?? 993)} required /></div>
+          <div className="field"><label htmlFor="smtp_host">SMTP sunucusu</label>
+            <input id="smtp_host" name="smtp_host" defaultValue={String(s.mailbox.values?.smtp_host ?? "")} placeholder="smtp.firma.com" required /></div>
+          <div className="field"><label htmlFor="smtp_port">SMTP portu (465 TLS, 587 STARTTLS)</label>
+            <input id="smtp_port" name="smtp_port" type="number" defaultValue={Number(s.mailbox.values?.smtp_port ?? 465)} required /></div>
+          <div className="field"><label htmlFor="username">Kullanıcı adı</label>
+            <input id="username" name="username" autoComplete="off" defaultValue={String(s.mailbox.values?.username ?? "")} required /></div>
+          <div className="field"><label htmlFor="password">Parola (uygulama şifresi)</label>
+            <input id="password" name="password" type="password" autoComplete="new-password" required={!s.mailbox.password_set}
+                   placeholder={s.mailbox.password_set ? "kayıtlı, değiştirmek için yazın" : ""} /></div>
+          <div className="field"><label htmlFor="from_address">Gönderen adresi (boşsa kullanıcı adı)</label>
+            <input id="from_address" name="from_address" defaultValue={String(s.mailbox.values?.from_address ?? "")} /></div>
+          <div className="field"><label htmlFor="from_name">Gönderen adı</label>
+            <input id="from_name" name="from_name" defaultValue={String(s.mailbox.values?.from_name ?? "")} /></div>
+          <div className="field"><label htmlFor="folder">Gelen klasörü</label>
+            <input id="folder" name="folder" defaultValue={String(s.mailbox.values?.folder ?? "INBOX")} /></div>
+        </div>
+        <div className="actions">
+          <button className="primary" type="submit" disabled={busy || !s.secrets.ready}>Kaydet</button>
+          {s.mailbox.values && <>
+            <button type="button" disabled={busy} onClick={async () => {
+              setBusy(true); setError(""); setMessage("");
+              try { const r = await send<{ ok: boolean; message: string }>("POST", "/api/settings/mailbox/test", {}); (r.ok ? setMessage : setError)(r.message); await load(); }
+              catch { setError("Deneme yapılamadı."); }
+              setBusy(false);
+            }}>Bağlantıyı dene</button>
+            <button type="button" disabled={busy} onClick={() => confirm("Mail kutusu bilgileri silinsin mi?") && run(() => send("DELETE", "/api/settings/mailbox", {}), "Mail kutusu silindi.")}>Sil</button>
+          </>}
+        </div>
+        {s.mailbox.last && <p className="hint">Son deneme: {s.mailbox.last}</p>}
+        <p className="hint">
+          Bağlantı yalnız şifreli kurulur (TLS/STARTTLS). Gmail ve Microsoft 365 için uygulama şifresi gerekir; OAuth ile bağlantı ayrı bir adımdır.
+          Deneme yalnız oturum açar, mail okumaz ve göndermez. Kutudaki kendi gönderdiğiniz mailler işlenmez.
+        </p>
+      </form>
+
       <h2>Bildirim webhook'u</h2>
       <form className="card" onSubmit={(e) => {
         e.preventDefault();

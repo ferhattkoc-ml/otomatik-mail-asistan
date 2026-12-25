@@ -133,6 +133,7 @@ export type Settings = {
   provider: string; model: string;
   providers: { id: string; label: string; default_model: string; key_set: boolean; key_last4: string }[];
   secrets: { ready: boolean; problem: string };
+  mailbox: { values: Record<string, string | number> | null; password_set: boolean; last: string };
   webhook: { set: boolean; host: string; last: string };
   auto_send: { enabled: boolean; delay_seconds: number; intents: string[]; note: string };
 };
