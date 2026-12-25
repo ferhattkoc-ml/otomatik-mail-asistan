@@ -133,6 +133,7 @@ export type Settings = {
   provider: string; model: string;
   providers: { id: string; label: string; default_model: string; key_set: boolean; key_last4: string }[];
   secrets: { ready: boolean; problem: string };
+  company_name: string;
   mailbox: { values: Record<string, string | number> | null; password_set: boolean; last: string };
   webhook: { set: boolean; host: string; last: string };
   auto_send: { enabled: boolean; delay_seconds: number; intents: string[]; note: string };
@@ -140,3 +141,11 @@ export type Settings = {
 
 export type Notice = { key: string; kind: string; label: string; ref: string; since: number };
 export type Notices = { count: number; items: Notice[] };
+
+export type Health = {
+  state: "baslamadi" | "calisiyor" | "ayar_eksik" | "hata" | "durdu"; note: string; heartbeat_at: number; last_run_at: number;
+  last_mail_at: number; fetch_error: string; runs: number; processed: number; failed_sends: number; missing_settings: string[];
+};
+export const HEALTH_LABEL: Record<string, string> = {
+  baslamadi: "Asistan hiç başlamadı", calisiyor: "Asistan çalışıyor", ayar_eksik: "Ayar eksik", hata: "Asistan hata verdi", durdu: "Asistan durdu",
+};

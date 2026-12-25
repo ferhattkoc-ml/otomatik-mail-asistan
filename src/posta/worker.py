@@ -1,0 +1,160 @@
+"""Çalıştırıcı süreç (11.2): panelde girilen ayarlarla gerçek posta kutusunu işler.
+
+Her turda ayarlar yeniden okunur: panelden model/anahtar veya mail kutusu değişince süreç yeniden başlatılmadan geçerli olur.
+Ayar eksikse (model anahtarı, mail kutusu, firma adı) tur atlanır, durum `ayar_eksik` olarak kaydedilir ve panelde görünür;
+hiçbir mail işlenmez/okunmaz. Her turun sonunda nabız yazılır ve gerekirse webhook bildirimi gönderilir.
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+import threading
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Callable, Mapping
+
+from .catalog_source import CatalogSource
+from .conversation import ConversationSettings
+from .health import WorkerStatus
+from .mail_io import MailSender, MailSource
+from .mailbox import ImapSource, MailboxConfig, SmtpSender
+from .mailqueue import MailQueue
+from .model_client import MeteredClient, ModelClient
+from .notifications import Notifier
+from .outbox import Outbox
+from .pipeline import Pipeline, PipelineConfig
+from .policy import AutoSendSettings
+from .profile import Profile
+from .providers import Transport, make_client
+from .limits import RateLimiter
+from .runner import RunSummary, Runner
+from .settings_store import SecretsUnavailable, SettingsStore
+from .compose import ReplySettings
+from .stats import OutcomeLog, SqliteUsageLog
+from .store import SqliteConversationStore, SqliteRequestStore
+from .templates import Templates
+
+
+class Worker:
+    def __init__(self, conn, profile: Profile, templates: Templates, catalog: CatalogSource, *,
+                 environ: Mapping[str, str] | None = None, master_key: str | None = None,
+                 provider_transport: Transport | None = None,
+                 source: MailSource | None = None, sender: MailSender | None = None, model: ModelClient | None = None,
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
+        self.conn, self.profile, self.templates, self.catalog = conn, profile, templates, catalog
+        self.env = dict(os.environ if environ is None else environ)
+        self.settings = SettingsStore(conn, master_key)
+        self.status = WorkerStatus(conn)
+        self.notifier = Notifier(conn)
+        self.provider_transport = provider_transport
+        self._source, self._sender, self._model, self.clock = source, sender, model, clock
+        self._imap_cache: tuple[MailboxConfig, ImapSource] | None = None
+
+    # --- kurulum ----------------------------------------------------------------
+
+    def _missing(self) -> tuple[list[str], MailboxConfig | None]:
+        """Eksik ayarların adları ve (varsa) mail kutusu yapılandırması."""
+        missing: list[str] = []
+        mailbox = None
+        if self._source is None or self._sender is None:
+            mailbox = self.settings.mailbox_config()
+            if mailbox is None:
+                missing.append("mail kutusu")
+        if self._model is None and self.settings.provider_config() is None:
+            missing.append("model API anahtarı")
+        if not self.settings.get("company_name", "").strip():
+            missing.append("firma adı")
+        return missing, mailbox
+
+    def _imap(self, config: MailboxConfig) -> ImapSource:
+        if self._imap_cache is None or self._imap_cache[0] != config:  # ayar değişince yeni; değişmediyse "okundu" kuyruğu korunur
+            self._imap_cache = (config, ImapSource(config))
+        return self._imap_cache[1]
+
+    def _budget(self) -> Decimal | None:
+        raw = self.env.get("POSTA_GUNLUK_BUTCE", "").strip()
+        if not raw:
+            return None
+        try:
+            value = Decimal(raw)
+        except InvalidOperation:
+            return None
+        return value if value > 0 else None
+
+    def build_runner(self, now: datetime) -> tuple[Runner | None, str]:
+        missing, mailbox = self._missing()
+        if missing:
+            return None, "eksik ayar: " + ", ".join(missing)
+        if self._model is not None:
+            model: ModelClient = self._model
+        else:
+            config = self.settings.provider_config()
+            assert config is not None
+            model = MeteredClient(make_client(config, self.provider_transport), SqliteUsageLog(self.conn), {},
+                                  daily_budget=self._budget(), clock=self.clock)
+        source, sender = self._source, self._sender
+        domain = "local.invalid"
+        own: tuple[str, ...] = ()
+        if mailbox is not None:
+            source, sender = self._imap(mailbox), SmtpSender(mailbox)
+            domain = mailbox.sender_address.rsplit("@", 1)[1]
+            own = (mailbox.sender_address.lower(), mailbox.username.strip().lower())
+        config = PipelineConfig(domain=domain, own_addresses=own, reply=ReplySettings(self.settings.get("company_name").strip()),
+                                send=AutoSendSettings.from_env(self.env), conversation=ConversationSettings())
+        pipeline = Pipeline(self.profile, self.templates, self.catalog, model,
+                            conversations=SqliteConversationStore(self.conn), requests=SqliteRequestStore(self.conn),
+                            outbox=Outbox(self.conn), limiter=RateLimiter(self.conn), config=config)
+        assert source is not None and sender is not None
+        return Runner(pipeline, MailQueue(self.conn), source, sender, outcomes=OutcomeLog(self.conn)), ""
+
+    # --- tur --------------------------------------------------------------------
+
+    def tick(self) -> RunSummary | None:
+        now = self.clock()
+        try:
+            runner, problem = self.build_runner(now)
+        except SecretsUnavailable as exc:
+            self.status.beat(now, "ayar_eksik", f"şifreli depo açılamadı: {exc}")
+            return None
+        if runner is None:
+            self.status.beat(now, "ayar_eksik", problem)
+            return None
+        try:
+            summary = runner.run_once(now)
+        except Exception as exc:  # noqa: BLE001 - süreç bir turun hatasıyla ölmez; ayrıntı yazılmaz (müşteri verisi olabilir)
+            self.status.beat(now, "hata", f"tur başarısız ({type(exc).__name__})")
+            return None
+        self.status.beat(now, "calisiyor", "", ran=True, mail=summary.fetched > 0, processed=summary.processed,
+                         fetch_error=summary.fetch_error)
+        self._notify(now)
+        return summary
+
+    def _notify(self, now: datetime) -> None:
+        try:
+            url = self.settings.webhook()
+            if url:
+                _, note = self.notifier.dispatch(url, now)
+                self.settings.put("webhook_last", f"{now.isoformat(timespec='minutes')} · {note}")
+        except SecretsUnavailable:
+            pass
+
+    def run_forever(self, interval: float, stop: threading.Event | None = None, log: Callable[[str], None] = print) -> None:
+        stop = stop or threading.Event()
+        self.status.start(self.clock())
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                signal.signal(sig, lambda *_: stop.set())
+            except ValueError:  # ana iş parçacığı değil (test)
+                pass
+        log(f"Çalıştırıcı başladı (aralık {interval:g} sn). Durdurmak için Ctrl+C.")
+        while not stop.is_set():
+            summary = self.tick()
+            health = self.status.read(self.clock())
+            if summary is None:
+                log(f"[{health.state}] {health.note}")
+            elif summary.fetched or summary.processed or summary.sent or summary.fetch_error:
+                log(f"alınan {summary.fetched} | işlenen {summary.processed} | gönderilen {summary.sent}"
+                    + (f" | kutu hatası: {summary.fetch_error}" if summary.fetch_error else ""))
+            stop.wait(interval)
+        log("Çalıştırıcı durdu.")

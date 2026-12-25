@@ -73,6 +73,8 @@ export default function SettingsPage() {
                  "Mail kutusu ayarları kaydedildi (parola şifreli).");
       }}>
         <div className="formgrid">
+          <div className="field"><label htmlFor="company_name">Firma adı (cevaplarda geçer)</label>
+            <input id="company_name" name="company_name" defaultValue={s.company_name} required /></div>
           <div className="field"><label htmlFor="imap_host">IMAP sunucusu</label>
             <input id="imap_host" name="imap_host" defaultValue={String(s.mailbox.values?.imap_host ?? "")} placeholder="imap.firma.com" required /></div>
           <div className="field"><label htmlFor="imap_port">IMAP portu (TLS)</label>

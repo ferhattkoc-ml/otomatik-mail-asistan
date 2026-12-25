@@ -205,7 +205,9 @@ class Pipeline:
             request = build_request(self.profile, conv, query, today=today, catalog_stale=stale)
             if request is not None:
                 self.requests.save(request, now)
-        self.conversations.save(conv, now)
+        if not self.conversations.save_respecting_takeover(conv, now):  # ekip işlem sırasında devraldı
+            return Outcome(Result.SILENT, ["görüşme işlem sırasında ekibe devredildi"], intent=u.intent, stage=stage, handoff=True,
+                           request=request)
 
         outcome = self._enqueue(email, reply, decision_, now, mail_id, conv.key)
         outcome.intent, outcome.polished, outcome.stage, outcome.request = u.intent, polished, stage, request
@@ -231,7 +233,8 @@ class Pipeline:
                                  now=now, static=True)
         stage = advance(conv, email, intent, settings=self.cfg.conversation, contact=contact,
                         replied=decision_.action is SendAction.SEND, has_items=False)
-        self.conversations.save(conv, now)
+        if not self.conversations.save_respecting_takeover(conv, now):
+            return Outcome(Result.SILENT, ["görüşme işlem sırasında ekibe devredildi"], stage=stage, handoff=True)
         outcome = self._enqueue(email, reply, decision_, now, mail_id, conv.key)
         outcome.stage, outcome.handoff = stage, True
         outcome.reasons = decision_.reasons + [r for r in reply.reasons if r not in decision_.reasons]

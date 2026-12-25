@@ -20,6 +20,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from .db import epoch
+from .health import WorkerStatus
 from .outbox import OutboxKind, OutboxStatus
 from .providers import Transport, _urllib_transport
 
@@ -32,10 +33,13 @@ KIND_LABEL = {
     "handoff": "Devirdeki görüşme",
     "failed": "Başarısız gönderim",
     "stale": "Uzun süredir bekleyen talep",
+    "worker": "Asistan çalışmıyor",
+    "mailbox": "Mail kutusuna ulaşılamıyor",
 }
 _WEBHOOK_SUMMARY = {
     "request": "yeni talep", "draft": "onay bekleyen taslak", "handoff": "devirdeki görüşme",
     "failed": "başarısız gönderim", "stale": "uzun süredir bekleyen talep",
+    "worker": "asistan çalışmıyor", "mailbox": "mail kutusu hatası",
 }
 
 _SCHEMA = "CREATE TABLE IF NOT EXISTS notif_sent (key TEXT PRIMARY KEY, at INTEGER NOT NULL);"
@@ -76,6 +80,7 @@ class Notifier:
         self.conn = conn
         self.stale_seconds = stale_hours * 3600
         conn.executescript(_SCHEMA)
+        self.worker = WorkerStatus(conn)
 
     # --- dikkat listesi -------------------------------------------------------
 
@@ -97,6 +102,13 @@ class Notifier:
         for r in self.conn.execute("SELECT key, data, updated_at FROM conversations ORDER BY updated_at DESC LIMIT 1000"):
             if json.loads(r["data"]).get("owner") == "devirde":
                 items.append(Item(f"handoff:{r['key']}", "handoff", r["key"], r["updated_at"]))
+        health = self.worker.read(now)
+        if health.state == "durdu":  # bir kesinti bir kez bildirilir (anahtar son nabzı içerir)
+            items.append(Item(f"worker:{health.heartbeat_at}", "worker", "asistan", health.heartbeat_at))
+        elif health.state in {"hata", "ayar_eksik"} and health.heartbeat_at:
+            items.append(Item(f"worker:{health.state}:{t // 86400}", "worker", health.note or health.state, health.heartbeat_at))
+        if health.fetch_error and health.state == "calisiyor":
+            items.append(Item(f"mailbox:{t // 86400}", "mailbox", health.fetch_error, health.heartbeat_at))
         items.sort(key=lambda i: i.since, reverse=True)
         return items[:MAX_ITEMS]
 

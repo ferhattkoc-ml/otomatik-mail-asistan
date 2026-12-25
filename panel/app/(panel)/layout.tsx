@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, Me, Notices, PasswordChangeRequired, ROLE_LABEL, Settings, Unauthorized } from "@/lib/api";
+import { api, HEALTH_LABEL, Health, Me, Notices, PasswordChangeRequired, ROLE_LABEL, Settings, Unauthorized } from "@/lib/api";
 
 // Menü yalnız hazır ekranları gösterir; yeni ekran eklenince buraya satır eklenir.
 // `admin: true` olanlar yalnız yöneticiye görünür (API de aynı kuralı uygular).
@@ -24,11 +24,15 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   const [me, setMe] = useState<Me | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
   const [notices, setNotices] = useState(0);
+  const [health, setHealth] = useState<Health | null>(null);
 
   // Dikkat bekleyen iş sayısı: dakikada bir yenilenir.
   useEffect(() => {
     if (!me) return;
-    const tick = () => api<Notices>("/api/notifications").then((n) => setNotices(n.count)).catch(() => {});
+    const tick = () => {
+      api<Notices>("/api/notifications").then((n) => setNotices(n.count)).catch(() => {});
+      api<Health>("/api/health").then(setHealth).catch(() => {});
+    };
     tick();
     const t = setInterval(tick, 60000);
     return () => clearInterval(t);
@@ -69,6 +73,16 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           ))}
         </nav>
         <div>
+          {health && (
+            <div className={`statusline ${health.state === "calisiyor" ? "on" : health.state === "baslamadi" ? "" : "off"}`} role="status">
+              {HEALTH_LABEL[health.state]}
+              {health.state === "calisiyor" && health.last_mail_at > 0 && (
+                <div className="hint">Son mail: {new Date(health.last_mail_at * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</div>
+              )}
+              {health.state === "ayar_eksik" && <div className="hint">{health.note}</div>}
+              {health.fetch_error && <div className="hint">Kutu hatası: {health.fetch_error}</div>}
+            </div>
+          )}
           {auto !== null && (
             <Link href={isAdmin ? "/ayarlar" : "/"} className={`statusline ${auto ? "on" : "off"}`}>
               Otomatik gönderim: {auto ? "açık" : "KAPALI"}

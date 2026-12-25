@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..handoff import give_back, take_over
 from ..mailbox import MailboxConfig, check_mailbox
+from ..health import WorkerStatus
 from ..mailqueue import MailQueue
 from ..notifications import Notifier, validate_webhook_url
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
@@ -100,6 +101,7 @@ class MailboxBody(BaseModel):
     imap_port: int = 993
     smtp_port: int = 465
     folder: str = Field(default="INBOX", max_length=100)
+    company_name: str = Field(default="", max_length=100)  # cevaplarda "Firma adı" olarak geçer
 
 
 class WebhookBody(BaseModel):
@@ -468,6 +470,35 @@ def create_app(
         audit.add(clock(), user, "pricing.remove", model)
         return {"model": model}
 
+    # --- sağlık ---------------------------------------------------------------
+
+    worker_status = WorkerStatus(conn)
+
+    @app.get("/saglik")
+    def public_health(response: Response) -> dict[str, str]:
+        """İzleme araçları için: kimlik gerektirmez, ayrıntı vermez. Asistan durduysa 503."""
+        h = worker_status.read(clock())
+        if h.state in {"durdu"}:
+            response.status_code = 503
+        return {"api": "ok", "asistan": h.state}
+
+    @app.get("/api/health")
+    def health(_: str = Depends(current_user)) -> dict:
+        h = worker_status.read(clock())
+        queue_counts = queue.counts()
+        failed_sends = len(outbox.list(OutboxStatus.FAILED))
+        missing = []
+        if not settings.mailbox_password_set() or settings.mailbox_values() is None:
+            missing.append("mail kutusu")
+        if not any(k.is_set for k in settings.key_status()):
+            missing.append("model API anahtarı")
+        if not settings.get("company_name", ""):
+            missing.append("firma adı")
+        return {"state": h.state, "note": h.note, "started_at": h.started_at, "heartbeat_at": h.heartbeat_at,
+                "last_run_at": h.last_run_at, "last_mail_at": h.last_mail_at, "fetch_error": h.fetch_error,
+                "runs": h.runs, "processed": h.processed, "queue": queue_counts, "failed_sends": failed_sends,
+                "missing_settings": missing}
+
     # --- ayarlar ---------------------------------------------------------------
 
     settings = SettingsStore(conn, master_key)
@@ -482,6 +513,7 @@ def create_app(
             "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model,
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
             "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
+            "company_name": settings.get("company_name", ""),
             "mailbox": {"values": settings.mailbox_values(), "password_set": settings.mailbox_password_set(),
                         "last": settings.get("mailbox_last", "")},
             "webhook": {"set": bool(settings.webhook_host()), "host": settings.webhook_host(),
@@ -527,8 +559,10 @@ def create_app(
 
     @app.put("/api/settings/mailbox")
     def set_mailbox(body: MailboxBody, user: str = Depends(admin_guard)) -> dict:
-        values = body.model_dump(exclude={"password"})
+        values = body.model_dump(exclude={"password", "company_name"})
         _secrets_guard(lambda: settings.set_mailbox(values, body.password))
+        if body.company_name.strip():
+            settings.put("company_name", body.company_name.strip())
         audit.add(clock(), user, "settings.mailbox", body.imap_host, "", "kaydedildi")  # parola yazılmaz
         return _settings_view()
 

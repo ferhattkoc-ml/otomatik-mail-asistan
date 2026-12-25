@@ -71,6 +71,23 @@ class SqliteConversationStore:
                 (conv.key, json.dumps(conversation_to_dict(conv), ensure_ascii=False), epoch(now)),
             )
 
+    def save_respecting_takeover(self, conv: Conversation, now: datetime) -> bool:
+        """Hat işlerken ekip görüşmeyi devraldıysa devri ezmez: kayıttaki `insan` sahipliği korunur ve False döner
+        (çağıran otomatik cevabı göndermez). Okuma ve yazma tek işlemde olduğu için panel ile yarış oluşmaz."""
+        with transaction(self.conn) as c:
+            row = c.execute("SELECT data FROM conversations WHERE key=?", (conv.key,)).fetchone()
+            kept = True
+            if row is not None and conv.owner is Owner.ASSISTANT:
+                stored = conversation_from_dict(json.loads(row["data"]))
+                if stored.owner is Owner.HUMAN:
+                    conv.owner, conv.owner_reason, kept = stored.owner, stored.owner_reason, False
+            c.execute(
+                "INSERT INTO conversations(key, data, updated_at) VALUES (?,?,?) "
+                "ON CONFLICT(key) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+                (conv.key, json.dumps(conversation_to_dict(conv), ensure_ascii=False), epoch(now)),
+            )
+            return kept
+
     def update(self, key: str, change, now: datetime) -> Conversation | None:
         """Görüşmeyi tek işlemde okuyup değiştirir (`change(conv)`); yoksa None. Panelin devralma/geri verme
         eylemleri iki yazmanın birbirini ezmesine karşı bunu kullanır."""

@@ -196,6 +196,25 @@ def cmd_admin(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run(args: argparse.Namespace) -> int:
+    """Gerçek posta kutusunu işleyen çalıştırıcı: ayarlar panelden okunur (model anahtarı, mail kutusu, firma adı)."""
+    from .catalog_manager import ManagedCatalog
+    from .worker import Worker
+
+    conn = connect(args.veritabani)
+    profile = load_profile(Path(args.profil))
+    templates = load_templates(Path(args.sablon) if args.sablon else (profile.template_path or ROOT / "templates" / "tr.yaml"))
+    worker = Worker(conn, profile, templates, ManagedCatalog(profile, conn))
+    if args.bir_tur:
+        summary = worker.tick()
+        health = worker.status.read(datetime.now(timezone.utc))
+        print(f"durum: {health.state}" + (f" ({health.note})" if health.note else "")
+              + (f" | alınan {summary.fetched} işlenen {summary.processed} gönderilen {summary.sent}" if summary else ""))
+        return 0 if health.state == "calisiyor" else 1
+    worker.run_forever(args.aralik)
+    return 0
+
+
 def cmd_notify(args: argparse.Namespace) -> int:
     """Bildirilmemiş maddeleri webhook'a yollar. Zamanlayıcıdan (cron) düzenli çalıştırılır; işçi ileride aynısını çağırır."""
     from .notifications import Notifier
@@ -270,6 +289,13 @@ def main(argv: list[str] | None = None) -> int:
     y.add_argument("--sifirla", action="store_true",
                    help="var olan kullanıcıya yeni geçici parola üretir (sunucuya erişimi olan kişi yapabilir)")
     y.set_defaults(func=cmd_admin)
+    c = sub.add_parser("calistir", help="posta kutusunu sürekli işler (ayarlar panelden okunur)")
+    c.add_argument("--veritabani", default="posta.db")
+    c.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    c.add_argument("--sablon", help="şablon dosyası (varsayılan: profildeki veya templates/tr.yaml)")
+    c.add_argument("--aralik", type=float, default=30.0, help="tur aralığı, saniye")
+    c.add_argument("--bir-tur", action="store_true", help="tek tur çalış ve çık (zamanlayıcı/deneme için)")
+    c.set_defaults(func=cmd_run)
     n = sub.add_parser("bildir", help="bildirilmemiş maddeleri webhook'a yollar (zamanlayıcıdan düzenli çalıştırılır)")
     n.add_argument("--veritabani", default="posta.db")
     n.set_defaults(func=cmd_notify)
