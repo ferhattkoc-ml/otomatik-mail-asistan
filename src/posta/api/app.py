@@ -6,6 +6,7 @@ Yazma uçları (taslak onayı, devralma, katalog) sonraki adımlarda eklenir.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from decimal import Decimal
 from datetime import datetime, timedelta, timezone
@@ -19,7 +20,10 @@ from pydantic import BaseModel, Field
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..mailqueue import MailQueue
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
+from ..policy import AutoSendSettings
+from ..providers import ProviderError, Transport, available_providers, check_connection, make_client
 from ..request import RequestStatus
+from ..settings_store import SecretsUnavailable, SettingsStore
 from ..stats import OutcomeLog, PriceTable, SqliteUsageLog
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
@@ -58,6 +62,15 @@ class PriceBody(BaseModel):
     currency: str = Field(default="USD", max_length=5)
 
 
+class ProviderBody(BaseModel):
+    provider: str = Field(max_length=30)
+    model: str = Field(max_length=100)
+
+
+class ApiKeyBody(BaseModel):
+    api_key: str = Field(max_length=512)
+
+
 class LoginBody(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
@@ -76,6 +89,9 @@ def create_app(
     auth_conn: sqlite3.Connection | None = None,
     *,
     catalog: ManagedCatalog | None = None,
+    master_key: str | None = None,
+    provider_transport: Transport | None = None,
+    environ: dict[str, str] | None = None,
     cookie_secure: bool = True,
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> FastAPI:
@@ -247,6 +263,71 @@ def create_app(
             raise HTTPException(404, "bu model için fiyat yok")
         audit.add(clock(), user, "pricing.remove", model)
         return {"model": model}
+
+    # --- ayarlar ---------------------------------------------------------------
+
+    settings = SettingsStore(conn, master_key)
+    env = environ if environ is not None else os.environ
+
+    def _settings_view() -> dict[str, object]:
+        provider, model = settings.provider()
+        keys = {k.provider: k for k in settings.key_status()}
+        auto = AutoSendSettings.from_env(env)
+        return {
+            "provider": provider, "model": model,
+            "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model,
+                           "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
+            "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
+            "auto_send": {"enabled": auto.enabled, "delay_seconds": auto.delay_seconds,
+                          "intents": sorted(i.value for i in auto.intents),
+                          "note": "Bu sunucunun ortamına göre; kapatmak için POSTA_OTOMATIK_GONDERIM=0"},
+        }
+
+    def _secrets_guard(fn):
+        try:
+            return fn()
+        except SecretsUnavailable as exc:
+            raise HTTPException(503, str(exc))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+
+    @app.get("/api/settings")
+    def get_settings(_: str = Depends(current_user)) -> dict:
+        return _settings_view()
+
+    @app.put("/api/settings/provider")
+    def set_provider(body: ProviderBody, user: str = Depends(csrf_guard)) -> dict:
+        old = "/".join(settings.provider())
+        _secrets_guard(lambda: settings.set_provider(body.provider, body.model))
+        audit.add(clock(), user, "settings.provider", "provider", old, f"{body.provider}/{body.model}")
+        return _settings_view()
+
+    @app.put("/api/settings/key/{provider}")
+    def set_key(provider: str, body: ApiKeyBody, user: str = Depends(csrf_guard)) -> dict:
+        _secrets_guard(lambda: settings.set_api_key(provider, body.api_key))
+        audit.add(clock(), user, "settings.key", provider, "", "girildi")  # anahtarın kendisi/özeti yazılmaz
+        return _settings_view()
+
+    @app.delete("/api/settings/key/{provider}")
+    def delete_key(provider: str, user: str = Depends(csrf_guard)) -> dict:
+        if not settings.delete_api_key(provider):
+            raise HTTPException(404, "bu sağlayıcı için kayıtlı anahtar yok")
+        audit.add(clock(), user, "settings.key", provider, "girildi", "silindi")
+        return _settings_view()
+
+    @app.post("/api/settings/test")
+    def test_connection(user: str = Depends(csrf_guard)) -> dict:
+        """Seçili sağlayıcıya çok küçük bir istek atar. Müşteri verisi içermez ("Yalnızca OK yaz.")."""
+        config = _secrets_guard(settings.provider_config)
+        if config is None:
+            raise HTTPException(409, "seçili sağlayıcı için API anahtarı girilmemiş")
+        try:
+            ok, message = check_connection(make_client(config, provider_transport))
+        except ProviderError as exc:
+            ok, message = False, str(exc)
+        message = message.replace(config.api_key, "***")  # anahtar hata metnine sızmasın
+        audit.add(clock(), user, "settings.test", f"{config.provider}/{config.model}", "", "başarılı" if ok else "başarısız")
+        return {"ok": ok, "message": message[:300]}
 
     # --- katalog -------------------------------------------------------------
 

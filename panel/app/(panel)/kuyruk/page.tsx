@@ -8,6 +8,7 @@ const ACTION_LABEL: Record<string, string> = {
   "request.status": "Talep durumu değişti", "catalog.upload": "Katalog dosyası yüklendi", "catalog.apply": "Yeni katalog uygulandı",
   "catalog.rollback": "Katalog geri alındı", "catalog.maintenance": "Güncelleniyor kipi değişti",
   "catalog.checked": "Fiyatlar kontrol edildi", "catalog.item": "Katalog kaydı düzenlendi",
+  "settings.provider": "Sağlayıcı/model değişti", "settings.key": "API anahtarı değişti", "settings.test": "Bağlantı denendi",
   "pricing.set": "Model fiyatı girildi", "pricing.remove": "Model fiyatı silindi",
 };
 

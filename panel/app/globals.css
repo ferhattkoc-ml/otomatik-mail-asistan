@@ -88,3 +88,8 @@ h2 { margin-top: var(--space-5); }
 .bar { flex: 1; min-width: 22px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--space-1); font-size: 11px; color: var(--text-muted); }
 .bar .fill { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; }
 .formgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
+
+select { width: 100%; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
+.statusline { display: block; font-size: 13px; padding: var(--space-2) var(--space-3); border-radius: var(--radius); text-decoration: none; margin-bottom: var(--space-3); }
+.statusline.on { background: var(--surface-2); color: var(--ok); }
+.statusline.off { background: var(--surface-2); color: var(--danger); font-weight: 700; }

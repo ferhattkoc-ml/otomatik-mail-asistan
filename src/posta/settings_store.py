@@ -1,0 +1,154 @@
+"""Panel ayarları ve API anahtarlarının güvenli saklanması (9.5).
+
+- Düz ayarlar (`provider`, `model`) `app_setting` tablosunda durur.
+- API anahtarları Fernet (AES-128-CBC + HMAC) ile şifrelenip `app_secret` tablosuna yazılır. Şifreleme anahtarı
+  (ana anahtar) veritabanında DEĞİL, ortam değişkenindedir (`POSTA_ANAHTAR`): veritabanı dosyası tek başına çalınsa
+  anahtarlar açılmaz. Ana anahtar kurulumda bir kez üretilir (`generate_master_key`), kayıp olursa kayıtlı anahtarlar
+  okunamaz ve panelden yeniden girilir.
+- Yanlış ana anahtarla açılan bir veritabanında kayıtlı anahtarlar sessizce ezilmesin diye bir doğrulama değeri tutulur.
+- Ekranda yalnız son 4 hane görünür. Anahtar hiçbir hata mesajına, loga veya API cevabına girmez.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from dataclasses import dataclass
+
+from cryptography.fernet import Fernet, InvalidToken
+
+from .providers import ProviderConfig, available_providers
+
+ENV_MASTER_KEY = "POSTA_ANAHTAR"
+_CHECK_NAME = "__ana_anahtar_kontrol__"
+_CHECK_VALUE = "posta-asistan"
+MAX_KEY_CHARS = 512
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS app_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS app_secret (name TEXT PRIMARY KEY, ciphertext BLOB NOT NULL, last4 TEXT NOT NULL DEFAULT '');
+"""
+
+
+class SecretsUnavailable(RuntimeError):
+    """Ana anahtar yok ya da bu veritabanına ait değil; anahtar saklanamaz/okunamaz."""
+
+
+def generate_master_key() -> str:
+    return Fernet.generate_key().decode("ascii")
+
+
+@dataclass(frozen=True)
+class KeyStatus:
+    provider: str
+    is_set: bool
+    last4: str
+
+
+class SettingsStore:
+    def __init__(self, conn: sqlite3.Connection, master_key: str | None = None) -> None:
+        self.conn = conn
+        conn.executescript(_SCHEMA)
+        raw = master_key if master_key is not None else os.environ.get(ENV_MASTER_KEY, "")
+        self._fernet: Fernet | None = None
+        self.problem = ""
+        if not raw.strip():
+            self.problem = f"{ENV_MASTER_KEY} ortam değişkeni yok: API anahtarı saklanamaz"
+            return
+        try:
+            fernet = Fernet(raw.strip().encode("ascii"))
+        except (ValueError, UnicodeEncodeError):
+            self.problem = f"{ENV_MASTER_KEY} geçersiz (Fernet anahtarı değil)"
+            return
+        check = conn.execute("SELECT ciphertext FROM app_secret WHERE name=?", (_CHECK_NAME,)).fetchone()
+        if check is None:
+            conn.execute("INSERT INTO app_secret(name, ciphertext, last4) VALUES (?,?,'')",
+                         (_CHECK_NAME, fernet.encrypt(_CHECK_VALUE.encode())))
+        else:
+            try:
+                if fernet.decrypt(bytes(check["ciphertext"])).decode() != _CHECK_VALUE:
+                    raise InvalidToken
+            except InvalidToken:
+                self.problem = f"{ENV_MASTER_KEY} bu veritabanını açmıyor (başka bir anahtarla kurulmuş)"
+                return
+        self._fernet = fernet
+
+    @property
+    def secrets_ready(self) -> bool:
+        return self._fernet is not None
+
+    def _need(self) -> Fernet:
+        if self._fernet is None:
+            raise SecretsUnavailable(self.problem)
+        return self._fernet
+
+    # --- düz ayarlar ------------------------------------------------------
+
+    def get(self, key: str, default: str = "") -> str:
+        row = self.conn.execute("SELECT value FROM app_setting WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def put(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT INTO app_setting(key, value) VALUES (?,?) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+    # --- API anahtarları ----------------------------------------------------
+
+    @staticmethod
+    def _name(provider: str) -> str:
+        return f"api_key:{provider}"
+
+    def set_api_key(self, provider: str, api_key: str) -> None:
+        fernet = self._need()
+        api_key = api_key.strip()
+        if provider not in {p.id for p in available_providers()}:
+            raise ValueError("bilinmeyen sağlayıcı")
+        if not (8 <= len(api_key) <= MAX_KEY_CHARS) or any(c.isspace() for c in api_key):
+            raise ValueError("API anahtarı geçersiz görünüyor (boşluk içermemeli, en az 8 karakter)")
+        self.conn.execute(
+            "INSERT INTO app_secret(name, ciphertext, last4) VALUES (?,?,?) "
+            "ON CONFLICT(name) DO UPDATE SET ciphertext=excluded.ciphertext, last4=excluded.last4",
+            (self._name(provider), fernet.encrypt(api_key.encode("utf-8")), api_key[-4:]))
+
+    def delete_api_key(self, provider: str) -> bool:
+        return bool(self.conn.execute("DELETE FROM app_secret WHERE name=?", (self._name(provider),)).rowcount)
+
+    def key_status(self) -> list[KeyStatus]:
+        rows = {r["name"]: r["last4"] for r in self.conn.execute("SELECT name, last4 FROM app_secret")}
+        return [KeyStatus(p.id, self._name(p.id) in rows, rows.get(self._name(p.id), "")) for p in available_providers()]
+
+    def api_key(self, provider: str) -> str | None:
+        """Çözülmüş anahtar; yalnız model çağrısı kuracak kod kullanır, API cevabına asla girmez."""
+        row = self.conn.execute("SELECT ciphertext FROM app_secret WHERE name=?", (self._name(provider),)).fetchone()
+        if row is None:
+            return None
+        try:
+            return self._need().decrypt(bytes(row["ciphertext"])).decode("utf-8")
+        except InvalidToken as exc:
+            raise SecretsUnavailable("kayıtlı anahtar çözülemedi") from exc
+
+    # --- sağlayıcı seçimi -------------------------------------------------
+
+    def provider(self) -> tuple[str, str]:
+        """(sağlayıcı, model); seçilmemişse varsayılan sağlayıcı ve onun varsayılan modeli."""
+        infos = {p.id: p for p in available_providers()}
+        chosen = self.get("provider", "")
+        if chosen not in infos:
+            chosen = next(iter(infos))
+        return chosen, self.get("model", "") or infos[chosen].default_model
+
+    def set_provider(self, provider: str, model: str) -> None:
+        infos = {p.id: p for p in available_providers()}
+        if provider not in infos:
+            raise ValueError("bilinmeyen sağlayıcı")
+        model = model.strip()
+        if not model or len(model) > 100 or any(c.isspace() for c in model):
+            raise ValueError("model adı boş, boşluklu veya çok uzun")
+        self.put("provider", provider)
+        self.put("model", model)
+
+    def provider_config(self) -> ProviderConfig | None:
+        """Seçili sağlayıcı için hazır yapılandırma; anahtar yoksa None. Kuyruk işçisi bunu kullanır."""
+        provider, model = self.provider()
+        key = self.api_key(provider)
+        return ProviderConfig(provider, model, key) if key else None

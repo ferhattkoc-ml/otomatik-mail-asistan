@@ -394,3 +394,104 @@ def test_stats_need_login(env):
     _, _, client = env
     for path in ("/api/stats", "/api/usage", "/api/pricing"):
         assert client.get(path).status_code == 401
+
+
+# --- ayarlar ve API anahtarı -----------------------------------------------------------
+
+
+@pytest.fixture
+def set_env():
+    from posta.settings_store import generate_master_key
+
+    conn, clock = connect(), Clock()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    calls = []
+
+    def transport(url, headers, body, timeout):
+        calls.append((url, dict(headers)))
+        if "yanlis" in str(headers):
+            return 401, b'{"error":{"message":"bad key yanlis-anahtar-1234"}}'
+        return 200, b'{"content":[{"type":"text","text":"OK"}],"model":"claude-haiku-5-5","usage":{"input_tokens":5,"output_tokens":1}}'
+
+    app = create_app(conn, cookie_secure=False, clock=clock, master_key=generate_master_key(),
+                     provider_transport=transport, environ={})
+    client = TestClient(app)
+    login(client)
+    return conn, client, calls
+
+
+def test_settings_default_view(set_env):
+    _, client, _ = set_env
+    s = client.get("/api/settings").json()
+    assert s["provider"] == "anthropic" and s["model"] == "claude-haiku-5-5" and s["secrets"]["ready"] is True
+    assert s["auto_send"]["enabled"] is True and all(not p["key_set"] for p in s["providers"])
+
+
+def test_auto_send_status_follows_environment():
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    client = TestClient(create_app(conn, cookie_secure=False, clock=Clock(), environ={"POSTA_OTOMATIK_GONDERIM": "0"}))
+    login(client)
+    assert client.get("/api/settings").json()["auto_send"]["enabled"] is False
+
+
+def test_api_key_stored_encrypted_and_never_returned(set_env):
+    conn, client, _ = set_env
+    h = _csrf(client)
+    secret = "sk-ant-cok-gizli-1234567890"
+    assert client.put("/api/settings/key/anthropic", json={"api_key": secret}).status_code == 403
+    r = client.put("/api/settings/key/anthropic", json={"api_key": secret}, headers=h)
+    assert r.status_code == 200 and secret not in r.text
+    prov = next(p for p in r.json()["providers"] if p["id"] == "anthropic")
+    assert prov["key_set"] and prov["key_last4"] == "7890"
+    raw = conn.execute("SELECT ciphertext FROM app_secret WHERE name='api_key:anthropic'").fetchone()[0]
+    assert secret.encode() not in bytes(raw)
+    assert secret not in str(client.get("/api/audit").json()) and secret not in client.get("/api/settings").text
+
+
+def test_key_and_provider_validation(set_env):
+    _, client, _ = set_env
+    h = _csrf(client)
+    assert client.put("/api/settings/key/anthropic", json={"api_key": "kisa"}, headers=h).status_code == 422
+    assert client.put("/api/settings/key/anthropic", json={"api_key": "bosluk iceren anahtar"}, headers=h).status_code == 422
+    assert client.put("/api/settings/key/yok", json={"api_key": "x" * 20}, headers=h).status_code == 422
+    assert client.put("/api/settings/provider", json={"provider": "yok", "model": "m"}, headers=h).status_code == 422
+    assert client.put("/api/settings/provider", json={"provider": "openai", "model": "iki kelime"}, headers=h).status_code == 422
+    assert client.delete("/api/settings/key/openai", headers=h).status_code == 404
+
+
+def test_provider_choice_and_connection_test(set_env):
+    _, client, calls = set_env
+    h = _csrf(client)
+    assert client.post("/api/settings/test", headers=h).status_code == 409  # anahtar yok
+    client.put("/api/settings/provider", json={"provider": "anthropic", "model": "claude-haiku-5-5"}, headers=h)
+    client.put("/api/settings/key/anthropic", json={"api_key": "anahtar-dogru-12345"}, headers=h)
+    ok = client.post("/api/settings/test", headers=h).json()
+    assert ok["ok"] is True and len(calls) == 1
+    client.put("/api/settings/key/anthropic", json={"api_key": "yanlis-anahtar-1234"}, headers=h)
+    bad = client.post("/api/settings/test", headers=h).json()
+    assert bad["ok"] is False and "yanlis-anahtar-1234" not in bad["message"]
+
+
+def test_without_master_key_secrets_are_refused():
+    import os
+
+    os.environ.pop("POSTA_ANAHTAR", None)
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    client = TestClient(create_app(conn, cookie_secure=False, clock=Clock(), environ={}))
+    login(client)
+    s = client.get("/api/settings").json()
+    assert s["secrets"]["ready"] is False and "POSTA_ANAHTAR" in s["secrets"]["problem"]
+    assert client.put("/api/settings/key/openai", json={"api_key": "x" * 20}, headers=_csrf(client)).status_code == 503
+
+
+def test_wrong_master_key_does_not_overwrite_stored_keys():
+    from posta.settings_store import SettingsStore, generate_master_key
+
+    conn = connect()
+    right = SettingsStore(conn, generate_master_key())
+    right.set_api_key("openai", "gercek-anahtar-12345")
+    wrong = SettingsStore(conn, generate_master_key())
+    assert not wrong.secrets_ready and "açmıyor" in wrong.problem
+    assert right.api_key("openai") == "gercek-anahtar-12345"

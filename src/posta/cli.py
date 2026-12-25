@@ -178,6 +178,13 @@ def cmd_admin(args: argparse.Namespace) -> int:
         print(f"Hesap oluşturulamadı: {exc}", file=sys.stderr)
         return 1
     print(f"Yönetici hesabı oluşturuldu: {args.kullanici}")
+    from .settings_store import ENV_MASTER_KEY, generate_master_key
+
+    if not os.environ.get(ENV_MASTER_KEY):
+        print(f"\nAPI anahtarlarını şifrelemek için ana anahtar üretildi. BİR KEZ gösterilir, güvenli bir yere kaydedin;\n"
+              f"sunucuyu başlatırken {ENV_MASTER_KEY} ortam değişkeni olarak verin (veritabanı dosyasında saklanmaz):\n\n"
+              f"  {ENV_MASTER_KEY}={generate_master_key()}\n\n"
+              "Kaybolursa kayıtlı API anahtarları okunamaz; panelden yeniden girersiniz.")
     return 0
 
 

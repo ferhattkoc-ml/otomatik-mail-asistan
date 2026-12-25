@@ -104,3 +104,10 @@ export const INTENT_LABEL: Record<string, string> = {
   stok_ozellik: "Stok / özellik", fiyat: "Fiyat", adet_teklif: "Adet / teklif", genel_bilgi: "Genel bilgi",
   sikayet: "Şikayet", diger: "Diğer", "-": "Anlaşılmadı / sabit cevap",
 };
+
+export type Settings = {
+  provider: string; model: string;
+  providers: { id: string; label: string; default_model: string; key_set: boolean; key_last4: string }[];
+  secrets: { ready: boolean; problem: string };
+  auto_send: { enabled: boolean; delay_seconds: number; intents: string[]; note: string };
+};

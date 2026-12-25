@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, Unauthorized } from "@/lib/api";
+import { api, Settings, Unauthorized } from "@/lib/api";
 
 // Menü yalnız hazır ekranları gösterir; yeni ekran eklenince buraya satır eklenir.
 const NAV = [
@@ -13,15 +13,20 @@ const NAV = [
   { href: "/katalog", label: "Katalog" },
   { href: "/istatistik", label: "İstatistik" },
   { href: "/maliyet", label: "Maliyet" },
+  { href: "/ayarlar", label: "Ayarlar" },
 ];
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [user, setUser] = useState<string | null>(null);
+  const [auto, setAuto] = useState<boolean | null>(null);
 
   useEffect(() => {
     api<{ username: string }>("/api/me")
-      .then((me) => setUser(me.username))
+      .then((me) => {
+        setUser(me.username);
+        api<Settings>("/api/settings").then((st) => setAuto(st.auto_send.enabled)).catch(() => {});
+      })
       .catch((e) => {
         if (e instanceof Unauthorized) window.location.href = "/login";
       });
@@ -45,6 +50,11 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           ))}
         </nav>
         <div>
+          {auto !== null && (
+            <Link href="/ayarlar" className={`statusline ${auto ? "on" : "off"}`}>
+              Otomatik gönderim: {auto ? "açık" : "KAPALI"}
+            </Link>
+          )}
           <div style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 8 }}>{user}</div>
           <button onClick={logout}>Çıkış</button>
         </div>
