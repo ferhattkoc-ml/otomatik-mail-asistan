@@ -196,6 +196,28 @@ def cmd_admin(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_notify(args: argparse.Namespace) -> int:
+    """Bildirilmemiş maddeleri webhook'a yollar. Zamanlayıcıdan (cron) düzenli çalıştırılır; işçi ileride aynısını çağırır."""
+    from .notifications import Notifier
+    from .settings_store import SecretsUnavailable, SettingsStore
+
+    conn = connect(args.veritabani)
+    settings = SettingsStore(conn)
+    try:
+        url = settings.webhook()
+    except SecretsUnavailable as exc:
+        print(f"Webhook okunamadı: {exc}", file=sys.stderr)
+        return 1
+    if not url:
+        print("Webhook adresi girilmemiş (panel > Ayarlar).")
+        return 0
+    now = datetime.now(timezone.utc)
+    sent, note = Notifier(conn).dispatch(url, now)
+    settings.put("webhook_last", f"{now.isoformat(timespec='minutes')} · {note}")
+    print(f"{sent} madde bildirildi ({note}).")
+    return 0 if sent or note in {"bildirilecek yeni madde yok", "tamam"} else 1
+
+
 def cmd_server(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -248,6 +270,9 @@ def main(argv: list[str] | None = None) -> int:
     y.add_argument("--sifirla", action="store_true",
                    help="var olan kullanıcıya yeni geçici parola üretir (sunucuya erişimi olan kişi yapabilir)")
     y.set_defaults(func=cmd_admin)
+    n = sub.add_parser("bildir", help="bildirilmemiş maddeleri webhook'a yollar (zamanlayıcıdan düzenli çalıştırılır)")
+    n.add_argument("--veritabani", default="posta.db")
+    n.set_defaults(func=cmd_notify)
     s = sub.add_parser("sunucu", help="panelin konuştuğu HTTP API'yi başlatır")
     s.add_argument("--veritabani", default="posta.db")
     s.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))

@@ -133,5 +133,9 @@ export type Settings = {
   provider: string; model: string;
   providers: { id: string; label: string; default_model: string; key_set: boolean; key_last4: string }[];
   secrets: { ready: boolean; problem: string };
+  webhook: { set: boolean; host: string; last: string };
   auto_send: { enabled: boolean; delay_seconds: number; intents: string[]; note: string };
 };
+
+export type Notice = { key: string; kind: string; label: string; ref: string; since: number };
+export type Notices = { count: number; items: Notice[] };

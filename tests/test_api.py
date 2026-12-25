@@ -728,3 +728,107 @@ def test_legacy_single_admin_is_migrated():
     assert conn.execute("SELECT COUNT(*) FROM auth_session WHERE token_hash='eski'").fetchone()[0] == 0
     AdminAuth(conn)  # ikinci açılış yinelemez
     assert len(auth.list_users()) == 1
+
+
+# --- bildirimler (10.2) ----------------------------------------------------------------------
+
+
+def _seed_attention(conn):
+    from posta.conversation import Conversation, Owner
+    from posta.store import SqliteConversationStore
+
+    _save_request(conn)
+    box = Outbox(conn)
+    box.add_draft(OutgoingMail("a@b.test", "Konu", "Gövde", {}, "<d1@x>"), T0, ["gönderen doğrulanamadı"], conv_key="<k1@x>")
+    conv = Conversation("<k9@x>")
+    conv.owner = Owner.HANDED_OFF
+    SqliteConversationStore(conn).save(conv, T0)
+
+
+def test_notifications_list_attention_items(env):
+    conn, clock, client = env
+    _seed_attention(conn)
+    login(client)
+    r = client.get("/api/notifications").json()
+    kinds = sorted(i["kind"] for i in r["items"])
+    assert kinds == ["draft", "handoff", "request"] and r["count"] == 3
+    clock.now = T0 + timedelta(hours=5)  # talep eskidi: hatırlatma
+    assert "stale" in {i["kind"] for i in client.get("/api/notifications").json()["items"]}
+
+
+def test_notifications_clear_when_handled(env):
+    conn, _, client = env
+    _seed_attention(conn)
+    login(client)
+    h = _h(client, "a")
+    client.put("/api/requests/<k1@x>/status", json={"status": "arandi"}, headers=h)
+    assert "request" not in {i["kind"] for i in client.get("/api/notifications").json()["items"]}
+
+
+def test_webhook_sends_summary_once_without_personal_data():
+    from posta.notifications import Notifier
+
+    conn = connect()
+    _seed_attention(conn)
+    calls = []
+
+    def transport(url, headers, body, timeout):
+        calls.append((url, body.decode()))
+        return 200, b"ok"
+
+    n = Notifier(conn)
+    sent, _ = n.dispatch("https://hooks.example.com/T/secret", T0, transport)
+    assert sent == 3 and len(calls) == 1
+    text = calls[0][1]
+    assert "1 yeni talep" in text and "1 onay bekleyen taslak" in text and "1 devirdeki görüşme" in text
+    assert "a@b.test" not in text and "<k1@x>" not in text and "Gövde" not in text
+    assert n.dispatch("https://hooks.example.com/T/secret", T0, transport)[0] == 0 and len(calls) == 1  # yinelenmez
+
+
+def test_webhook_failure_is_retried_and_reminder_once_a_day():
+    from posta.notifications import Notifier
+
+    conn = connect()
+    _save_request(conn)
+    n = Notifier(conn)
+    assert n.dispatch("https://x.example.com/h", T0, lambda *a: (500, b""))[0] == 0  # hata: işaretlenmedi
+    assert n.dispatch("https://x.example.com/h", T0, lambda *a: (200, b""))[0] == 1
+    later = T0 + timedelta(hours=5)
+    assert n.dispatch("https://x.example.com/h", later, lambda *a: (200, b""))[0] == 1  # hatırlatma
+    assert n.dispatch("https://x.example.com/h", later + timedelta(hours=1), lambda *a: (200, b""))[0] == 0  # aynı gün tekrar yok
+
+
+def test_webhook_url_rules():
+    from posta.notifications import validate_webhook_url
+
+    assert validate_webhook_url("https://hooks.slack.com/services/T/B/x")
+    for bad in ["http://hooks.example.com/x", "https://localhost/x", "https://127.0.0.1/x", "https://10.0.0.5/x",
+                "https://user:pw@example.com/x", "https://printer.local/x", "ftp://x.example.com", "javascript:alert(1)"]:
+        with pytest.raises(ValueError):
+            validate_webhook_url(bad)
+
+
+def test_webhook_settings_endpoints_admin_only_and_secret(set_env):
+    conn, client, calls = set_env
+    h = _csrf(client)
+    url = "https://hooks.example.com/services/TOKEN-GIZLI"
+    assert client.put("/api/settings/webhook", json={"url": "http://x.example.com"}, headers=h).status_code == 422
+    r = client.put("/api/settings/webhook", json={"url": url}, headers=h)
+    assert r.status_code == 200 and r.json()["webhook"] == {"set": True, "host": "hooks.example.com", "last": ""}
+    assert "TOKEN-GIZLI" not in r.text and "TOKEN-GIZLI" not in str(client.get("/api/audit").json())
+    raw = conn.execute("SELECT ciphertext FROM app_secret WHERE name='webhook_url'").fetchone()[0]
+    assert b"TOKEN-GIZLI" not in bytes(raw)
+    assert client.post("/api/settings/webhook/test", headers=h).json()["ok"] is True
+    assert client.delete("/api/settings/webhook", headers=h).json()["webhook"]["set"] is False
+    assert client.post("/api/settings/webhook/test", headers=h).status_code == 409
+
+
+def test_webhook_baseline_skips_existing_backlog(set_env):
+    conn, client, calls = set_env
+    _seed_attention(conn)
+    h = _csrf(client)
+    client.put("/api/settings/webhook", json={"url": "https://hooks.example.com/x"}, headers=h)
+    assert client.post("/api/notifications/dispatch", headers=h).json()["sent"] == 0  # birikim dökülmez
+    _save_request(conn, "<yeni@x>")
+    assert client.post("/api/notifications/dispatch", headers=h).json()["sent"] == 1
+    assert "hooks.example.com" in client.get("/api/settings").json()["webhook"]["host"]

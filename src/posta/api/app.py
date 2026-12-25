@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..handoff import give_back, take_over
 from ..mailqueue import MailQueue
+from ..notifications import Notifier, validate_webhook_url
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..policy import AutoSendSettings
 from ..providers import ProviderError, Transport, available_providers, check_connection, make_client
@@ -86,6 +87,10 @@ class NewUserBody(BaseModel):
 class UserUpdateBody(BaseModel):
     role: str | None = Field(default=None, max_length=20)
     active: bool | None = None
+
+
+class WebhookBody(BaseModel):
+    url: str = Field(max_length=512)
 
 
 class AssigneeBody(BaseModel):
@@ -462,6 +467,8 @@ def create_app(
             "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model,
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
             "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
+            "webhook": {"set": bool(settings.webhook_host()), "host": settings.webhook_host(),
+                        "last": settings.get("webhook_last", "")},
             "auto_send": {"enabled": auto.enabled, "delay_seconds": auto.delay_seconds,
                           "intents": sorted(i.value for i in auto.intents),
                           "note": "Bu sunucunun ortamına göre; kapatmak için POSTA_OTOMATIK_GONDERIM=0"},
@@ -498,6 +505,52 @@ def create_app(
             raise HTTPException(404, "bu sağlayıcı için kayıtlı anahtar yok")
         audit.add(clock(), user, "settings.key", provider, "girildi", "silindi")
         return _settings_view()
+
+    notifier = Notifier(conn)
+
+    def _webhook_url() -> str:
+        url = _secrets_guard(settings.webhook)
+        if not url:
+            raise HTTPException(409, "webhook adresi girilmemiş")
+        return url
+
+    @app.get("/api/notifications")
+    def notifications(_: str = Depends(current_user)) -> dict:
+        items = notifier.current(clock())
+        return {"count": len(items),
+                "items": [{"key": i.key, "kind": i.kind, "label": i.label, "ref": i.ref, "since": i.since} for i in items]}
+
+    @app.put("/api/settings/webhook")
+    def set_webhook(body: WebhookBody, user: str = Depends(admin_guard)) -> dict:
+        try:
+            url = validate_webhook_url(body.url)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        host = _secrets_guard(lambda: settings.set_webhook(url))
+        notifier.baseline(clock())  # mevcut birikim değil, yalnız bundan sonrakiler bildirilir
+        settings.put("webhook_last", "")
+        audit.add(clock(), user, "settings.webhook", host, "", "girildi")  # adresin yol kısmı (jeton) yazılmaz
+        return _settings_view()
+
+    @app.delete("/api/settings/webhook")
+    def delete_webhook(user: str = Depends(admin_guard)) -> dict:
+        if not settings.delete_webhook():
+            raise HTTPException(404, "kayıtlı webhook yok")
+        audit.add(clock(), user, "settings.webhook", "", "girildi", "silindi")
+        return _settings_view()
+
+    @app.post("/api/settings/webhook/test")
+    def test_webhook(user: str = Depends(admin_guard)) -> dict:
+        ok, note = notifier.post(_webhook_url(), "Posta Asistan: webhook bağlantı denemesi.", provider_transport)
+        audit.add(clock(), user, "settings.webhook_test", settings.webhook_host(), "", "başarılı" if ok else "başarısız")
+        return {"ok": ok, "message": note}
+
+    @app.post("/api/notifications/dispatch")
+    def dispatch_notifications(user: str = Depends(admin_guard)) -> dict:
+        """Bildirilmemiş maddeleri şimdi webhook'a yollar (düzenli çalıştırma `posta bildir` ile)."""
+        sent, note = notifier.dispatch(_webhook_url(), clock(), provider_transport)
+        settings.put("webhook_last", f"{clock().isoformat(timespec='minutes')} · {note}")
+        return {"sent": sent, "message": note}
 
     @app.post("/api/settings/test")
     def test_connection(user: str = Depends(admin_guard)) -> dict:

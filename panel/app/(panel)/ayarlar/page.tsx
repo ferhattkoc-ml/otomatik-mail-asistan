@@ -64,6 +64,37 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <h2>Bildirim webhook'u</h2>
+      <form className="card" onSubmit={(e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const url = String(new FormData(form).get("url") ?? "");
+        void run(async () => { await send("PUT", "/api/settings/webhook", { url }); form.reset(); }, "Webhook adresi şifreli kaydedildi.");
+      }}>
+        <div>
+          {s.webhook.set ? <>Bağlı: <strong>{s.webhook.host}</strong>{s.webhook.last && <span className="hint"> — son gönderim: {s.webhook.last}</span>}</> : "Girilmemiş"}
+        </div>
+        <div className="actions">
+          <input name="url" type="password" autoComplete="off" aria-label="Webhook adresi" placeholder="https://hooks.slack.com/services/…"
+                 style={{ maxWidth: 420 }} disabled={!s.secrets.ready} required />
+          <button className="primary" type="submit" disabled={busy || !s.secrets.ready}>{s.webhook.set ? "Değiştir" : "Kaydet"}</button>
+          {s.webhook.set && <>
+            <button type="button" disabled={busy} onClick={async () => {
+              setBusy(true); setError(""); setMessage("");
+              try { const r = await send<{ ok: boolean; message: string }>("POST", "/api/settings/webhook/test", {}); (r.ok ? setMessage : setError)(r.ok ? "Deneme mesajı gönderildi." : `Webhook yanıt vermedi: ${r.message}`); }
+              catch { setError("Deneme yapılamadı."); }
+              setBusy(false);
+            }}>Dene</button>
+            <button type="button" disabled={busy} onClick={() => run(() => send("DELETE", "/api/settings/webhook", {}), "Webhook silindi.")}>Sil</button>
+          </>}
+        </div>
+        <p className="hint">
+          Yeni talep, onay bekleyen taslak, devir, başarısız gönderim ve uzun süre bekleyen talep için tek satırlık özet gider (Slack ve benzeri araçlarla uyumlu).
+          Mesajda ad, adres veya mail metni olmaz, yalnız sayılar. Mesajları <code>posta bildir</code> komutu gönderir; zamanlayıcıdan (örn. dakikada bir) çalıştırın.
+          Yalnız https adresleri kabul edilir.
+        </p>
+      </form>
+
       <h2>Model sağlayıcısı</h2>
       {!s.secrets.ready && (
         <p className="warn" role="status">

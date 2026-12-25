@@ -127,6 +127,35 @@ class SettingsStore:
         except InvalidToken as exc:
             raise SecretsUnavailable("kayıtlı anahtar çözülemedi") from exc
 
+    # --- webhook adresi (jeton içerebilir, şifreli saklanır) -------------------
+
+    def set_webhook(self, url: str) -> str:
+        from urllib.parse import urlparse
+
+        fernet = self._need()
+        self.conn.execute(
+            "INSERT INTO app_secret(name, ciphertext, last4) VALUES ('webhook_url',?,?) "
+            "ON CONFLICT(name) DO UPDATE SET ciphertext=excluded.ciphertext, last4=excluded.last4",
+            (fernet.encrypt(url.encode("utf-8")), (urlparse(url).hostname or "")[:100]))
+        return urlparse(url).hostname or ""
+
+    def webhook(self) -> str | None:
+        row = self.conn.execute("SELECT ciphertext FROM app_secret WHERE name='webhook_url'").fetchone()
+        if row is None:
+            return None
+        try:
+            return self._need().decrypt(bytes(row["ciphertext"])).decode("utf-8")
+        except InvalidToken as exc:
+            raise SecretsUnavailable("kayıtlı webhook adresi çözülemedi") from exc
+
+    def webhook_host(self) -> str:
+        """Ekranda yalnız alan adı görünür (adresin yol kısmı jeton taşıyabilir)."""
+        row = self.conn.execute("SELECT last4 FROM app_secret WHERE name='webhook_url'").fetchone()
+        return row["last4"] if row else ""
+
+    def delete_webhook(self) -> bool:
+        return bool(self.conn.execute("DELETE FROM app_secret WHERE name='webhook_url'").rowcount)
+
     # --- sağlayıcı seçimi -------------------------------------------------
 
     def provider(self) -> tuple[str, str]:

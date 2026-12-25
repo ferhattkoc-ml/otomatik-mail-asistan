@@ -3,12 +3,13 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, Me, PasswordChangeRequired, ROLE_LABEL, Settings, Unauthorized } from "@/lib/api";
+import { api, Me, Notices, PasswordChangeRequired, ROLE_LABEL, Settings, Unauthorized } from "@/lib/api";
 
 // Menü yalnız hazır ekranları gösterir; yeni ekran eklenince buraya satır eklenir.
 // `admin: true` olanlar yalnız yöneticiye görünür (API de aynı kuralı uygular).
 const NAV = [
   { href: "/", label: "Bugün", admin: false },
+  { href: "/bildirimler", label: "Bildirimler", admin: false },
   { href: "/talepler", label: "Talepler", admin: false },
   { href: "/kuyruk", label: "Kuyruk", admin: false },
   { href: "/katalog", label: "Katalog", admin: true },
@@ -22,6 +23,16 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
+  const [notices, setNotices] = useState(0);
+
+  // Dikkat bekleyen iş sayısı: dakikada bir yenilenir.
+  useEffect(() => {
+    if (!me) return;
+    const tick = () => api<Notices>("/api/notifications").then((n) => setNotices(n.count)).catch(() => {});
+    tick();
+    const t = setInterval(tick, 60000);
+    return () => clearInterval(t);
+  }, [me]);
 
   useEffect(() => {
     api<Me>("/api/me")
@@ -53,6 +64,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           {NAV.filter((n) => isAdmin || !n.admin).map((n) => (
             <Link key={n.href} href={n.href} aria-current={path === n.href || (n.href !== "/" && path.startsWith(n.href)) ? "page" : undefined}>
               {n.label}
+              {n.href === "/bildirimler" && notices > 0 && <span className="badge" aria-label={`${notices} bekleyen`}> {notices}</span>}
             </Link>
           ))}
         </nav>
