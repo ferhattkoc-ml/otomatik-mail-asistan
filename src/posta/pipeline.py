@@ -21,10 +21,11 @@ from enum import Enum
 from .catalog_source import CatalogSource
 from .cleaning import clean_email
 from .compose import (
+    contact_request_line,
     Reply, ReplyMode, ReplySettings, compose_ack, compose_handoff, compose_reply, usable_name,
 )
 from .content_kind import classify_content
-from .conversation import ConversationSettings, Stage, advance, extract_contact
+from .conversation import ContactInfo, ConversationSettings, Stage, advance, extract_contact, missing_contact_fields
 from .handoff import Action, Limits, gate, mark_handed_off
 from .limits import RateLimiter
 from .mail_io import OutgoingMail, build_outgoing
@@ -135,6 +136,13 @@ class Pipeline:
 
         auth = verify_sender(email, cfg.trusted_auth_servers)
 
+        # Mail çok uzunsa (temizlik sonrası üst sınır aşıldı) kuyruğu görmeden cevaplamayız ve modele
+        # göndermeyiz: hem maliyet tavanı hem "emin değilsek uydurmuyoruz" ilkesi.
+        if cleaned.truncated:
+            reply = compose_handoff(self.profile, self.templates, cfg.reply, name, "mail çok uzun")
+            return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
+                                       sender_ok=auth.auto_send_allowed)
+
         # --- maskeleme ve anlama -------------------------------------------------
         names = [n for n in (email.sender_name, conv.contact.name, contact.name) if n]
         if cfg.masking:
@@ -157,17 +165,26 @@ class Pipeline:
         u = understood.understanding
 
         # --- sorgu ve cevap ------------------------------------------------------
+        contact_missing: list[str] = []
         if u.intent is Intent.COMPLAINT:
             reply = compose_handoff(self.profile, self.templates, cfg.reply, name, "şikayet: insan ilgilenmeli")
             query = None
         else:
             query = query_items(self.profile, self.catalog, u.raw_items())
+            if conv.quote_intent or u.intent is Intent.QUANTITY_OR_QUOTE:
+                merged = ContactInfo(**vars(conv.contact))
+                merged.merge(contact)
+                contact_missing = [m for m in missing_contact_fields(merged, cfg.conversation) if m != "email"]
             reply = compose_reply(self.profile, self.templates, self.catalog, query, settings=cfg.reply,
-                                  today=today, customer_name=name, asked_price=u.asked_price())
+                                  today=today, customer_name=name, asked_price=u.asked_price(),
+                                  contact_missing=contact_missing)
 
         polished = False
         if cfg.polish and reply.facts["codes"] + reply.facts["prices"] + reply.facts["quantities"]:
             protected = [self.templates.render("uzmana_yonlendir"), cfg.reply.company_name]
+            ask = contact_request_line(self.templates, contact_missing)
+            if ask:
+                protected.append(ask)
             if cfg.reply.disclaimer:
                 protected.append(self.templates.render("baglayici_degil"))
             result = polish(self.model, reply, protected=protected, tone=cfg.tone)

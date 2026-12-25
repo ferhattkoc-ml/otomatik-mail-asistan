@@ -79,6 +79,8 @@ class FieldSpec(BaseModel):
     default_unit: str | None = Field(default=None, alias="varsayilan_birim")
     integer: bool = Field(default=False, alias="tamsayi")
     patterns: list[PatternSpec] = Field(default_factory=list, alias="desenler")
+    # Sayı alanı: "3x4" gibi iki ölçünün çarpımı değer sayılsın mı (ör. halı alanı, yalnız metre ölçüleri).
+    product: bool = Field(default=False, alias="carpim")
     # Cevapta kaydın kısa tarifinde bu alanın nasıl yazılacağı; "{}" değerin yeridir.
     display: str = Field(default="{}", alias="gosterim")
     # Anlama katmanı için kısa ipucu (müşterinin bu alanı nasıl yazdığına dair); isteğe bağlı.
@@ -99,6 +101,8 @@ class FieldSpec(BaseModel):
             raise ValueError(f"{self.name}: eşanlamlılar yalnız metin alanlarında kullanılır")
         if self.type == "metin" and (self.unit_group or self.default_unit or self.patterns or self.integer):
             raise ValueError(f"{self.name}: birim/desen/tamsayı yalnız sayı alanlarında kullanılır")
+        if self.product and (self.type != "sayi" or not self.unit_group):
+            raise ValueError(f"{self.name}: carpim yalnız birim grubu olan sayı alanlarında kullanılır")
         if bool(self.unit_group) != bool(self.default_unit):
             raise ValueError(f"{self.name}: birim_grubu ve varsayilan_birim birlikte verilmeli")
         seen: dict[str, str] = {}

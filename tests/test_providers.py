@@ -233,3 +233,24 @@ def test_check_connection_bad_key():
     fake = Fake(status=401, body={"error": {"message": "invalid x-api-key"}})
     ok, msg = check_connection(make_client(cfg("anthropic"), fake))
     assert not ok and "401" in msg and KEY not in msg
+
+
+def test_thinking_disabled_by_default_for_anthropic():
+    fake = Fake(200, ANTHROPIC_OK)
+    make_client(cfg("anthropic", "claude-haiku-5-5"), fake).complete(REQ)
+    assert fake.calls[0][2]["thinking"] == {"type": "disabled"}
+
+
+def test_thinking_disabled_for_gemini_flash_only():
+    fake = Fake(200, GEMINI_OK)
+    make_client(cfg("gemini", "gemini-2.5-flash"), fake).complete(REQ)
+    assert fake.calls[0][2]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+    fake = Fake(200, GEMINI_OK)
+    make_client(cfg("gemini", "gemini-2.5-pro"), fake).complete(REQ)
+    assert "thinkingConfig" not in fake.calls[0][2]["generationConfig"]
+
+
+def test_thinking_setting_can_be_left_alone():
+    fake = Fake(200, ANTHROPIC_OK)
+    make_client(cfg("anthropic", disable_thinking=False), fake).complete(REQ)
+    assert "thinking" not in fake.calls[0][2]

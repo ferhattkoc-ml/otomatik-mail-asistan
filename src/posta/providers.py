@@ -42,6 +42,10 @@ class ProviderConfig:
     api_key: str = field(repr=False)  # repr'e girmez
     base_url: str | None = None  # vekil sunucu / uyumlu uç için, boşsa sağlayıcının kendi adresi
     timeout: float = 60.0
+    # Bu görevler (alan ayıklama, metin cilası) akıl yürütme gerektirmez. Düşünme açıkken model
+    # yüzlerce token harcar: maliyet artar ve düşünme çıktı sınırını yerse JSON yarım kalır.
+    # Anthropic'te her zaman, Gemini'de yalnız "flash" modellerde (diğerleri kapatılamaz) uygulanır.
+    disable_thinking: bool = True
 
     def __post_init__(self) -> None:
         if not self.model.strip():
@@ -107,6 +111,7 @@ class AnthropicClient(_BaseClient):
             {
                 "model": self._config.model,
                 "max_tokens": request.max_output_tokens,
+                **({"thinking": {"type": "disabled"}} if self._config.disable_thinking else {}),
                 # Sabit sistem talimatı önbelleğe alınır (maliyet önlemi).
                 "system": [{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}],
                 "messages": [{"role": "user", "content": request.user}],
@@ -160,7 +165,11 @@ class GeminiClient(_BaseClient):
             {
                 "systemInstruction": {"parts": [{"text": request.system}]},
                 "contents": [{"role": "user", "parts": [{"text": request.user}]}],
-                "generationConfig": {"maxOutputTokens": request.max_output_tokens},
+                "generationConfig": {
+                    "maxOutputTokens": request.max_output_tokens,
+                    **({"thinkingConfig": {"thinkingBudget": 0}}
+                       if self._config.disable_thinking and "flash" in self._config.model.lower() else {}),
+                },
             },
         )
         try:

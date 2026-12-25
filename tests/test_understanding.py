@@ -264,7 +264,7 @@ def test_profile_hints_reach_the_system_prompt(profile):
 def test_blank_hint_rejected(tmp_path):
     from posta.profile import ProfileError
     src = (ROOT / "profiles" / "vida.yaml").read_text(encoding="utf-8")
-    bad = src.replace("    ipucu: 'M4x20 gibi yazımlarda \"M4\" çaptır (değeri \"M4\" olarak yaz).'", "    ipucu: '  '", 1)
+    bad = src.replace("    ipucu: 'M4x20 veya 4x20 gibi yazımlarda ilk sayı çaptır (\"M4\" ya da \"4\" olarak yaz).'", "    ipucu: '  '", 1)
     path = tmp_path / "p.yaml"
     path.write_text(bad, encoding="utf-8")
     (tmp_path / "data" / "ornek").mkdir(parents=True)

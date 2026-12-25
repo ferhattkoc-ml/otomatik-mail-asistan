@@ -279,3 +279,31 @@ def test_bad_pattern_rejected(tmp_path):
 def test_nonpositive_unit_factor_rejected(tmp_path):
     with pytest.raises(ProfileError, match="pozitif"):
         prof(tmp_path, 'birim_gruplari: {u: {mm: 0}}\nalanlar:\n  - {ad: m, soru: s, tip: sayi}\n')
+
+
+# --- ölçü çarpımı ("3x4") ----------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def hali_profile():
+    return load_profile(ROOT / "profiles" / "hali_yikama.yaml")
+
+
+@pytest.mark.parametrize("raw,value", [
+    ("3x4", 12.0), ("3 x 4", 12.0), ("3m x 4m", 12.0), ("3,5 x 4 m", 14.0), ("3x4 m2", 12.0),
+    ("3x4 metrekare", 12.0), ("12", 12.0), ("12 m²", 12.0),
+])
+def test_dimension_product_is_area(hali_profile, raw, value):
+    r = normalize(hali_profile, "alan_m2", raw)
+    assert r.status is NormStatus.OK and r.value == value
+
+
+@pytest.mark.parametrize("raw", ["300x400 cm", "3x4 cm", "0x4", "3 x 4 x 5"])
+def test_ambiguous_dimensions_are_not_guessed(hali_profile, raw):
+    assert normalize(hali_profile, "alan_m2", raw).status is NormStatus.UNKNOWN
+
+
+def test_product_is_off_by_default():
+    # vida profilinde "3x4" çarpılmaz (cap_mm alanında carpim yok)
+    p = load_profile(ROOT / "profiles" / "vida.yaml")
+    assert normalize(p, "cap_mm", "3x4").status is NormStatus.UNKNOWN

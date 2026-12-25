@@ -125,20 +125,24 @@ def build_system_prompt(profile: Profile) -> str:
         "Yalnızca tek bir JSON nesnesi döndür, başka hiçbir metin yazma:\n"
         '{"intent": <niyet>, "items": [{"fields": {<alan>: <değer veya null>}, "asked_price": <true|false>}]}\n\n'
         f"intent şunlardan biri: {intents}.\n"
-        '- "stok_ozellik": ürün/hizmet var mı, özelliği ne.\n'
-        '- "fiyat": fiyat soruyor.\n'
-        '- "adet_teklif": belirli adet veya teklif istiyor.\n'
-        '- "genel_bilgi": katalogla ilgisiz genel soru (çalışma saati, iade vb.).\n'
+        '- "stok_ozellik": ürün/hizmet var mı, özelliği ne, stokta mı; adet veya teklif istemiyor.\n'
+        '- "fiyat": yalnızca fiyatı soruyor; belirli bir adet veya teklif yazmıyor.\n'
+        '- "adet_teklif": belirli bir adet yazıyor veya teklif/sipariş istiyor. Adet yazıp fiyat da '
+        'soruyorsa niyet "fiyat" değil "adet_teklif" olur. Adet sayısı yoksa ve teklif istenmiyorsa '
+        '"lazım", "arıyorum", "istiyorum" tek başına adet_teklif yapmaz.\n'
+        '- "genel_bilgi": işletme hakkında genel soru (çalışma saati, adres, iade, kargo vb.).\n'
         '- "sikayet": şikayet.\n'
-        '- "diger": hiçbiri.\n\n'
-        "Her ayrı ürün/hizmet için ayrı bir item yaz. Ürün sorulmuyorsa items boş liste olsun.\n"
+        '- "diger": selamlama, teşekkür, belirli bir kişiyle görüşme isteği veya hiçbirine uymayan.\n\n'
+        "Her ayrı ürün/hizmet için ayrı bir item yaz. Ürün sorulmuyorsa items boş liste olsun. "
+        "Müşteri bir ürün soruyor ama hiçbir alan çıkarılamıyorsa tüm alanları null olan tek bir item yaz.\n"
         "fields içinde yalnızca şu alan adlarını kullan:\n"
         f"{field_lines}\n\n"
         "Kurallar:\n"
         "- Değeri müşterinin yazdığı gibi, aynen kopyala (ör. \"M3\", \"1/2 inç\", \"inox\"). "
-        "Çevirme, birleştirme, yorumlama.\n"
+        "Çevirme, birleştirme, yorumlama; kelimeyi yazıldığı çekimle bırak (mailde \"yıkatmak\" "
+        "yazıyorsa \"yıkama\" diye düzeltme, eşanlamlıları biz eşleriz).\n"
         "- Mailde açıkça yazmayan alana null ver. Tahmin etme, varsayma, tamamlama.\n"
-        "- asked_price: müşteri o kalemin fiyatını açıkça sorduysa true, aksi halde false.\n"
+        "- asked_price: müşteri o kalemin fiyatını, toplam tutarını veya teklifini istediyse true, aksi halde false.\n"
         "- Birden çok kalemde ortak bir bilgi (ör. \"hepsi paslanmaz\") her kaleme yazılır."
     )
 

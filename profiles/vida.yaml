@@ -12,7 +12,7 @@ alanlar:
       somun: [somunlar, nut]
   - ad: cap_mm
     soru: "Kaç mm çapında olmalı?"
-    ipucu: 'M4x20 gibi yazımlarda "M4" çaptır (değeri "M4" olarak yaz).'
+    ipucu: 'M4x20 veya 4x20 gibi yazımlarda ilk sayı çaptır ("M4" ya da "4" olarak yaz).'
     tip: sayi
     zorunlu: true
     birim_grubu: uzunluk
@@ -23,7 +23,7 @@ alanlar:
         carpan: 1
   - ad: boy_mm
     soru: "Kaç mm uzunluğunda olmalı?"
-    ipucu: 'M4x20 gibi yazımlarda "x" işaretinden sonraki sayı boydur (değeri "20" olarak yaz).'
+    ipucu: 'M4x20 veya 4x20 gibi yazımlarda "x" işaretinden sonraki sayı boydur (değeri "20" olarak yaz).'
     tip: sayi
     zorunlu: true
     birim_grubu: uzunluk

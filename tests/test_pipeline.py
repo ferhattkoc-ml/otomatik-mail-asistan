@@ -307,3 +307,42 @@ def test_cancel_during_delay_prevents_send(world):
     assert world.outbox.cancel(out.outbox_id, T0 + timedelta(seconds=30))
     assert world.outbox.flush(world.box, T0 + timedelta(hours=1))["sent"] == 0
     assert world.outbox.get(out.outbox_id).status is OutboxStatus.CANCELLED
+
+
+# --- iletişim bilgisi isteme ve çok uzun mail ------------------------------------
+
+
+def _quote_world():
+    return World(ScriptedModel(understanding(intent="adet_teklif",
+                                             items=[{"tur": "vida", "cap_mm": "3", "boy_mm": "16", "adet": "200"}],
+                                             asked_price=True)))
+
+
+def test_quote_without_name_asks_for_name():
+    w = _quote_world()
+    out = w.pipeline.process(mail("200 adet 3 mm 16 mm vida teklif verir misiniz?", name=""), T0)
+    assert out.stage is Stage.CONTACT_REQUESTED and out.request is None
+    assert "adınızı ve soyadınızı paylaşır mısınız?" in out.reply_text
+    assert "telefon" not in out.reply_text
+
+
+def test_phone_asked_only_when_required():
+    cfg = PipelineConfig(domain="firma.com", reply=ReplySettings("Örnek A.Ş."), own_addresses=("destek@firma.com",),
+                         polish=False, conversation=ConversationSettings(phone_required=True))
+    w = World(ScriptedModel(understanding(intent="adet_teklif",
+                                          items=[{"tur": "vida", "cap_mm": "3", "boy_mm": "16", "adet": "200"}],
+                                          asked_price=True)), config=cfg)
+    out = w.pipeline.process(mail("200 adet 3 mm 16 mm vida teklif verir misiniz?"), T0)
+    assert "telefon numaranızı paylaşır mısınız?" in out.reply_text and "adınızı" not in out.reply_text
+
+
+def test_no_contact_ask_for_plain_stock_question(world):
+    out = world.pipeline.process(mail(name=""), T0)
+    assert "paylaşır mısınız" not in out.reply_text
+
+
+def test_too_long_mail_gets_fixed_reply_and_no_model_call():
+    w = World(ScriptedModel(understanding()))
+    out = w.pipeline.process(mail("3 mm vida var mı? " + "dolgu " * 1500), T0)
+    assert out.handoff and not w.model.calls
+    assert "mail çok uzun" in out.reasons

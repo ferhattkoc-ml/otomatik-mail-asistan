@@ -250,6 +250,13 @@ def _assemble(greeting: str, blocks: list[str], closing: str) -> str:
     return "\n\n".join([greeting, *[sentence_case(b) for b in blocks if b], closing])
 
 
+def contact_request_line(templates: Templates, missing: Sequence[str]) -> str:
+    """Eksik iletişim bilgisini isteyen tek cümle; `missing`: "name", "phone". Boşsa boş döner."""
+    parts = [templates.render("iletisim_ad") for m in missing if m == "name"]
+    parts += [templates.render("iletisim_telefon") for m in missing if m == "phone"]
+    return templates.render("iletisim_iste", eksik=" ve ".join(parts)) if parts else ""
+
+
 def compose_reply(
     profile: Profile,
     templates: Templates,
@@ -260,16 +267,19 @@ def compose_reply(
     today: date,
     customer_name: str | None = None,
     asked_price: Sequence[bool] = (),
+    contact_missing: Sequence[str] = (),
 ) -> Reply:
     """Sorgu sonucundan cevabı kurar. `asked_price[i]`: i. kalemde müşteri fiyat sordu mu."""
     b = _Builder(profile, templates, settings)
     closing = templates.render("kapanis", firma_adi=settings.company_name)
     greeting = _greeting(templates, customer_name)
     expert_line = templates.render("uzmana_yonlendir")
+    contact_line = contact_request_line(templates, contact_missing)
 
     if result.overflow or not result.items:
         reason = "kalem sayısı sınırı aşıldı" if result.overflow else "cevaplanacak kalem çıkarılamadı"
-        return Reply(_assemble(greeting, [expert_line], closing), ReplyMode.HANDOFF, [reason], _empty_facts())
+        blocks0 = [expert_line] + ([contact_line] if contact_line else [])
+        return Reply(_assemble(greeting, blocks0, closing), ReplyMode.HANDOFF, [reason], _empty_facts())
 
     b.stale = source.is_stale(today, profile.max_catalog_age_days)
 
@@ -298,6 +308,9 @@ def compose_reply(
         blocks.append(expert_line)
     if b.states_fact and settings.disclaimer:
         blocks.append(templates.render("baglayici_degil"))
+
+    if contact_line:
+        blocks.append(contact_line)
 
     mode = ReplyMode.HANDOFF if b.expert else ReplyMode.AUTO_ELIGIBLE
     return Reply(_assemble(greeting, blocks, closing), mode, _dedupe(b.reasons), b.facts)

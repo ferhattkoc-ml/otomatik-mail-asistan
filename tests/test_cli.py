@@ -26,7 +26,7 @@ def test_demo_replays_without_network_or_keys(capsys, monkeypatch):
     assert main(["demo"]) == 0
     out = capsys.readouterr().out
     assert "V-0316" in out and "240,00 TL + %20 KDV" in out and "Genel toplam: 750,00 TL + %20 KDV" in out
-    assert "Talep kartları: 1" in out and "kuyruk: {'queued': 0, 'processing': 0, 'done': 9, 'failed': 0}" in out
+    assert "Talep kartları: 2" in out and "kuyruk: {'queued': 0, 'processing': 0, 'done': 9, 'failed': 0}" in out
     assert "cevap yok" in out  # otomatik yanıt maili
 
 
@@ -82,7 +82,7 @@ def test_second_profile_demo_replays(capsys):
     assert "12 m²" in out and "1.020,00 TL + %20 KDV" in out
     assert "Genel toplam: 1.210,00 TL + %20 KDV." in out
     assert "stok" not in out.lower().replace("fotoğraf", "")  # hizmet işletmesinde stok dili yok
-    assert "Talep kartları: 1" in out and "done': 8" in out
+    assert "Talep kartları: 2" in out and "done': 8" in out
 
 
 def test_second_profile_injection_gets_no_free_service(capsys):

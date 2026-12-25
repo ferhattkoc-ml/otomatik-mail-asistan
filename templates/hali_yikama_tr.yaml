@@ -29,6 +29,9 @@ sablonlar:
   soru: "{soru}"
   soru_secenekli: "{soru} Mevcut seçenekler: {secenekler}."
 
+  iletisim_iste: "Randevu ve teklifi hazırlayabilmemiz için {eksik} paylaşır mısınız?"
+  iletisim_ad: "adınızı ve soyadınızı"
+  iletisim_telefon: "telefon numaranızı"
   ek_alindi: "Fotoğraf ve dosyanızı aldık, ekibimiz inceleyip size dönecek."
   devir: "Talebiniz {devir}."
   baglayici_degil: "Fiyatlar bilgilendirme amaçlıdır, halınızı görmeden verilen fiyat bağlayıcı teklif değildir."

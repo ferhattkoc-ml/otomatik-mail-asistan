@@ -170,10 +170,45 @@ def _round(value: Fraction | Decimal) -> float:
     return round(float(value), 4)
 
 
+_LENGTH_UNITS = frozenset({"m", "mt", "metre"})
+_NUM = r"(\d+(?:[.,]\d+)?)"
+_PRODUCT = re.compile(rf"{_NUM}\s*([a-z0-9²]*)\s*[x*×]\s*{_NUM}\s*([a-z0-9² ]*)")
+
+
+def _normalize_product(profile: Profile, spec: FieldSpec, raw: str, text: str) -> NormResult | None:
+    """"3x4", "3 m x 4 m", "3x4 m2" -> 12. Yalnız metre ölçüleri çarpılır; santimetre vb. belirsizdir,
+    eşleşmezse None (sıradan sayı yolu denenir) ya da birim tanınmıyorsa UNKNOWN döner."""
+    match = _PRODUCT.fullmatch(text)
+    if not match:
+        return None
+    a_txt, a_unit, b_txt, tail = match.group(1), match.group(2), match.group(3), match.group(4).strip()
+    for unit in (a_unit,):
+        if unit and unit not in _LENGTH_UNITS:
+            return _unknown(raw, f"çarpım için bilinmeyen birim: {unit}")
+    factor = Decimal(1)
+    if tail and tail not in _LENGTH_UNITS:
+        found = _unit_factor(profile, spec, tail)
+        if found is None:
+            return _unknown(raw, f"çarpım için bilinmeyen birim: {tail}")
+        factor = found
+    try:
+        a, b = parse_decimal(a_txt), parse_decimal(b_txt)
+    except ValueError:
+        return _unknown(raw, "sayı anlaşılamadı")
+    if a is None or b is None or a <= 0 or b <= 0:
+        return _unknown(raw, "sıfır veya negatif")
+    return NormResult(NormStatus.OK, _round(a * b * factor), raw, "product")
+
+
 def _normalize_number(profile: Profile, spec: FieldSpec, raw: str) -> NormResult:
     text = _fold(raw.translate(_QUOTES)).strip()
     if not text:
         return _unknown(raw, "boş değer")
+
+    if spec.product:
+        product = _normalize_product(profile, spec, raw, text)
+        if product is not None:
+            return product
 
     for pattern in spec.patterns:
         match = re.fullmatch(pattern.regex, text)

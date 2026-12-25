@@ -23,7 +23,8 @@ alanlar:
       pamuk: [pamuklu, cotton]
   - ad: alan_m2
     soru: "Halınız kaç metrekare?"
-    ipucu: 'Yalnızca metrekare açıkça yazılmışsa yaz. "3x4" gibi ölçülerde çarpma yapma, bu alanı boş bırak.'
+    ipucu: 'Metrekare yazılmışsa yaz. "3x4" veya "3 m x 4 m" gibi ölçüler yazılmışsa çarpma, olduğu gibi kopyala ("3x4").'
+    carpim: true
     tip: sayi
     zorunlu: false
     birim_grubu: alan
