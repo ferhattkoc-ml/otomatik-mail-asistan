@@ -10,6 +10,8 @@ const ACTION_LABEL: Record<string, string> = {
   "catalog.checked": "Fiyatlar kontrol edildi", "catalog.item": "Katalog kaydı düzenlendi",
   "settings.provider": "Sağlayıcı/model değişti", "settings.key": "API anahtarı değişti", "settings.test": "Bağlantı denendi",
   "claim.assign": "Sorumlu değişti", "conversation.takeover": "Görüşme devralındı", "conversation.giveback": "Görüşme asistana verildi",
+  "user.create": "Kullanıcı eklendi", "user.role": "Rol değişti", "user.active": "Kullanıcı durumu değişti",
+  "user.reset": "Parola sıfırlandı", "user.password": "Parola değiştirildi",
   "pricing.set": "Model fiyatı girildi", "pricing.remove": "Model fiyatı silindi",
 };
 

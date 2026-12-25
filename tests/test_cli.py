@@ -128,3 +128,22 @@ def test_demo_can_persist_usage_and_outcomes_for_the_panel(tmp_path, capsys):
     assert summary["by_result"]["auto"] == 8 and summary["by_result"]["skipped"] == 1
     with pytest.raises(SystemExit, match="zaten mail var"):
         main(["demo", "--veritabani", db])
+
+
+def test_admin_command_can_reset_a_lost_password(tmp_path, monkeypatch, capsys):
+    from posta import cli
+
+    db = str(tmp_path / "p.db")
+    monkeypatch.setenv("POSTA_YONETICI_PAROLA", "uzun-ve-guclu-parola-1")
+    assert cli.main(["yonetici", "--veritabani", db, "--kullanici", "yonetici"]) == 0
+    capsys.readouterr()
+    assert cli.main(["yonetici", "--veritabani", db, "--kullanici", "yonetici", "--sifirla"]) == 0
+    out = capsys.readouterr().out
+    temp = out.strip().splitlines()[-1].strip()
+    from posta.api.auth import AdminAuth
+    from posta.db import connect
+    from datetime import datetime, timezone
+
+    auth = AdminAuth(connect(db))
+    assert auth.login("yonetici", temp, "c", datetime.now(timezone.utc))
+    assert cli.main(["yonetici", "--veritabani", db, "--kullanici", "yok", "--sifirla"]) == 1

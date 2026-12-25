@@ -17,7 +17,8 @@ export default function LoginPage() {
       body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
     });
     if (res.ok) {
-      window.location.href = "/";
+      const me = await fetch("/api/me").then((r) => r.json()).catch(() => ({ must_change: false }));
+      window.location.href = me.must_change ? "/parola" : "/";
       return;
     }
     setBusy(false);

@@ -53,7 +53,7 @@ def test_admin_setup_rules():
 def test_password_is_hashed_not_plain():
     conn = connect()
     AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
-    stored = conn.execute("SELECT password_hash FROM auth_admin").fetchone()[0]
+    stored = conn.execute("SELECT password_hash FROM auth_user").fetchone()[0]
     assert stored.startswith("$argon2id$") and PASSWORD not in stored
 
 
@@ -116,13 +116,15 @@ def test_login_rate_limit_locks_client_and_recovers(env):
     assert login(client, PASSWORD).status_code == 200
 
 
-def test_change_password_closes_all_sessions():
+def test_change_password_closes_other_sessions():
     conn = connect()
     auth = AdminAuth(conn)
     auth.create_admin("yonetici", PASSWORD, T0)
     session = auth.login("yonetici", PASSWORD, "c", T0)
-    auth.change_password("tamamen-yeni-parola-9")
-    assert auth.username_for(session.token, T0) is None
+    other = auth.login("yonetici", PASSWORD, "c", T0)
+    auth.change_password("yonetici", PASSWORD, "tamamen-yeni-parola-9", keep_token=other.token)
+    assert auth.username_for(session.token, T0) is None  # diğer oturum kapandı
+    assert auth.username_for(other.token, T0) == "yonetici"  # bu oturum açık kaldı
     with pytest.raises(AuthError):
         auth.login("yonetici", PASSWORD, "c", T0)
     assert auth.login("yonetici", "tamamen-yeni-parola-9", "c", T0)
@@ -133,7 +135,7 @@ def test_auth_tables_separate_from_business_schema():
     biz = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     AdminAuth(conn)
     after = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {t for t in after - biz} == {"auth_admin", "auth_session", "auth_failure"}
+    assert {t for t in after - biz} == {"auth_user", "auth_session", "auth_failure"}
 
 
 # --- okuma uçları ----------------------------------------------------------
@@ -594,3 +596,135 @@ def test_takeover_respects_other_tabs_lock(env):
     login(client)
     client.post("/api/lock/<k1@x>", headers=_h(client, "a"))
     assert client.post("/api/takeover/<k1@x>", json={}, headers=_h(client, "b")).status_code == 423
+
+
+# --- çok kullanıcılı yapı (10.3) -----------------------------------------------------------
+
+
+def _login_as(client, username, password):
+    r = client.post("/api/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"X-CSRF-Token": client.get("/api/me").json().get("csrf_token", ""), "X-Client-Id": "t"}
+
+
+def _new_operator(client, name="ayse", role="operator"):
+    h = _csrf(client)
+    r = client.post("/api/users", json={"username": name, "role": role}, headers=h)
+    assert r.status_code == 201, r.text
+    return r.json()["temporary_password"]
+
+
+def test_admin_creates_operator_with_temporary_password_and_must_change(env):
+    conn, clock, client = env
+    login(client)
+    temp = _new_operator(client)
+    assert len(temp) >= 12 and temp not in str(client.get("/api/audit").json())
+    assert temp not in str(conn.execute("SELECT * FROM auth_user").fetchall())  # düz metin yok
+    op = TestClient(client.app)
+    assert op.post("/api/login", json={"username": "AYSE", "password": temp}).status_code == 200  # büyük/küçük harf farksız
+    me = op.get("/api/me").json()
+    assert me["role"] == "operator" and me["must_change"] is True
+    # geçici parolayla başka hiçbir şey yapılamaz
+    assert op.get("/api/requests").status_code == 403
+    h = {"X-CSRF-Token": me["csrf_token"]}
+    assert op.put("/api/me/password", json={"current": temp, "new": "kisa"}, headers=h).status_code == 422
+    assert op.put("/api/me/password", json={"current": "yanlis-parola-123", "new": "yepyeni-parola-12"}, headers=h).status_code == 422
+    assert op.put("/api/me/password", json={"current": temp, "new": temp}, headers=h).status_code == 422
+    assert op.put("/api/me/password", json={"current": temp, "new": "yepyeni-parola-12"}, headers=h).status_code == 204
+    assert op.get("/api/requests").status_code == 200 and op.get("/api/me").json()["must_change"] is False
+
+
+def test_operator_cannot_reach_admin_endpoints(env):
+    _, _, client = env
+    login(client)
+    temp = _new_operator(client)
+    op = TestClient(client.app)
+    op.post("/api/login", json={"username": "ayse", "password": temp})
+    me = op.get("/api/me").json()
+    op.put("/api/me/password", json={"current": temp, "new": "yepyeni-parola-12"}, headers={"X-CSRF-Token": me["csrf_token"]})
+    h = {"X-CSRF-Token": op.get("/api/me").json()["csrf_token"], "X-Client-Id": "o"}
+    for method, url, body in [("get", "/api/users", None), ("post", "/api/users", {"username": "x" * 5}),
+                              ("put", "/api/pricing/m", {"input_per_million": "1", "output_per_million": "1", "currency": "USD"}),
+                              ("put", "/api/settings/key/openai", {"api_key": "x" * 20}),
+                              ("post", "/api/catalog/rollback", {"version_id": 1}), ("get", "/api/usage", None),
+                              ("get", "/api/pricing", None)]:
+        r = getattr(op, method)(url, headers=h, **({"json": body} if body is not None else {}))
+        assert r.status_code == 403, (url, r.status_code)
+    # operatör günlük işi yapabilir
+    assert op.get("/api/requests").status_code == 200 and op.get("/api/stats").status_code == 200
+    assert op.get("/api/settings").status_code == 200 and op.get("/api/audit").status_code == 200
+
+
+def test_user_management_rules(env):
+    _, _, client = env
+    login(client)
+    h = _csrf(client)
+    _new_operator(client)
+    assert client.post("/api/users", json={"username": "Ayse"}, headers=h).status_code == 409  # aynı ad (harf farksız)
+    assert client.post("/api/users", json={"username": "ab"}, headers=h).status_code == 409
+    assert client.post("/api/users", json={"username": "yeni kisi"}, headers=h).status_code == 409
+    assert client.post("/api/users", json={"username": "baska", "role": "patron"}, headers=h).status_code == 409
+    # son yönetici korunur
+    assert client.put("/api/users/yonetici", json={"role": "operator"}, headers=h).status_code == 409
+    assert client.put("/api/users/yonetici", json={"active": False}, headers=h).status_code == 409
+    assert client.put("/api/users/yok", json={"active": False}, headers=h).status_code == 404
+    assert {u["username"]: u["role"] for u in client.get("/api/users").json()} == {"yonetici": "admin", "ayse": "operator"}
+
+
+def test_deactivated_user_loses_session_and_cannot_login(env):
+    _, _, client = env
+    login(client)
+    h = _csrf(client)
+    temp = _new_operator(client)
+    op = TestClient(client.app)
+    op.post("/api/login", json={"username": "ayse", "password": temp})
+    assert client.put("/api/users/ayse", json={"active": False}, headers=h).status_code == 200
+    assert op.get("/api/me").status_code == 401
+    assert TestClient(client.app).post("/api/login", json={"username": "ayse", "password": temp}).status_code == 401
+    assert "ayse" not in client.get("/api/claims/x").json()["users"]  # atanamaz
+    assert client.put("/api/users/ayse", json={"active": True}, headers=h).status_code == 200
+    assert TestClient(client.app).post("/api/login", json={"username": "ayse", "password": temp}).status_code == 200
+
+
+def test_reset_password_forces_change_and_closes_sessions(env):
+    _, _, client = env
+    login(client)
+    h = _csrf(client)
+    temp = _new_operator(client)
+    op = TestClient(client.app)
+    op.post("/api/login", json={"username": "ayse", "password": temp})
+    new_temp = client.post("/api/users/ayse/reset", headers=h).json()["temporary_password"]
+    assert op.get("/api/me").status_code == 401
+    again = TestClient(client.app)
+    assert again.post("/api/login", json={"username": "ayse", "password": temp}).status_code == 401
+    assert again.post("/api/login", json={"username": "ayse", "password": new_temp}).status_code == 200
+    assert again.get("/api/me").json()["must_change"] is True
+    assert client.post("/api/users/ayse/reset", headers={"X-Client-Id": "x"}).status_code == 403  # CSRF
+
+
+def test_admin_cannot_deactivate_own_account(env):
+    _, _, client = env
+    login(client)
+    h = _csrf(client)
+    temp = _new_operator(client, "ikinci", "admin")
+    assert client.put("/api/users/yonetici", json={"active": False}, headers=h).status_code == 409
+
+
+def test_legacy_single_admin_is_migrated():
+    import sqlite3
+
+    from posta.db import epoch
+
+    conn = connect()
+    hasher = __import__("argon2").PasswordHasher()
+    conn.executescript("""CREATE TABLE auth_admin (id INTEGER PRIMARY KEY CHECK (id=1), username TEXT NOT NULL,
+        password_hash TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE auth_session (token_hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);""")
+    conn.execute("INSERT INTO auth_admin VALUES (1,'eskiyonetici',?,?)", (hasher.hash(PASSWORD), epoch(T0)))
+    conn.execute("INSERT INTO auth_session VALUES ('eski',?,?)", (epoch(T0), epoch(T0) + 99999))
+    auth = AdminAuth(conn)
+    assert auth.has_admin() and [u.role for u in auth.list_users()] == ["admin"]
+    assert auth.login("eskiyonetici", PASSWORD, "c", T0)
+    assert conn.execute("SELECT COUNT(*) FROM auth_session WHERE token_hash='eski'").fetchone()[0] == 0
+    AdminAuth(conn)  # ikinci açılış yinelemez
+    assert len(auth.list_users()) == 1

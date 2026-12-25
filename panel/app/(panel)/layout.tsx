@@ -3,29 +3,34 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, Settings, Unauthorized } from "@/lib/api";
+import { api, Me, PasswordChangeRequired, ROLE_LABEL, Settings, Unauthorized } from "@/lib/api";
 
 // Menü yalnız hazır ekranları gösterir; yeni ekran eklenince buraya satır eklenir.
+// `admin: true` olanlar yalnız yöneticiye görünür (API de aynı kuralı uygular).
 const NAV = [
-  { href: "/", label: "Bugün" },
-  { href: "/talepler", label: "Talepler" },
-  { href: "/kuyruk", label: "Kuyruk" },
-  { href: "/katalog", label: "Katalog" },
-  { href: "/istatistik", label: "İstatistik" },
-  { href: "/maliyet", label: "Maliyet" },
-  { href: "/ayarlar", label: "Ayarlar" },
+  { href: "/", label: "Bugün", admin: false },
+  { href: "/talepler", label: "Talepler", admin: false },
+  { href: "/kuyruk", label: "Kuyruk", admin: false },
+  { href: "/katalog", label: "Katalog", admin: true },
+  { href: "/istatistik", label: "İstatistik", admin: false },
+  { href: "/maliyet", label: "Maliyet", admin: true },
+  { href: "/kullanicilar", label: "Kullanıcılar", admin: true },
+  { href: "/ayarlar", label: "Ayarlar", admin: true },
 ];
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const [user, setUser] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
 
   useEffect(() => {
-    api<{ username: string }>("/api/me")
-      .then((me) => {
-        setUser(me.username);
-        api<Settings>("/api/settings").then((st) => setAuto(st.auto_send.enabled)).catch(() => {});
+    api<Me>("/api/me")
+      .then((m) => {
+        if (m.must_change) { window.location.href = "/parola"; return; }
+        setMe(m);
+        api<Settings>("/api/settings").then((st) => setAuto(st.auto_send.enabled)).catch((e) => {
+          if (e instanceof PasswordChangeRequired) window.location.href = "/parola";
+        });
       })
       .catch((e) => {
         if (e instanceof Unauthorized) window.location.href = "/login";
@@ -37,13 +42,15 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     window.location.href = "/login";
   }
 
-  if (!user) return null;
+  if (!me) return null;
+  const isAdmin = me.role === "admin";
+  const adminOnly = NAV.some((n) => n.admin && path.startsWith(n.href));
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">Posta Asistan</div>
         <nav className="nav" aria-label="Ana menü">
-          {NAV.map((n) => (
+          {NAV.filter((n) => isAdmin || !n.admin).map((n) => (
             <Link key={n.href} href={n.href} aria-current={path === n.href || (n.href !== "/" && path.startsWith(n.href)) ? "page" : undefined}>
               {n.label}
             </Link>
@@ -51,15 +58,20 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         </nav>
         <div>
           {auto !== null && (
-            <Link href="/ayarlar" className={`statusline ${auto ? "on" : "off"}`}>
+            <Link href={isAdmin ? "/ayarlar" : "/"} className={`statusline ${auto ? "on" : "off"}`}>
               Otomatik gönderim: {auto ? "açık" : "KAPALI"}
             </Link>
           )}
-          <div style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 8 }}>{user}</div>
-          <button onClick={logout}>Çıkış</button>
+          <div style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 8 }}>{me.username} · {ROLE_LABEL[me.role]}</div>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <Link href="/parola">Parolam</Link>
+            <button onClick={logout}>Çıkış</button>
+          </div>
         </div>
       </aside>
-      <main className="main">{children}</main>
+      <main className="main">
+        {adminOnly && !isAdmin ? <p className="warn" role="alert">Bu ekran için yönetici yetkisi gerekir.</p> : children}
+      </main>
     </div>
   );
 }

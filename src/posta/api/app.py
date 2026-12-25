@@ -29,7 +29,7 @@ from ..stats import OutcomeLog, PriceTable, SqliteUsageLog
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
 from .claims import Claims, Locked
-from .auth import AdminAuth, AuthError, LockedOut
+from .auth import AdminAuth, AuthError, LockedOut, Principal, SetupError
 
 COOKIE = "posta_session"
 MAX_LIST = 500
@@ -73,6 +73,21 @@ class ApiKeyBody(BaseModel):
     api_key: str = Field(max_length=512)
 
 
+class PasswordBody(BaseModel):
+    current: str = Field(max_length=256)
+    new: str = Field(max_length=256)
+
+
+class NewUserBody(BaseModel):
+    username: str = Field(max_length=64)
+    role: str = Field(default="operator", max_length=20)
+
+
+class UserUpdateBody(BaseModel):
+    role: str | None = Field(default=None, max_length=20)
+    active: bool | None = None
+
+
 class AssigneeBody(BaseModel):
     assignee: str = Field(default="", max_length=64)
 
@@ -114,21 +129,46 @@ def create_app(
     app = FastAPI(title="Posta Asistan API", version="0.1.0", docs_url=None, redoc_url=None,
                   openapi_url="/api/openapi.json")
 
-    def current_user(request: Request, token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
-        user = auth.username_for(token, clock())
-        if user is None:
+    def _principal(token: str | None) -> Principal:
+        p = auth.principal_for(token, clock())
+        if p is None:
             raise HTTPException(401, "oturum yok veya süresi doldu")
-        return user
+        return p
+
+    def _active_principal(token: str | None) -> Principal:
+        p = _principal(token)
+        if p.must_change:  # geçici parolayla yalnız parola değiştirilebilir
+            raise HTTPException(403, "parola değiştirilmeli", headers={"X-Password-Change": "required"})
+        return p
+
+    def _csrf_ok(token: str | None, header: str | None) -> None:
+        if not header or not secrets.compare_digest(header, auth.csrf_token(token or "")):
+            raise HTTPException(403, "CSRF belirteci eksik veya geçersiz")
+
+    def current_user(request: Request, token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
+        return _active_principal(token).username
 
     def csrf_guard(token: str | None = Cookie(default=None, alias=COOKIE),
                    x_csrf_token: str | None = Header(default=None)) -> str:
         """Veri değiştiren uçlar: geçerli oturum + oturuma bağlı CSRF başlığı."""
-        user = auth.username_for(token, clock())
-        if user is None:
-            raise HTTPException(401, "oturum yok veya süresi doldu")
-        if not x_csrf_token or not secrets.compare_digest(x_csrf_token, auth.csrf_token(token or "")):
-            raise HTTPException(403, "CSRF belirteci eksik veya geçersiz")
-        return user
+        p = _active_principal(token)
+        _csrf_ok(token, x_csrf_token)
+        return p.username
+
+    def admin_read(token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
+        p = _active_principal(token)
+        if not p.is_admin:
+            raise HTTPException(403, "bu işlem için yönetici yetkisi gerekir")
+        return p.username
+
+    def admin_guard(token: str | None = Cookie(default=None, alias=COOKIE),
+                    x_csrf_token: str | None = Header(default=None)) -> str:
+        """Yalnız yönetici: kullanıcılar, ayarlar, katalog, fiyatlar."""
+        p = _active_principal(token)
+        if not p.is_admin:
+            raise HTTPException(403, "bu işlem için yönetici yetkisi gerekir")
+        _csrf_ok(token, x_csrf_token)
+        return p.username
 
     # --- kimlik ---------------------------------------------------------
 
@@ -151,8 +191,63 @@ def create_app(
         response.delete_cookie(COOKIE, path="/")
 
     @app.get("/api/me")
-    def me(token: str | None = Cookie(default=None, alias=COOKIE), user: str = Depends(current_user)) -> dict[str, str]:
-        return {"username": user, "csrf_token": auth.csrf_token(token or "")}
+    def me(token: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, object]:
+        p = _principal(token)
+        return {"username": p.username, "role": p.role, "must_change": p.must_change,
+                "csrf_token": auth.csrf_token(token or "")}
+
+    @app.put("/api/me/password", status_code=204)
+    def change_own_password(body: PasswordBody, token: str | None = Cookie(default=None, alias=COOKIE),
+                            x_csrf_token: str | None = Header(default=None)) -> None:
+        p = _principal(token)
+        _csrf_ok(token, x_csrf_token)
+        try:
+            auth.change_password(p.username, body.current, body.new, keep_token=token)
+        except AuthError:
+            raise HTTPException(422, "mevcut parola hatalı")
+        except SetupError as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), p.username, "user.password", p.username, "", "değiştirildi")
+
+    # --- kullanıcı yönetimi (yalnız yönetici) -----------------------------------
+
+    def _user_dict(u) -> dict[str, object]:
+        return {"username": u.username, "role": u.role, "active": u.active, "must_change": u.must_change}
+
+    def _users_guarded(fn):
+        try:
+            return fn()
+        except SetupError as exc:
+            raise HTTPException(409 if "bulunamadı" not in str(exc) else 404, str(exc))
+
+    @app.get("/api/users")
+    def list_users(_: str = Depends(admin_read)) -> list[dict]:
+        return [_user_dict(u) for u in auth.list_users()]
+
+    @app.post("/api/users", status_code=201)
+    def create_user(body: NewUserBody, user: str = Depends(admin_guard)) -> dict:
+        """Geçici parolayı yalnız bu cevapta döner; bir daha gösterilemez."""
+        temp = _users_guarded(lambda: auth.create_user(body.username, body.role, clock()))
+        audit.add(clock(), user, "user.create", body.username.strip(), "", body.role)
+        return {"username": body.username.strip(), "role": body.role, "temporary_password": temp}
+
+    @app.put("/api/users/{username}")
+    def update_user(username: str, body: UserUpdateBody, user: str = Depends(admin_guard)) -> list[dict]:
+        if body.role is not None:
+            _users_guarded(lambda: auth.set_role(username, body.role))
+            audit.add(clock(), user, "user.role", username, "", body.role)
+        if body.active is not None:
+            if username.lower() == user.lower() and not body.active:
+                raise HTTPException(409, "kendi hesabınızı kapatamazsınız")
+            _users_guarded(lambda: auth.set_active(username, body.active))
+            audit.add(clock(), user, "user.active", username, "", "açık" if body.active else "kapalı")
+        return [_user_dict(u) for u in auth.list_users()]
+
+    @app.post("/api/users/{username}/reset")
+    def reset_user_password(username: str, user: str = Depends(admin_guard)) -> dict:
+        temp = _users_guarded(lambda: auth.reset_password(username))
+        audit.add(clock(), user, "user.reset", username, "", "geçici parola verildi")
+        return {"username": username, "temporary_password": temp}
 
     # --- okuma uçları -----------------------------------------------------
 
@@ -317,7 +412,7 @@ def create_app(
         return {"days": days, **outcomes.summary(since)}
 
     @app.get("/api/usage")
-    def usage_report(days: int = 30, _: str = Depends(current_user)) -> dict:
+    def usage_report(days: int = 30, _: str = Depends(admin_read)) -> dict:
         since = _since(days)
         total = usage.totals(since=since)
         mails = outcomes.summary(since)["total"]
@@ -332,13 +427,13 @@ def create_app(
         }
 
     @app.get("/api/pricing")
-    def list_pricing(_: str = Depends(current_user)) -> list[dict]:
+    def list_pricing(_: str = Depends(admin_read)) -> list[dict]:
         return [{"model": m, "input_per_mtok": format(p.input_per_mtok, "f"), "output_per_mtok": format(p.output_per_mtok, "f"),
                  "cached_per_mtok": None if p.cached_input_per_mtok is None else format(p.cached_input_per_mtok, "f"),
                  "currency": cur} for m, (p, cur) in prices.all().items()]
 
     @app.put("/api/pricing/{model:path}")
-    def set_pricing(model: str, body: PriceBody, user: str = Depends(csrf_guard)) -> dict:
+    def set_pricing(model: str, body: PriceBody, user: str = Depends(admin_guard)) -> dict:
         try:
             prices.set(model, body.input_per_mtok, body.output_per_mtok, body.cached_per_mtok, body.currency)
         except ValueError as exc:
@@ -347,7 +442,7 @@ def create_app(
         return {"model": model}
 
     @app.delete("/api/pricing/{model:path}")
-    def delete_pricing(model: str, user: str = Depends(csrf_guard)) -> dict:
+    def delete_pricing(model: str, user: str = Depends(admin_guard)) -> dict:
         if not prices.remove(model):
             raise HTTPException(404, "bu model için fiyat yok")
         audit.add(clock(), user, "pricing.remove", model)
@@ -385,27 +480,27 @@ def create_app(
         return _settings_view()
 
     @app.put("/api/settings/provider")
-    def set_provider(body: ProviderBody, user: str = Depends(csrf_guard)) -> dict:
+    def set_provider(body: ProviderBody, user: str = Depends(admin_guard)) -> dict:
         old = "/".join(settings.provider())
         _secrets_guard(lambda: settings.set_provider(body.provider, body.model))
         audit.add(clock(), user, "settings.provider", "provider", old, f"{body.provider}/{body.model}")
         return _settings_view()
 
     @app.put("/api/settings/key/{provider}")
-    def set_key(provider: str, body: ApiKeyBody, user: str = Depends(csrf_guard)) -> dict:
+    def set_key(provider: str, body: ApiKeyBody, user: str = Depends(admin_guard)) -> dict:
         _secrets_guard(lambda: settings.set_api_key(provider, body.api_key))
         audit.add(clock(), user, "settings.key", provider, "", "girildi")  # anahtarın kendisi/özeti yazılmaz
         return _settings_view()
 
     @app.delete("/api/settings/key/{provider}")
-    def delete_key(provider: str, user: str = Depends(csrf_guard)) -> dict:
+    def delete_key(provider: str, user: str = Depends(admin_guard)) -> dict:
         if not settings.delete_api_key(provider):
             raise HTTPException(404, "bu sağlayıcı için kayıtlı anahtar yok")
         audit.add(clock(), user, "settings.key", provider, "girildi", "silindi")
         return _settings_view()
 
     @app.post("/api/settings/test")
-    def test_connection(user: str = Depends(csrf_guard)) -> dict:
+    def test_connection(user: str = Depends(admin_guard)) -> dict:
         """Seçili sağlayıcıya çok küçük bir istek atar. Müşteri verisi içermez ("Yalnızca OK yaz.")."""
         config = _secrets_guard(settings.provider_config)
         if config is None:
@@ -454,7 +549,7 @@ def create_app(
         return [_item_dict(i) for i in rows[:MAX_LIST]]
 
     @app.put("/api/catalog/upload")
-    async def catalog_upload(request: Request, user: str = Depends(csrf_guard)) -> dict:
+    async def catalog_upload(request: Request, user: str = Depends(admin_guard)) -> dict:
         """Ham CSV baytları gövdede gelir. Doğrulanır ve rapor döner; onaylanana kadar etkinleşmez."""
         cat = need_catalog()
         declared = request.headers.get("content-length")
@@ -469,7 +564,7 @@ def create_app(
         return report
 
     @app.post("/api/catalog/apply")
-    def catalog_apply(body: ApplyBody, user: str = Depends(csrf_guard)) -> dict:
+    def catalog_apply(body: ApplyBody, user: str = Depends(admin_guard)) -> dict:
         cat = need_catalog()
         before = cat.active_id
         try:
@@ -480,7 +575,7 @@ def create_app(
         return {"active_id": vid}
 
     @app.post("/api/catalog/rollback")
-    def catalog_rollback(body: RollbackBody, user: str = Depends(csrf_guard)) -> dict:
+    def catalog_rollback(body: RollbackBody, user: str = Depends(admin_guard)) -> dict:
         cat = need_catalog()
         before = cat.active_id
         try:
@@ -491,7 +586,7 @@ def create_app(
         return {"active_id": body.version_id}
 
     @app.put("/api/catalog/maintenance")
-    def catalog_maintenance(body: MaintenanceBody, user: str = Depends(csrf_guard)) -> dict:
+    def catalog_maintenance(body: MaintenanceBody, user: str = Depends(admin_guard)) -> dict:
         cat = need_catalog()
         before = cat.maintenance
         cat.set_maintenance(body.on)
@@ -499,14 +594,14 @@ def create_app(
         return {"maintenance": body.on}
 
     @app.post("/api/catalog/checked")
-    def catalog_checked(user: str = Depends(csrf_guard)) -> dict:
+    def catalog_checked(user: str = Depends(admin_guard)) -> dict:
         cat = need_catalog()
         cat.mark_checked(clock().date())
         audit.add(clock(), user, "catalog.checked", "catalog", "", clock().date().isoformat())
         return {"checked_on": clock().date().isoformat()}
 
     @app.put("/api/catalog/items/{code:path}")
-    def catalog_edit_item(code: str, body: ItemEditBody, user: str = Depends(csrf_guard)) -> dict:
+    def catalog_edit_item(code: str, body: ItemEditBody, user: str = Depends(admin_guard)) -> dict:
         cat = need_catalog()
         if body.stock is None and body.price is None:
             raise HTTPException(422, "stok veya fiyat verilmeli")

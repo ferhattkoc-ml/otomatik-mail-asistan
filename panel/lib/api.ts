@@ -44,6 +44,11 @@ export type OutboxRow = {
 export type AuditRow = { id: number; at: number; actor: string; action: string; target: string; old: string; new: string };
 
 export class Unauthorized extends Error {}
+/** Geçici parolayla girilmiş: önce parola değiştirilmeli. */
+export class PasswordChangeRequired extends Error {}
+export type Me = { username: string; role: "admin" | "operator"; must_change: boolean; csrf_token: string };
+export type UserRow = { username: string; role: "admin" | "operator"; active: boolean; must_change: boolean };
+export const ROLE_LABEL: Record<string, string> = { admin: "Yönetici", operator: "Operatör" };
 export class LockedByOther extends Error {
   constructor(public holder: string) { super(`${holder} düzenliyor`); }
 }
@@ -58,6 +63,7 @@ export function clientId(): string {
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { credentials: "same-origin", ...init });
   if (res.status === 401) throw new Unauthorized();
+  if (res.status === 403 && res.headers.get("X-Password-Change")) throw new PasswordChangeRequired();
   if (res.status === 423) throw new LockedByOther(res.headers.get("X-Lock-Holder") ?? "başka bir kullanıcı");
   if (!res.ok) throw new Error(`API hatası (${res.status})`);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);

@@ -162,12 +162,20 @@ def cmd_olc(args: argparse.Namespace) -> int:
 
 
 def cmd_admin(args: argparse.Namespace) -> int:
-    """Tek yönetici hesabını kurar. Parola komut satırı argümanı olmaz (kabuk geçmişine yazılmasın)."""
+    """İlk yönetici hesabını kurar (sonraki kullanıcılar panelden eklenir). Parola komut satırı argümanı olmaz (kabuk geçmişine yazılmasın)."""
     import getpass
 
     from .api.auth import AdminAuth, SetupError
 
     auth = AdminAuth(connect(args.veritabani))
+    if args.sifirla:
+        try:
+            temp = auth.reset_password(args.kullanici)
+        except SetupError as exc:
+            print(f"Sıfırlanamadı: {exc}", file=sys.stderr)
+            return 1
+        print(f"{args.kullanici} için geçici parola (ilk girişte değiştirilir; bir daha gösterilmez):\n\n  {temp}")
+        return 0
     password = os.environ.get("POSTA_YONETICI_PAROLA") or getpass.getpass("Parola (en az 12 karakter): ")
     if not os.environ.get("POSTA_YONETICI_PAROLA") and getpass.getpass("Parola (tekrar): ") != password:
         print("Parolalar eşleşmedi.", file=sys.stderr)
@@ -234,9 +242,11 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--tarih", default=DEMO_DATE)
     o.add_argument("--json", default="")
     o.set_defaults(func=cmd_olc)
-    y = sub.add_parser("yonetici", help="tek yönetici hesabını oluşturur (parola sorulur)")
+    y = sub.add_parser("yonetici", help="ilk yönetici hesabını oluşturur (parola sorulur); --sifirla ile kayıp parola kurtarılır")
     y.add_argument("--veritabani", default="posta.db")
     y.add_argument("--kullanici", required=True)
+    y.add_argument("--sifirla", action="store_true",
+                   help="var olan kullanıcıya yeni geçici parola üretir (sunucuya erişimi olan kişi yapabilir)")
     y.set_defaults(func=cmd_admin)
     s = sub.add_parser("sunucu", help="panelin konuştuğu HTTP API'yi başlatır")
     s.add_argument("--veritabani", default="posta.db")

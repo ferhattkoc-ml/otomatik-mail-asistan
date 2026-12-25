@@ -1,14 +1,16 @@
-"""Yönetici kimlik doğrulaması (9.1). İş verisinden (kuyruk, talep, görüşme) bağımsızdır.
+"""Kimlik doğrulama ve kullanıcılar (9.1, 10.3). İş verisinden (kuyruk, talep, görüşme) bağımsızdır.
 
-- Tek yönetici hesabı. Parola Argon2id ile hashlenir, düz metin hiçbir yerde tutulmaz.
-- Varsayılan parola yoktur; hesap kurulumda `create_admin` ile oluşturulur (`posta yonetici`).
+- Çok kullanıcılı: iki rol, `admin` (kullanıcı, ayar, katalog, fiyat) ve `operator` (talep, kuyruk, devralma).
+  İlk yönetici kurulumda `create_admin` ile oluşturulur (`posta yonetici`); varsayılan parola yoktur.
+- Yönetici kullanıcı ekleyince sistem rastgele geçici parola üretir ve bir kez gösterir; kullanıcı ilk girişte değiştirmek
+  zorundadır. E-posta ile davet ve "parolamı unuttum" yoktur (sistemin kendi mail gönderimi yok): yönetici sıfırlar.
+- Parola Argon2id ile hashlenir, düz metin hiçbir yerde tutulmaz.
 - Oturum belirteci rastgele üretilir, veritabanında yalnız SHA-256 özeti saklanır; çalınan
   veritabanı dosyası geçerli oturum vermez.
 - Giriş denemeleri sınırlıdır: aynı istemciden 15 dakikada 5 başarısız deneme, tüm istemcilerden
   toplam 30 başarısız deneme kilitler (dağıtık tahmin denemesini de yavaşlatır).
 - Kullanıcı yoksa da parola doğrulaması çalışır (süre farkından kullanıcı adı sızmasın).
-- Çok kullanıcılı yapıya geçiş: `auth_admin` yerine bir `users` tablosu gelir, oturum tablosu aynı kalır;
-  iş tabloları kimlik tablosuna hiç dokunmaz.
+- Eski tek yönetici tablosu (`auth_admin`) ilk açılışta `auth_user`a taşınır; iş tabloları kimlik tablosuna dokunmaz.
 
 Kendi tablolarını kendi bağlantısında kurar; isterse iş verisiyle aynı dosyada, isterse ayrı dosyada durur.
 """
@@ -34,14 +36,19 @@ MAX_FAILURES_PER_CLIENT = 5
 MAX_FAILURES_TOTAL = 30
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS auth_admin (
-    id            INTEGER PRIMARY KEY CHECK (id = 1),
+CREATE TABLE IF NOT EXISTS auth_user (
+    id            INTEGER PRIMARY KEY,
     username      TEXT NOT NULL,
+    username_key  TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('admin','operator')),
+    active        INTEGER NOT NULL DEFAULT 1,
+    must_change   INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS auth_session (
     token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
 );
@@ -52,6 +59,9 @@ CREATE TABLE IF NOT EXISTS auth_failure (
 );
 CREATE INDEX IF NOT EXISTS auth_failure_client ON auth_failure(client_id, at);
 """
+
+ROLES = ("admin", "operator")
+TEMP_PASSWORD_CHARS = 16
 
 _HASHER = PasswordHasher()
 _DUMMY_HASH = _HASHER.hash("posta-asistan-dummy-parola")
@@ -74,6 +84,27 @@ class SetupError(ValueError):
 
 
 @dataclass(frozen=True)
+class Principal:
+    id: int
+    username: str
+    role: str
+    must_change: bool
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+
+@dataclass(frozen=True)
+class UserRow:
+    username: str
+    role: str
+    active: bool
+    must_change: bool
+    created_at: int
+
+
+@dataclass(frozen=True)
 class Session:
     token: str
     expires_at: int
@@ -87,26 +118,128 @@ class AdminAuth:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         conn.executescript(_SCHEMA)
+        self._migrate()
 
-    # --- kurulum ----------------------------------------------------------
+    def _migrate(self) -> None:
+        """Eski sürümlerden: oturum tablosuna user_id ekler; tek yönetici tablosunu auth_user'a taşır."""
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(auth_session)")}
+        if "user_id" not in cols:
+            self.conn.execute("ALTER TABLE auth_session ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0")
+        old = self.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='auth_admin'").fetchone()
+        if old and not self.conn.execute("SELECT 1 FROM auth_user").fetchone():
+            row = self.conn.execute("SELECT username, password_hash, created_at FROM auth_admin WHERE id=1").fetchone()
+            if row:
+                self.conn.execute(
+                    "INSERT INTO auth_user(username, username_key, password_hash, role, created_at) VALUES (?,?,?,'admin',?)",
+                    (row["username"], row["username"].lower(), row["password_hash"], row["created_at"]))
+                self.conn.execute("DELETE FROM auth_session WHERE user_id=0")  # eski oturumlar kullanıcıya bağlı değil
 
-    def has_admin(self) -> bool:
-        return self.conn.execute("SELECT 1 FROM auth_admin").fetchone() is not None
+    # --- kurulum ve kullanıcı yönetimi ------------------------------------
 
-    def create_admin(self, username: str, password: str, now: datetime) -> None:
+    @staticmethod
+    def _check_username(username: str) -> str:
         username = username.strip()
         if not (3 <= len(username) <= 64):
             raise SetupError("kullanıcı adı 3-64 karakter olmalı")
+        if any(c.isspace() or c in "/\\<>" for c in username):
+            raise SetupError("kullanıcı adı boşluk veya / \\ < > içeremez")
+        return username
+
+    @staticmethod
+    def _check_password(password: str, username: str = "") -> None:
         if not (MIN_PASSWORD_CHARS <= len(password) <= MAX_PASSWORD_CHARS):
             raise SetupError(f"parola {MIN_PASSWORD_CHARS}-{MAX_PASSWORD_CHARS} karakter olmalı")
-        if password.lower() == username.lower():
+        if username and password.lower() == username.lower():
             raise SetupError("parola kullanıcı adıyla aynı olamaz")
-        if self.has_admin():
+
+    def has_admin(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM auth_user WHERE role='admin'").fetchone() is not None
+
+    def create_admin(self, username: str, password: str, now: datetime) -> None:
+        """İlk yönetici (kurulum). Yönetici varsa reddedilir; sonrası `create_user` ile."""
+        username = self._check_username(username)
+        self._check_password(password, username)
+        if self.conn.execute("SELECT 1 FROM auth_user").fetchone():
             raise SetupError("yönetici hesabı zaten var")
         self.conn.execute(
-            "INSERT INTO auth_admin(id, username, password_hash, created_at) VALUES (1,?,?,?)",
-            (username, _HASHER.hash(password), epoch(now)),
-        )
+            "INSERT INTO auth_user(username, username_key, password_hash, role, created_at) VALUES (?,?,?,'admin',?)",
+            (username, username.lower(), _HASHER.hash(password), epoch(now)))
+
+    @staticmethod
+    def _temp_password() -> str:
+        return secrets.token_urlsafe(TEMP_PASSWORD_CHARS)[:TEMP_PASSWORD_CHARS]
+
+    def create_user(self, username: str, role: str, now: datetime) -> str:
+        """Kullanıcı ekler; rastgele geçici parolayı döner (yalnız bir kez gösterilir, ilk girişte değiştirilir)."""
+        username = self._check_username(username)
+        if role not in ROLES:
+            raise SetupError("rol admin veya operator olmalı")
+        if self.conn.execute("SELECT 1 FROM auth_user WHERE username_key=?", (username.lower(),)).fetchone():
+            raise SetupError("bu kullanıcı adı zaten var")
+        temp = self._temp_password()
+        self.conn.execute(
+            "INSERT INTO auth_user(username, username_key, password_hash, role, must_change, created_at) VALUES (?,?,?,?,1,?)",
+            (username, username.lower(), _HASHER.hash(temp), role, epoch(now)))
+        return temp
+
+    def _user(self, username: str) -> sqlite3.Row:
+        row = self.conn.execute("SELECT * FROM auth_user WHERE username_key=?", (username.strip().lower(),)).fetchone()
+        if row is None:
+            raise SetupError("kullanıcı bulunamadı")
+        return row
+
+    def _would_leave_no_admin(self, row: sqlite3.Row) -> bool:
+        if row["role"] != "admin" or not row["active"]:
+            return False
+        others = self.conn.execute("SELECT COUNT(*) FROM auth_user WHERE role='admin' AND active=1 AND id!=?",
+                                   (row["id"],)).fetchone()[0]
+        return others == 0
+
+    def list_users(self) -> list[UserRow]:
+        return [UserRow(r["username"], r["role"], bool(r["active"]), bool(r["must_change"]), r["created_at"])
+                for r in self.conn.execute("SELECT * FROM auth_user ORDER BY id")]
+
+    def usernames(self) -> list[str]:
+        """Atanabilecek (etkin) kullanıcılar."""
+        return [r["username"] for r in self.conn.execute("SELECT username FROM auth_user WHERE active=1 ORDER BY id")]
+
+    def set_active(self, username: str, active: bool) -> None:
+        row = self._user(username)
+        if not active and self._would_leave_no_admin(row):
+            raise SetupError("son etkin yönetici kapatılamaz")
+        self.conn.execute("UPDATE auth_user SET active=? WHERE id=?", (1 if active else 0, row["id"]))
+        if not active:
+            self.conn.execute("DELETE FROM auth_session WHERE user_id=?", (row["id"],))
+
+    def set_role(self, username: str, role: str) -> None:
+        if role not in ROLES:
+            raise SetupError("rol admin veya operator olmalı")
+        row = self._user(username)
+        if role != "admin" and self._would_leave_no_admin(row):
+            raise SetupError("son etkin yöneticinin rolü düşürülemez")
+        self.conn.execute("UPDATE auth_user SET role=? WHERE id=?", (role, row["id"]))
+
+    def reset_password(self, username: str) -> str:
+        """Yeni geçici parola üretir, kullanıcının oturumlarını kapatır, ilk girişte değiştirme zorunlu olur."""
+        row = self._user(username)
+        temp = self._temp_password()
+        self.conn.execute("UPDATE auth_user SET password_hash=?, must_change=1 WHERE id=?", (_HASHER.hash(temp), row["id"]))
+        self.conn.execute("DELETE FROM auth_session WHERE user_id=?", (row["id"],))
+        return temp
+
+    def change_password(self, username: str, current: str, new: str, keep_token: str | None = None) -> None:
+        """Kullanıcı kendi parolasını değiştirir; mevcut parola doğrulanır, diğer oturumları kapanır."""
+        row = self._user(username)
+        try:
+            _HASHER.verify(row["password_hash"], current[:MAX_PASSWORD_CHARS])
+        except (VerificationError, InvalidHashError):
+            raise AuthError("mevcut parola hatalı") from None
+        self._check_password(new, row["username"])
+        if new == current:
+            raise SetupError("yeni parola eskisiyle aynı olamaz")
+        self.conn.execute("UPDATE auth_user SET password_hash=?, must_change=0 WHERE id=?", (_HASHER.hash(new), row["id"]))
+        self.conn.execute("DELETE FROM auth_session WHERE user_id=? AND token_hash!=?",
+                          (row["id"], _digest(keep_token) if keep_token else ""))
 
     # --- giriş ------------------------------------------------------------
 
@@ -129,11 +262,12 @@ class AdminAuth:
 
     def login(self, username: str, password: str, client_id: str, now: datetime) -> Session:
         self._check_lock(client_id, now)
-        row = self.conn.execute("SELECT username, password_hash FROM auth_admin WHERE id=1").fetchone()
-        stored = row["password_hash"] if row else _DUMMY_HASH
+        row = self.conn.execute("SELECT * FROM auth_user WHERE username_key=?", (username.strip().lower(),)).fetchone()
+        usable = row is not None and bool(row["active"])
+        stored = row["password_hash"] if usable else _DUMMY_HASH
         try:
             _HASHER.verify(stored, password[:MAX_PASSWORD_CHARS])
-            valid = row is not None and secrets.compare_digest(row["username"].lower(), username.strip().lower())
+            valid = usable
         except (VerificationError, InvalidHashError):
             valid = False
         if not valid:
@@ -141,37 +275,33 @@ class AdminAuth:
             raise AuthError("kullanıcı adı veya parola hatalı")
         self.conn.execute("DELETE FROM auth_failure WHERE client_id=?", (client_id,))
         if _HASHER.check_needs_rehash(stored):
-            self.conn.execute("UPDATE auth_admin SET password_hash=? WHERE id=1", (_HASHER.hash(password),))
-        return self._new_session(now)
+            self.conn.execute("UPDATE auth_user SET password_hash=? WHERE id=?", (_HASHER.hash(password), row["id"]))
+        return self._new_session(row["id"], now)
 
     # --- oturum -----------------------------------------------------------
 
-    def _new_session(self, now: datetime) -> Session:
+    def _new_session(self, user_id: int, now: datetime) -> Session:
         token = secrets.token_urlsafe(32)
         expires = epoch(now + timedelta(hours=SESSION_HOURS))
         self.conn.execute("DELETE FROM auth_session WHERE expires_at<=?", (epoch(now),))
         self.conn.execute(
-            "INSERT INTO auth_session(token_hash, created_at, expires_at) VALUES (?,?,?)",
-            (_digest(token), epoch(now), expires),
+            "INSERT INTO auth_session(token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)",
+            (_digest(token), user_id, epoch(now), expires),
         )
         return Session(token, expires)
 
-    def username_for(self, token: str | None, now: datetime) -> str | None:
-        """Oturum geçerliyse yönetici adı, değilse None."""
+    def principal_for(self, token: str | None, now: datetime) -> Principal | None:
+        """Oturum geçerli ve kullanıcı etkinse kimlik, değilse None."""
         if not token:
             return None
         row = self.conn.execute(
-            "SELECT 1 FROM auth_session WHERE token_hash=? AND expires_at>?", (_digest(token), epoch(now))
-        ).fetchone()
-        if not row:
-            return None
-        admin = self.conn.execute("SELECT username FROM auth_admin WHERE id=1").fetchone()
-        return admin["username"] if admin else None
+            "SELECT u.id, u.username, u.role, u.must_change FROM auth_session s JOIN auth_user u ON u.id=s.user_id "
+            "WHERE s.token_hash=? AND s.expires_at>? AND u.active=1", (_digest(token), epoch(now))).fetchone()
+        return Principal(row["id"], row["username"], row["role"], bool(row["must_change"])) if row else None
 
-    def usernames(self) -> list[str]:
-        """Atanabilecek kullanıcılar. Tek yönetici döneminde tek ad; `users` tablosuna geçince burası değişir."""
-        row = self.conn.execute("SELECT username FROM auth_admin WHERE id=1").fetchone()
-        return [row["username"]] if row else []
+    def username_for(self, token: str | None, now: datetime) -> str | None:
+        p = self.principal_for(token, now)
+        return p.username if p else None
 
     @staticmethod
     def csrf_token(session_token: str) -> str:
@@ -182,10 +312,3 @@ class AdminAuth:
     def logout(self, token: str | None) -> None:
         if token:
             self.conn.execute("DELETE FROM auth_session WHERE token_hash=?", (_digest(token),))
-
-    def change_password(self, new_password: str) -> None:
-        """Parolayı değiştirir ve tüm oturumları kapatır."""
-        if not (MIN_PASSWORD_CHARS <= len(new_password) <= MAX_PASSWORD_CHARS):
-            raise SetupError(f"parola {MIN_PASSWORD_CHARS}-{MAX_PASSWORD_CHARS} karakter olmalı")
-        self.conn.execute("UPDATE auth_admin SET password_hash=? WHERE id=1", (_HASHER.hash(new_password),))
-        self.conn.execute("DELETE FROM auth_session")
