@@ -1,0 +1,48 @@
+# Posta Asistan
+
+Küçük işletmeler için açık kaynak, **katalog destekli e-posta cevaplama asistanı**. Gelen maili okur, ne istendiğini çıkarır, **kendi kataloğunuzdan** fiyat ve stok bilgisini bulur, şablonlu bir cevap yazar ve gönderir. Bilgi eksikse müşteriye soru sorar; bilmediği konuda uydurmaz, "çözüm uzmanlarımız iletişime geçecek" der.
+
+Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yaml`: alanlar, eşanlamlılar, birimler). Örnek profiller: bağlantı elemanları (vida/cıvata) ve halı yıkama.
+
+> Durum: 0.1, ilk sürüm. Yalnız Türkçe. Gerçek posta kutusuyla üretimde denenmedi; ölçümler sentetik veriyledir ([docs/OLCUM.md](docs/OLCUM.md)).
+
+## Nasıl çalışır
+
+Cevap metnini model yazmaz. Model yalnızca maili **anlar** (tek çağrı: niyet, kalemler, değerler); gerisi kural tabanlıdır:
+
+ön eleme (otomatik/toplu mail) → hız sınırı → kişisel veri maskeleme → anlama (model) → normalizasyon (birim, eşanlamlı) → katalog sorgusu → şablonlu cevap → doğrulama → gönderim kararı.
+
+Model çıktısındaki her değer mailde geçmiyorsa reddedilir; fiyat ve stok yalnız katalogdan gelir. Güven düşükse veya bir kontrol başarısızsa mail insana devredilir. Ayrıntı: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Hızlı başlangıç (model anahtarı gerekmez)
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+posta demo          # kayıtlı model yanıtlarıyla örnek mailleri baştan sona işler
+pytest -q
+```
+
+Panel ve Docker: [docs/KURULUM.md](docs/KURULUM.md).
+
+## Neler var
+
+- Katalog: panelden CSV yükleme (önce doğrulama raporu, sonra onay, tek tıkla geri alma), tek kayıt düzenleme, "güncelleniyor" kipi; zamanlı CSV/REST/SQLite/webhook bağlayıcıları.
+- Panel (Next.js): kuyruk, talepler, katalog, istatistik, maliyet, bildirimler, ayarlar, gizlilik. Çok kullanıcılı (yönetici/operatör), talep kilidi ve atama.
+- Mail: IMAP/SMTP (yalnız TLS) ve Gmail/Microsoft 365 için OAuth.
+- Gizlilik: kişisel veri maskeleme, saklama süresi, gönderici verisini silme ([docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md)).
+- Güvenlik ve teslim edilebilirlik: [docs/EPOSTA-GUVENLIGI.md](docs/EPOSTA-GUVENLIGI.md), [SECURITY.md](SECURITY.md).
+
+## Bilmeniz gerekenler (sınırlar)
+
+- **Otomatik gönderim varsayılan olarak açıktır.** Cevaplar, kuralları geçince (3 dakika gecikmeyle, panelden iptal edilebilir) kendiliğinden gider. Kapatmak için `POSTA_OTOMATIK_GONDERIM=0`. Önce kendi adresinize deneyin.
+- **Modele giden metin dış sağlayıcıya (Anthropic/OpenAI/Gemini) gider.** Ad, e-posta, telefon, TC, IBAN gibi kişisel veriler önce maskelenir; maskeleme kural tabanlıdır ve serbest metindeki her adı/adresi yakalayamaz. Maskeleme doğrulanamazsa mail modele gönderilmez. **Bu bir KVKK/GDPR uyumluluğu garantisi değildir**; veri sorumlusu işletmedir, hukuki değerlendirmeyi kendi danışmanınızla yapın.
+- Ölçümler **sentetik** veriyledir; küçük kümede (48 mail) yön gösterir, kesinlik vermez. Test kümesinde anlama doğruluğu dev kümesinden düşüktür ([docs/OLCUM.md](docs/OLCUM.md)).
+- Ek dosyalar (PDF, görsel) okunmaz; ek içeren mail insana devredilir ve müşteriye "ekinizi aldık" cevabı gider.
+- Giriş denemesi sınırı istemci adresine bağlıdır; ters vekil arkasında `X-Forwarded-For` desteği henüz yoktur.
+- Çok sözcüklü sözlük ifadeleri (ör. "paslanmaz çelik") profilde ayrıca tanımlanmalıdır; yazım hatalı kalıp otomatik tahmin edilmez.
+- Sağlayıcıya gönderilen veri ve maliyet sizin hesabınızdan çıkar; günlük bütçe tavanı için `POSTA_GUNLUK_BUTCE`.
+
+## Katkı ve lisans
+
+[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) · MIT lisansı ([LICENSE](LICENSE)).
