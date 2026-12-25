@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Düzeltme: `POSTA_OTOMATIK_GONDERIM` yalnız çalıştırıcı konteynerine verildiği için `.env`'de 0 yapınca panel "Otomatik gönderim: açık" göstermeye devam ediyordu; API konteynerine de verildi.
+
 - Deneme süzgeci (devam): `POSTA_SADECE_SONRASI=2026-12-25T20:00+03:00` ile bu andan önce kutuya düşen mailler atlanır ve okundu yapılmaz (INTERNALDATE). Geçersiz değer sessizce yok sayılmaz, tur "ayar eksik" olur.
 
 - Deneme süzgeci: çalıştırıcıya `POSTA_SADECE_GONDEREN=ad@alan.com` verilirse yalnız bu adreslerden gelen okunmamış mailler alınır (IMAP aramasında sunucu tarafında); kutudaki diğer maillere dokunulmaz, okundu yapılmaz. Değişken kaldırılınca normal çalışma.

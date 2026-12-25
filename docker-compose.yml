@@ -10,6 +10,7 @@ services:
       POSTA_YONETICI_PAROLA: ${POSTA_YONETICI_PAROLA:-}
       POSTA_YONETICI: ${POSTA_YONETICI:-yonetici}
       POSTA_DEMO: ${POSTA_DEMO:-0}
+      POSTA_OTOMATIK_GONDERIM: ${POSTA_OTOMATIK_GONDERIM:-1}   # panelin "Otomatik gönderim" göstergesi bunu okur; çalıştırıcıyla aynı değer olmalı
       POSTA_PROFIL: ${POSTA_PROFIL:-vida}   # sektör: vida, oto_yedek_parca, ayakkabi... (posta profiller)
     command: ["posta", "sunucu", "--veritabani", "/veri/posta.db", "--adres", "0.0.0.0", "--guvenli-cerez-kapat"]  # yerel http: HTTPS arkasına alınca bu bayrağı kaldırın
     volumes: ["veri:/veri"]
