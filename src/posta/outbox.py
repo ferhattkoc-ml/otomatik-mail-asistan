@@ -123,11 +123,16 @@ class Outbox:
         """Taslağı onaylar: hemen gönderilecek duruma geçer (`flush` gönderir)."""
         t = epoch(now)
         with transaction(self.conn) as c:
-            cur = c.execute(
-                "UPDATE outbox SET kind=?, send_at=?, updated_at=? WHERE id=? AND kind=? AND status=?",
-                (OutboxKind.AUTO.value, t, t, entry_id, OutboxKind.DRAFT.value, OutboxStatus.PENDING.value),
-            )
-            return bool(cur.rowcount)
+            row = c.execute("SELECT headers FROM outbox WHERE id=? AND kind=? AND status=?",
+                            (entry_id, OutboxKind.DRAFT.value, OutboxStatus.PENDING.value)).fetchone()
+            if row is None:
+                return False
+            # İnsan onayıyla giden cevap otomatik cevap değildir: otomatik başlıklar kalkar (RFC 3834).
+            headers = {k: v for k, v in json.loads(row["headers"]).items()
+                       if k.lower() not in ("auto-submitted", "x-auto-response-suppress")}
+            c.execute("UPDATE outbox SET kind=?, send_at=?, headers=?, updated_at=? WHERE id=?",
+                      (OutboxKind.AUTO.value, t, json.dumps(headers, ensure_ascii=False), t, entry_id))
+            return True
 
     def _transition(self, entry_id: int, now: datetime, src: OutboxStatus, dst: OutboxStatus,
                     kinds: tuple[OutboxKind, ...]) -> bool:

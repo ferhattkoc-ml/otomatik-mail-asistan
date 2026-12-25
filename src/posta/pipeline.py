@@ -1,0 +1,230 @@
+"""Uçtan uca hat: tek bir maili baştan sona işler.
+
+Sıra (her adım bir önceki geçmeden çalışmaz):
+ 1 ön eleme -> 2 gönderen hız sınırı -> 3 ek/özel tür -> 4 temizlik -> 5 görüşme kapısı
+ (insan devraldı mı, sınır aşıldı mı) -> 6 gönderen doğrulama -> 7 maskeleme -> 8 anlama
+ (tek model çağrısı) -> 9 katalog sorgusu -> 10 şablonlu cevap -> 11 cila + doğrulama ->
+ 12 görüşme/talep güncelleme -> 13 otomatik gönderim kararı -> giden kutusu.
+
+Güvenlik ilkesi: emin olunmayan her yerde cevap UYDURULMAZ; sabit "ekibimize iletildi"
+cevabı gider ve görüşme panele düşer. Model çağrısı yalnız maskelemeyi geçen metinle yapılır.
+Sağlayıcı hataları yakalanmaz: `Runner` onları `policy.classify_failure` ile sınıflar.
+Bu modül dış dünyaya (mail sunucusu) dokunmaz; yalnız giden kutusuna yazar.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from enum import Enum
+
+from .catalog_source import CatalogSource
+from .cleaning import clean_email
+from .compose import (
+    Reply, ReplyMode, ReplySettings, compose_ack, compose_handoff, compose_reply, usable_name,
+)
+from .content_kind import classify_content
+from .conversation import ConversationSettings, Stage, advance, extract_contact
+from .handoff import Action, Limits, gate, mark_handed_off
+from .limits import RateLimiter
+from .mail_io import OutgoingMail, build_outgoing
+from .masking import prepare_for_model
+from .model_client import ModelClient
+from .models import Email
+from .outbox import Outbox
+from .polish import DEFAULT_TONE, polish
+from .policy import AutoSendSettings, SendAction, decide_send
+from .prefilter import prefilter
+from .profile import Profile
+from .query import ItemStatus, query_items
+from .request import Request, build_request
+from .sender_auth import verify_sender
+from .store import SqliteConversationStore, SqliteRequestStore
+from .templates import Templates
+from .understanding import Intent, understand
+
+
+class Result(str, Enum):
+    SKIPPED = "skipped"        # ön eleme: otomatik/boş/kendi maili (cevap yok)
+    RATE_LIMITED = "rate_limited"  # hız sınırı: asistan sustu
+    SILENT = "silent"          # insan devraldı / görüşme devirde: yalnız panele düşer
+    AUTO = "auto"              # cevap giden kutusuna gecikmeli otomatik olarak yazıldı
+    DRAFT = "draft"            # cevap taslak olarak panele bırakıldı
+
+
+@dataclass
+class Outcome:
+    result: Result
+    reasons: list[str] = field(default_factory=list)
+    intent: Intent | None = None
+    outbox_id: int | None = None
+    reply_text: str = ""
+    handoff: bool = False          # görüşme ayrıca insana (panele) düşüyor
+    polished: bool = False
+    stage: Stage | None = None
+    request: Request | None = None
+
+
+@dataclass
+class PipelineConfig:
+    domain: str                                   # giden Message-ID alan adı
+    own_addresses: tuple[str, ...] = ()
+    trusted_auth_servers: tuple[str, ...] = ()
+    reply: ReplySettings = field(default_factory=lambda: ReplySettings("Firmamız"))
+    send: AutoSendSettings = field(default_factory=AutoSendSettings)
+    conversation: ConversationSettings = field(default_factory=ConversationSettings)
+    limits: Limits = field(default_factory=Limits)
+    masking: bool = True        # varsayılan açık; kapatılırsa model ham metni görür
+    polish: bool = True         # üslup cilası (doğrulamalı), varsayılan açık
+    tone: str = DEFAULT_TONE
+
+
+class Pipeline:
+    def __init__(
+        self,
+        profile: Profile,
+        templates: Templates,
+        catalog: CatalogSource,
+        model: ModelClient,
+        *,
+        conversations: SqliteConversationStore,
+        requests: SqliteRequestStore,
+        outbox: Outbox,
+        limiter: RateLimiter,
+        config: PipelineConfig,
+    ) -> None:
+        self.profile, self.templates, self.catalog, self.model = profile, templates, catalog, model
+        self.conversations, self.requests, self.outbox, self.limiter = conversations, requests, outbox, limiter
+        self.cfg = config
+
+    # ------------------------------------------------------------------
+
+    def process(self, email: Email, now: datetime, *, waited_seconds: int = 0, mail_id: int | None = None) -> Outcome:
+        cfg = self.cfg
+        today = now.date() if isinstance(now, datetime) else now
+
+        decision = prefilter(email, cfg.own_addresses)
+        if decision.skip:
+            return Outcome(Result.SKIPPED, [f"ön eleme: {decision.reason.value if decision.reason else ''}"])
+
+        if not self.limiter.check_incoming(email.sender, now).allowed:
+            return Outcome(Result.RATE_LIMITED, ["gönderen/alan adı hız sınırı aşıldı"])
+
+        content = classify_content(email)
+        cleaned = clean_email(email)
+        conv = self.conversations.get_or_create(email)
+        contact = extract_contact(email, cleaned)
+
+        g = gate(conv, limits=cfg.limits, settings=cfg.conversation, incoming_contact=contact)
+        if g.action is Action.SILENT:
+            advance(conv, email, None, settings=cfg.conversation, contact=contact, replied=False, has_items=False)
+            self.conversations.save(conv, now)
+            return Outcome(Result.SILENT, [g.reason], stage=conv.stage, handoff=True)
+
+        name = usable_name(email.sender_name) or (conv.contact.name or None)
+
+        # --- sabit (modelsiz) cevaplar: sınır aşımı, ek/özel tür -----------------
+        if g.action is Action.HANDOFF_REPLY:
+            reply = compose_handoff(self.profile, self.templates, cfg.reply, name, g.reason)
+            mark_handed_off(conv, g.reason)
+            return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None)
+        if content.handoff:
+            reply = (compose_ack(self.templates, cfg.reply, name) if content.ack_reply
+                     else compose_handoff(self.profile, self.templates, cfg.reply, name, "ek veya özel tür"))
+            return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None)
+
+        auth = verify_sender(email, cfg.trusted_auth_servers)
+
+        # --- maskeleme ve anlama -------------------------------------------------
+        names = [n for n in (email.sender_name, conv.contact.name, contact.name) if n]
+        if cfg.masking:
+            prepared = prepare_for_model(cleaned.body, names=names)
+            if not prepared.ok:
+                reply = compose_handoff(self.profile, self.templates, cfg.reply, name,
+                                        f"kişisel veri maskelenemedi ({prepared.reason})")
+                return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
+                                           sender_ok=auth.auto_send_allowed)
+            model_text = prepared.text
+        else:
+            model_text = cleaned.body
+
+        understood = understand(self.model, self.profile, model_text)
+        if not understood.ok or understood.understanding is None:
+            reply = compose_handoff(self.profile, self.templates, cfg.reply, name,
+                                    f"mail anlaşılamadı ({understood.reason})")
+            return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
+                                       sender_ok=auth.auto_send_allowed)
+        u = understood.understanding
+
+        # --- sorgu ve cevap ------------------------------------------------------
+        if u.intent is Intent.COMPLAINT:
+            reply = compose_handoff(self.profile, self.templates, cfg.reply, name, "şikayet: insan ilgilenmeli")
+            query = None
+        else:
+            query = query_items(self.profile, self.catalog, u.raw_items())
+            reply = compose_reply(self.profile, self.templates, self.catalog, query, settings=cfg.reply,
+                                  today=today, customer_name=name, asked_price=u.asked_price())
+
+        polished = False
+        if cfg.polish and reply.facts["codes"] + reply.facts["prices"] + reply.facts["quantities"]:
+            protected = [self.templates.render("uzmana_yonlendir"), cfg.reply.company_name]
+            if cfg.reply.disclaimer:
+                protected.append(self.templates.render("baglayici_degil"))
+            result = polish(self.model, reply, protected=protected, tone=cfg.tone)
+            if result.polished:
+                reply = Reply(result.text, reply.mode, reply.reasons, reply.facts)
+                polished = True
+
+        # --- gönderim kararı, sonra görüşme/talep güncellemesi -------------------
+        decision_ = self._decide(intent=u.intent, waited=waited_seconds, sender_ok=auth.auto_send_allowed,
+                                 recipient=email.sender, now=now)
+        has_items = bool(query and any(r.status is not ItemStatus.NEEDS_INFO for r in query.items))
+        stage = advance(conv, email, u.intent, settings=cfg.conversation, contact=contact,
+                        replied=decision_.action is SendAction.SEND, has_items=has_items)
+
+        request = None
+        if query is not None:
+            stale = self.catalog.is_stale(today, self.profile.max_catalog_age_days)
+            request = build_request(self.profile, conv, query, today=today, catalog_stale=stale)
+            if request is not None:
+                self.requests.save(request, now)
+        self.conversations.save(conv, now)
+
+        outcome = self._enqueue(email, reply, decision_, now, mail_id, conv.key)
+        outcome.intent, outcome.polished, outcome.stage, outcome.request = u.intent, polished, stage, request
+        outcome.handoff = reply.mode is ReplyMode.HANDOFF
+        outcome.reasons = decision_.reasons + [r for r in reply.reasons if r not in decision_.reasons]
+        return outcome
+
+    # ------------------------------------------------------------------
+
+    def _decide(self, *, intent: Intent | None, waited: int, sender_ok: bool, recipient: str, now: datetime,
+                static: bool = False):
+        settings = self.cfg.send
+        first = decide_send(settings, intent=intent, waited_seconds=waited, sender_allowed=sender_ok,
+                            static_reply=static)
+        if first.action is SendAction.SEND and not self.limiter.try_reserve_auto_send(recipient, now).allowed:
+            return decide_send(settings, intent=intent, waited_seconds=waited, sender_allowed=sender_ok,
+                               daily_cap_ok=False, static_reply=static)
+        return first
+
+    def _finish_static(self, email: Email, conv, contact, reply: Reply, now: datetime, waited: int,
+                       mail_id: int | None, *, intent: Intent | None, sender_ok: bool = True) -> Outcome:
+        decision_ = self._decide(intent=intent, waited=waited, sender_ok=sender_ok, recipient=email.sender,
+                                 now=now, static=True)
+        stage = advance(conv, email, intent, settings=self.cfg.conversation, contact=contact,
+                        replied=decision_.action is SendAction.SEND, has_items=False)
+        self.conversations.save(conv, now)
+        outcome = self._enqueue(email, reply, decision_, now, mail_id, conv.key)
+        outcome.stage, outcome.handoff = stage, True
+        outcome.reasons = decision_.reasons + [r for r in reply.reasons if r not in decision_.reasons]
+        return outcome
+
+    def _enqueue(self, email: Email, reply: Reply, decision_, now: datetime, mail_id: int | None,
+                 conv_key: str) -> Outcome:
+        mail: OutgoingMail = build_outgoing(email, reply.text, domain=self.cfg.domain, automatic=True)
+        if decision_.action is SendAction.SEND:
+            eid = self.outbox.add_auto(mail, now, decision_.delay_seconds, conv_key=conv_key, mail_id=mail_id)
+            return Outcome(Result.AUTO, outbox_id=eid, reply_text=reply.text)
+        eid = self.outbox.add_draft(mail, now, decision_.reasons, conv_key=conv_key, mail_id=mail_id)
+        return Outcome(Result.DRAFT, outbox_id=eid, reply_text=reply.text)

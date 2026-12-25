@@ -1,0 +1,85 @@
+"""Çalıştırıcı: kaynaktan mail alır, kuyruğa yazar, hattan geçirir, giden kutusunu boşaltır.
+
+`run_once` tek bir tur yapar (zamanlayıcı/komut satırı bunu tekrarlar):
+ 1 giden kutusunda takılı kalanları kurtar  2 kaynaktan yeni mailleri al ve kuyruğa yaz
+ 3 kuyruktaki hazır mailleri hattan geçir  4 zamanı gelen cevapları gönder.
+Bir mail hata verirse yalnız o mail etkilenir: `policy.classify_failure` yeniden deneme mi
+devir mi diyeceğini söyler. Devir kararında mail kaybolmaz; sabit "ekibimize iletildi"
+cevabı taslak olarak panele bırakılır (model/sağlayıcı çalışmadığı için otomatik gitmez).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .compose import compose_handoff, usable_name
+from .mail_io import MailSender, MailSource, build_outgoing
+from .mailqueue import MailQueue
+from .pipeline import Outcome, Pipeline, Result
+from .policy import FailureAction, RetryPolicy, classify_failure
+
+
+@dataclass
+class RunSummary:
+    fetched: int = 0
+    duplicates: int = 0
+    processed: int = 0
+    retried: int = 0
+    handed_off: int = 0
+    results: dict[str, int] = field(default_factory=dict)
+    sent: int = 0
+    send_retry: int = 0
+    send_failed: int = 0
+
+
+class Runner:
+    def __init__(self, pipeline: Pipeline, queue: MailQueue, source: MailSource, sender: MailSender,
+                 retry: RetryPolicy = RetryPolicy(), fetch_limit: int = 50, batch_limit: int = 100) -> None:
+        self.p, self.queue, self.source, self.sender = pipeline, queue, source, sender
+        self.retry, self.fetch_limit, self.batch_limit = retry, fetch_limit, batch_limit
+
+    def run_once(self, now: datetime) -> RunSummary:
+        s = RunSummary()
+        self.p.outbox.recover_stuck(now)
+
+        for email in self.source.fetch(self.fetch_limit):
+            s.fetched += 1
+            if self.queue.enqueue(email, now).duplicate:
+                s.duplicates += 1
+
+        for _ in range(self.batch_limit):
+            queued = self.queue.claim(now)
+            if queued is None:
+                break
+            try:
+                outcome = self.p.process(queued.email, now, waited_seconds=queued.waited(now), mail_id=queued.id)
+            except Exception as exc:  # noqa: BLE001 - tek mailin hatası turu durdurmaz
+                decision = classify_failure(exc, queued.attempts, now, self.retry)
+                if decision.action is FailureAction.RETRY:
+                    self.queue.fail(queued.id, now, decision.reason, retry_at=decision.retry_at)
+                    s.retried += 1
+                else:
+                    self._hand_off(queued.id, queued.email, decision.reason, now)
+                    s.handed_off += 1
+                continue
+            self.queue.complete(queued.id, now, _note(outcome))
+            s.processed += 1
+            s.results[outcome.result.value] = s.results.get(outcome.result.value, 0) + 1
+
+        flushed = self.p.outbox.flush(self.sender, now)
+        s.sent, s.send_retry, s.send_failed = flushed["sent"], flushed["retry"], flushed["failed"]
+        return s
+
+    def _hand_off(self, mail_id: int, email, reason: str, now: datetime) -> None:
+        """Hat çalışamadı: sabit devir cevabını taslak bırak, maili tamamlandı say (kaybolmaz)."""
+        cfg = self.p.cfg
+        reply = compose_handoff(self.p.profile, self.p.templates, cfg.reply, usable_name(email.sender_name), reason)
+        if email.sender and "@" in email.sender:
+            out = build_outgoing(email, reply.text, domain=cfg.domain, automatic=True)
+            self.p.outbox.add_draft(out, now, [reason], mail_id=mail_id)
+        self.queue.complete(mail_id, now, f"devir: {reason}")
+
+
+def _note(outcome: Outcome) -> str:
+    return f"{outcome.result.value}" + (f": {outcome.reasons[0]}" if outcome.reasons else "")
