@@ -1,0 +1,43 @@
+# Yerel deneme ve küçük kurulum için. Başlatma: bkz. docs/KURULUM.md
+#   cp .env.example .env   # değerleri doldurun
+#   docker compose up --build
+# Portlar yalnız bu bilgisayara (127.0.0.1) açılır; internete açmak için önüne HTTPS'li bir ters vekil koyun.
+services:
+  api:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    environment:
+      POSTA_ANAHTAR: ${POSTA_ANAHTAR:?POSTA_ANAHTAR gerekli (docs/KURULUM.md)}
+      POSTA_YONETICI_PAROLA: ${POSTA_YONETICI_PAROLA:-}
+      POSTA_YONETICI: ${POSTA_YONETICI:-yonetici}
+      POSTA_DEMO: ${POSTA_DEMO:-0}
+    command: ["posta", "sunucu", "--veritabani", "/veri/posta.db", "--adres", "0.0.0.0", "--guvenli-cerez-kapat"]  # yerel http: HTTPS arkasına alınca bu bayrağı kaldırın
+    volumes: ["veri:/veri"]
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+    healthcheck:
+      # Sunucu HTTP cevabı verdiyse sağlıklıdır (401 de cevaptır); çalıştırıcının durumu ayrıca panelde görünür.
+      test: ["CMD", "python", "-c", "import urllib.request as u,urllib.error as e,sys\ntry: u.urlopen('http://127.0.0.1:8000/api/me')\nexcept e.HTTPError as x: sys.exit(0 if x.code < 500 else 1)\nexcept Exception: sys.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  panel:
+    build: { context: ., dockerfile: docker/panel.Dockerfile, args: { API_URL: "http://api:8000" } }
+    depends_on: [api]
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+
+  # Gerçek posta kutusunu işler. Demo denemesinde gerek yok: `docker compose --profile calistirici up`
+  calistirici:
+    profiles: ["calistirici"]
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    environment:
+      POSTA_ANAHTAR: ${POSTA_ANAHTAR:?POSTA_ANAHTAR gerekli}
+      POSTA_OTOMATIK_GONDERIM: ${POSTA_OTOMATIK_GONDERIM:-1}
+    command: ["posta", "calistir", "--veritabani", "/veri/posta.db"]
+    volumes: ["veri:/veri"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  veri:

@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+*.db
+**/__pycache__
+.pytest_cache
+panel/node_modules
+panel/.next
+tests
+docs
