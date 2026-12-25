@@ -32,6 +32,17 @@ CREATE TABLE mails (
 );
 CREATE INDEX mails_pick ON mails(status, not_before, id);
 
+CREATE TABLE events (
+    id     INTEGER PRIMARY KEY,
+    kind   TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    at     INTEGER NOT NULL
+);
+CREATE INDEX events_kind_at ON events(kind, at);
+CREATE INDEX events_sender ON events(kind, sender, at);
+CREATE INDEX events_domain ON events(kind, domain, at);
+
 CREATE TABLE conversations (
     key        TEXT PRIMARY KEY,
     data       TEXT NOT NULL,
