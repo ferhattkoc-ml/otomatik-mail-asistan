@@ -119,7 +119,12 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
         company = args.firma or COMPANIES.get(stem, DEFAULT_COMPANY)
         sample = {"hakkimizda": f"{company} olarak {profile.name.lower()} alanında hizmet veriyoruz. (Örnek metin; kendi cevabınızla değiştirin.)",
-                  "saatler": "Hafta içi 09:00-18:00, cumartesi 09:00-13:00. (Örnek metin.)"}
+                  "adres": "Örnek Mah. Örnek Cad. No:1, Nilüfer / Bursa. (Örnek adres.)",
+                  "saatler": "Hafta içi 09:00-18:00, cumartesi 09:00-13:00. (Örnek metin.)",
+                  "iletisim": "Telefon: 0 (224) 000 00 00, e-posta: destek@ornek-firma.com. (Örnek bilgi.)",
+                  "kargo": "Siparişler 1-2 iş günü içinde anlaşmalı kargo ile gönderilir. (Örnek metin.)",
+                  "iade": "Kullanılmamış ürünler 14 gün içinde iade edilebilir. (Örnek metin.)",
+                  "odeme": "Havale/EFT ve kredi kartı kabul edilir. (Örnek metin.)"}
         SettingsStore(conn).put(company_info.SETTING_KEY, company_info.dump(
             [company_info.InfoTopic(i, q, sample.get(i, "")) for i, q, _ in company_info.DEFAULTS]))
     client = _client(args)

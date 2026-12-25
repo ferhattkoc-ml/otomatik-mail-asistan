@@ -157,4 +157,4 @@ def test_demo_with_database_seeds_sample_company_info(tmp_path):
     db = tmp_path / "d.db"
     assert main(["demo", "--profil", "mobilya", "--veritabani", str(db)]) == 0
     topics = company_info.load(SettingsStore(connect(str(db))).get(company_info.SETTING_KEY))
-    assert set(company_info.answerable(topics)) == {"hakkimizda", "saatler"}
+    assert set(company_info.answerable(topics)) == {i for i, _, _ in company_info.DEFAULTS}
