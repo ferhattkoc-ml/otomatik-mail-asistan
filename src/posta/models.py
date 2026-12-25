@@ -9,6 +9,7 @@ class Attachment(BaseModel):
     filename: str = ""
     content_type: str = ""
     size: int = 0
+    inline: bool = False  # Content-Disposition: inline (ör. imza logosu)
 
 
 class Email(BaseModel):
