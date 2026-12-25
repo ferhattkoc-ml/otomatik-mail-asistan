@@ -183,7 +183,10 @@ def cmd_server(args: argparse.Namespace) -> int:
     if not AdminAuth(conn).has_admin():
         print("Yönetici hesabı yok. Önce: posta yonetici --kullanici ADI", file=sys.stderr)
         return 1
-    app = create_app(conn, cookie_secure=not args.guvenli_cerez_kapat)
+    from .catalog_manager import ManagedCatalog
+
+    catalog = ManagedCatalog(load_profile(args.profil), conn)
+    app = create_app(conn, catalog=catalog, cookie_secure=not args.guvenli_cerez_kapat)
     uvicorn.run(app, host=args.adres, port=args.port, log_level="info")
     return 0
 
@@ -220,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     y.set_defaults(func=cmd_admin)
     s = sub.add_parser("sunucu", help="panelin konuştuğu HTTP API'yi başlatır")
     s.add_argument("--veritabani", default="posta.db")
+    s.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
     s.add_argument("--adres", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--guvenli-cerez-kapat", action="store_true",

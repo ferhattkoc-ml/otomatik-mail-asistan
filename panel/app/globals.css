@@ -80,3 +80,5 @@ input { width: 100%; min-height: 44px; padding: 0 var(--space-3); border-radius:
 details { margin-top: var(--space-2); }
 summary { cursor: pointer; min-height: 32px; }
 h2 { margin-top: var(--space-5); }
+
+.ok { color: var(--ok); margin: 0 0 var(--space-3); }

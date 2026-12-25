@@ -186,8 +186,13 @@ def load_catalog(profile: Profile, path: str | Path | None = None, strict: bool 
         data = source.read_bytes()
     except OSError as exc:
         raise CatalogError(f"katalog okunamadı: {source}: {exc.strerror}") from exc
+    return load_catalog_data(profile, data, strict=strict, label=str(source))
+
+
+def load_catalog_data(profile: Profile, data: bytes, strict: bool = False, label: str = "katalog") -> LoadResult:
+    """`load_catalog` ile aynı doğrulama, dosya yerine bayt dizisi üzerinde (panelden yükleme, saklı sürümler)."""
     if not data.strip():
-        raise CatalogError(f"katalog boş: {source}")
+        raise CatalogError(f"katalog boş: {label}")
 
     warnings: list[Issue] = []
     errors: list[Issue] = []

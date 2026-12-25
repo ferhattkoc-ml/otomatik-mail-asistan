@@ -56,3 +56,31 @@ export async function send<T>(method: "PUT" | "POST", path: string, body: unknow
     body: JSON.stringify(body),
   });
 }
+
+/** Dosya yükleme: ham baytlar gövdede gider (kodlama sunucuda çözülür). */
+export async function upload<T>(path: string, file: File): Promise<T> {
+  if (!csrf) csrf = (await api<{ csrf_token: string }>("/api/me")).csrf_token;
+  const res = await fetch(path, {
+    method: "PUT", credentials: "same-origin",
+    headers: { "content-type": "application/octet-stream", "X-CSRF-Token": csrf }, body: await file.arrayBuffer(),
+  });
+  if (res.status === 401) throw new Unauthorized();
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Yükleme başarısız (${res.status})`);
+  return body as T;
+}
+
+export type CatalogVersion = { id: number; created_at: number; actor: string; note: string; item_count: number; error_count: number; active: boolean };
+export type CatalogState = {
+  active_id: number; maintenance: boolean; checked_on: string | null; updated_at: string | null; stale: boolean;
+  max_age_days: number; has_stock: boolean; has_price: boolean; versions: CatalogVersion[];
+};
+export type CatalogItem = {
+  code: string; values: Record<string, string | number | null>; stock: number | null; updated: string | null;
+  price: { amount: string; currency: string; vat_status: string; vat_rate: string | null } | null;
+};
+export type UploadReport = {
+  fingerprint: string; item_count: number; error_count: number; errors: string[]; warnings: string[];
+  diff: { added: number; removed: number; price_changed: number; stock_changed: number;
+          added_sample: string[]; removed_sample: string[]; price_changed_sample: string[] };
+};

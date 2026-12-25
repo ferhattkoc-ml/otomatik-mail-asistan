@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "Bugün" },
   { href: "/talepler", label: "Talepler" },
   { href: "/kuyruk", label: "Kuyruk" },
+  { href: "/katalog", label: "Katalog" },
 ];
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {

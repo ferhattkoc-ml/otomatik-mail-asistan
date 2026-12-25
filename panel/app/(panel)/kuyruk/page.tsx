@@ -5,7 +5,9 @@ import { api, AuditRow, Counts, OutboxRow, send, Unauthorized } from "@/lib/api"
 
 const ACTION_LABEL: Record<string, string> = {
   "outbox.approve": "Taslak onaylandı", "outbox.discard": "Taslak silindi", "outbox.cancel": "Otomatik cevap iptal edildi",
-  "request.status": "Talep durumu değişti",
+  "request.status": "Talep durumu değişti", "catalog.upload": "Katalog dosyası yüklendi", "catalog.apply": "Yeni katalog uygulandı",
+  "catalog.rollback": "Katalog geri alındı", "catalog.maintenance": "Güncelleniyor kipi değişti",
+  "catalog.checked": "Fiyatlar kontrol edildi", "catalog.item": "Katalog kaydı düzenlendi",
 };
 
 type State = { counts: Counts; pending: OutboxRow[]; failed: OutboxRow[]; audit: AuditRow[] };

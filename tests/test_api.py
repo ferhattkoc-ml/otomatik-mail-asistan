@@ -264,3 +264,85 @@ def test_status_change_is_audited_without_customer_content(env):
 def test_audit_needs_login(env):
     _, _, client = env
     assert client.get("/api/audit").status_code == 401
+
+
+# --- katalog uçları -----------------------------------------------------------------
+
+
+@pytest.fixture
+def cat_env():
+    from pathlib import Path
+
+    from posta.catalog_manager import ManagedCatalog
+    from posta.profile import load_profile
+
+    root = Path(__file__).resolve().parent.parent
+    conn, clock = connect(), Clock()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    cat = ManagedCatalog(load_profile(root / "profiles" / "vida.yaml"), conn)
+    client = TestClient(create_app(conn, catalog=cat, cookie_secure=False, clock=clock))
+    login(client)
+    sample = (root / "data" / "ornek" / "vida_katalog.csv").read_bytes()
+    return conn, clock, client, cat, sample
+
+
+def test_catalog_disabled_without_manager(env):
+    _, _, client = env
+    login(client)
+    assert client.get("/api/catalog").status_code == 404
+
+
+def test_catalog_read_endpoints(cat_env):
+    _, _, client, _, _ = cat_env
+    state = client.get("/api/catalog").json()
+    assert state["active_id"] == 1 and state["versions"][0]["active"] and state["stale"] is False  # örnek katalog 24 gün önce
+    items = client.get("/api/catalog/items", params={"q": "V-0210"}).json()
+    assert [i["code"] for i in items] == ["V-0210"] and items[0]["price"]["currency"] == "TL"
+
+
+def test_upload_apply_flow_with_audit(cat_env):
+    _, _, client, cat, sample = cat_env
+    h = _csrf(client)
+    changed = sample.replace(b'"0,45"', b'"0,60"', 1)
+    assert client.put("/api/catalog/upload", content=changed).status_code == 403  # CSRF'siz
+    report = client.put("/api/catalog/upload", content=changed, headers=h).json()
+    assert report["diff"]["price_changed"] == 1 and cat.active_id == 1
+    assert client.post("/api/catalog/apply", json={"fingerprint": "yanlis"}, headers=h).status_code == 409
+    assert client.post("/api/catalog/apply", json={"fingerprint": report["fingerprint"]}, headers=h).json() == {"active_id": 2}
+    assert [a["action"] for a in client.get("/api/audit").json()][:2] == ["catalog.apply", "catalog.upload"]
+
+
+def test_upload_rejects_bad_file(cat_env):
+    _, _, client, _, _ = cat_env
+    r = client.put("/api/catalog/upload", content=b"kod,tur\nV-1,vida\n", headers=_csrf(client))
+    assert r.status_code == 422 and "eksik sütun" in r.json()["detail"]
+
+
+def test_rollback_maintenance_and_checked(cat_env):
+    _, clock, client, cat, sample = cat_env
+    h = _csrf(client)
+    rep = client.put("/api/catalog/upload", content=sample.replace(b'"0,45"', b'"0,60"', 1), headers=h).json()
+    client.post("/api/catalog/apply", json={"fingerprint": rep["fingerprint"]}, headers=h)
+    assert client.post("/api/catalog/rollback", json={"version_id": 1}, headers=h).json() == {"active_id": 1}
+    assert client.post("/api/catalog/rollback", json={"version_id": 99}, headers=h).status_code == 404
+    client.put("/api/catalog/maintenance", json={"on": True}, headers=h)
+    assert client.get("/api/catalog").json()["maintenance"] is True
+    client.put("/api/catalog/maintenance", json={"on": False}, headers=h)
+    clock.now = datetime(2027, 3, 1, 10, 0, tzinfo=timezone.utc)
+    login(client)  # üç ay sonra eski oturum zaten kapanmıştır
+    assert client.get("/api/catalog").json()["stale"] is True
+    client.post("/api/catalog/checked", headers=_csrf(client))
+    state = client.get("/api/catalog").json()
+    assert state["stale"] is False and state["checked_on"] == "2027-03-01"
+
+
+def test_edit_item_endpoint(cat_env):
+    _, _, client, _, _ = cat_env
+    h = _csrf(client)
+    r = client.put("/api/catalog/items/V-0210", json={"price": "0,55", "stock": "4000"}, headers=h)
+    assert r.status_code == 200 and r.json()["price"]["amount"] == "0.55" and r.json()["stock"] == 4000
+    assert client.put("/api/catalog/items/V-0210", json={}, headers=h).status_code == 422
+    assert client.put("/api/catalog/items/V-0210", json={"price": "-1"}, headers=h).status_code == 422
+    assert client.put("/api/catalog/items/YOK", json={"price": "1"}, headers=h).status_code == 404
+    row = client.get("/api/audit").json()[0]
+    assert row["action"] == "catalog.item" and "0.45" in row["old"] and "0.55" in row["new"]

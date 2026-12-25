@@ -15,6 +15,7 @@ import secrets
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..mailqueue import MailQueue
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..request import RequestStatus
@@ -28,6 +29,24 @@ MAX_LIST = 500
 
 class StatusBody(BaseModel):
     status: RequestStatus
+
+
+class ApplyBody(BaseModel):
+    fingerprint: str = Field(max_length=64)
+    accept_errors: bool = False
+
+
+class RollbackBody(BaseModel):
+    version_id: int
+
+
+class MaintenanceBody(BaseModel):
+    on: bool
+
+
+class ItemEditBody(BaseModel):
+    stock: str | None = Field(default=None, max_length=30)
+    price: str | None = Field(default=None, max_length=30)
 
 
 class LoginBody(BaseModel):
@@ -47,6 +66,7 @@ def create_app(
     conn: sqlite3.Connection,
     auth_conn: sqlite3.Connection | None = None,
     *,
+    catalog: ManagedCatalog | None = None,
     cookie_secure: bool = True,
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> FastAPI:
@@ -163,5 +183,106 @@ def create_app(
     @app.get("/api/queue")
     def queue_counts(_: str = Depends(current_user)) -> dict[str, int]:
         return queue.counts()
+
+    # --- katalog -------------------------------------------------------------
+
+    def need_catalog() -> ManagedCatalog:
+        if catalog is None:
+            raise HTTPException(404, "bu sunucuda katalog yönetimi kapalı")
+        return catalog
+
+    def _item_dict(i) -> dict[str, object]:
+        return {"code": i.code, "values": i.values, "stock": i.stock, "updated": i.updated.isoformat() if i.updated else None,
+                "price": None if i.price is None else {
+                    "amount": format(i.price.amount, "f"), "currency": i.price.currency,
+                    "vat_status": i.price.vat_status, "vat_rate": None if i.price.vat_rate is None else format(i.price.vat_rate, "f")}}
+
+    @app.get("/api/catalog")
+    def catalog_state(_: str = Depends(current_user)) -> dict:
+        cat = need_catalog()
+        today = clock().date()
+        return {
+            "active_id": cat.active_id,
+            "maintenance": cat.maintenance,
+            "checked_on": cat.checked_on.isoformat() if cat.checked_on else None,
+            "updated_at": cat.updated_at.isoformat() if cat.updated_at else None,
+            "stale": cat.is_stale(today, cat.profile.max_catalog_age_days),
+            "max_age_days": cat.profile.max_catalog_age_days,
+            "has_stock": bool(cat.profile.stock_field), "has_price": bool(cat.profile.price_field),
+            "versions": [vars(v) for v in cat.versions()],
+        }
+
+    @app.get("/api/catalog/items")
+    def catalog_items(q: str = "", _: str = Depends(current_user)) -> list[dict]:
+        needle = q.strip().lower()
+        rows = [i for i in need_catalog().items()
+                if not needle or needle in i.code.lower() or any(needle in str(v).lower() for v in i.values.values() if v is not None)]
+        return [_item_dict(i) for i in rows[:MAX_LIST]]
+
+    @app.put("/api/catalog/upload")
+    async def catalog_upload(request: Request, user: str = Depends(csrf_guard)) -> dict:
+        """Ham CSV baytları gövdede gelir. Doğrulanır ve rapor döner; onaylanana kadar etkinleşmez."""
+        cat = need_catalog()
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "dosya çok büyük")
+        data = await request.body()
+        try:
+            report = cat.preview(data, user, clock())
+        except CatalogUpdateError as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), user, "catalog.upload", f"sha:{report['fingerprint']}", "", f"{report['item_count']} kayıt")
+        return report
+
+    @app.post("/api/catalog/apply")
+    def catalog_apply(body: ApplyBody, user: str = Depends(csrf_guard)) -> dict:
+        cat = need_catalog()
+        before = cat.active_id
+        try:
+            vid = cat.apply_pending(body.fingerprint, user, clock(), body.accept_errors)
+        except CatalogUpdateError as exc:
+            raise HTTPException(409, str(exc))
+        audit.add(clock(), user, "catalog.apply", f"catalog:{vid}", f"v{before}", f"v{vid}")
+        return {"active_id": vid}
+
+    @app.post("/api/catalog/rollback")
+    def catalog_rollback(body: RollbackBody, user: str = Depends(csrf_guard)) -> dict:
+        cat = need_catalog()
+        before = cat.active_id
+        try:
+            cat.rollback(body.version_id, user, clock())
+        except CatalogUpdateError as exc:
+            raise HTTPException(404, str(exc))
+        audit.add(clock(), user, "catalog.rollback", f"catalog:{body.version_id}", f"v{before}", f"v{body.version_id}")
+        return {"active_id": body.version_id}
+
+    @app.put("/api/catalog/maintenance")
+    def catalog_maintenance(body: MaintenanceBody, user: str = Depends(csrf_guard)) -> dict:
+        cat = need_catalog()
+        before = cat.maintenance
+        cat.set_maintenance(body.on)
+        audit.add(clock(), user, "catalog.maintenance", "catalog", str(before).lower(), str(body.on).lower())
+        return {"maintenance": body.on}
+
+    @app.post("/api/catalog/checked")
+    def catalog_checked(user: str = Depends(csrf_guard)) -> dict:
+        cat = need_catalog()
+        cat.mark_checked(clock().date())
+        audit.add(clock(), user, "catalog.checked", "catalog", "", clock().date().isoformat())
+        return {"checked_on": clock().date().isoformat()}
+
+    @app.put("/api/catalog/items/{code:path}")
+    def catalog_edit_item(code: str, body: ItemEditBody, user: str = Depends(csrf_guard)) -> dict:
+        cat = need_catalog()
+        if body.stock is None and body.price is None:
+            raise HTTPException(422, "stok veya fiyat verilmeli")
+        try:
+            old, new = cat.edit_item(code, stock=body.stock, price=body.price, actor=user, now=clock(), today=clock().date())
+        except CatalogUpdateError as exc:
+            raise HTTPException(404 if "bulunamadı" in str(exc) else 422, str(exc))
+        def fmt(i) -> str:
+            return f"stok {i.stock:g}" if i.price is None else f"stok {i.stock:g}, fiyat {i.price.amount}"
+        audit.add(clock(), user, "catalog.item", code, fmt(old), fmt(new))
+        return _item_dict(new)
 
     return app

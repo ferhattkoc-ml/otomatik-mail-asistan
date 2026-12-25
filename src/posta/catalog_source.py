@@ -76,6 +76,9 @@ class SqliteCatalog:
     def is_stale(self, today: date, max_age_days: int) -> bool:
         return self._catalog.is_stale(today, max_age_days)
 
+    def all_items(self) -> list[Item]:
+        return list(self._catalog.items)
+
     def search(self, criteria: Criteria) -> list[Item]:
         clauses: list[str] = []
         params: list[object] = []
