@@ -10,7 +10,9 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Callable
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+import secrets
+
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..mailqueue import MailQueue
@@ -21,6 +23,10 @@ from .auth import AdminAuth, AuthError, LockedOut
 
 COOKIE = "posta_session"
 MAX_LIST = 500
+
+
+class StatusBody(BaseModel):
+    status: RequestStatus
 
 
 class LoginBody(BaseModel):
@@ -56,6 +62,16 @@ def create_app(
             raise HTTPException(401, "oturum yok veya süresi doldu")
         return user
 
+    def csrf_guard(token: str | None = Cookie(default=None, alias=COOKIE),
+                   x_csrf_token: str | None = Header(default=None)) -> str:
+        """Veri değiştiren uçlar: geçerli oturum + oturuma bağlı CSRF başlığı."""
+        user = auth.username_for(token, clock())
+        if user is None:
+            raise HTTPException(401, "oturum yok veya süresi doldu")
+        if not x_csrf_token or not secrets.compare_digest(x_csrf_token, auth.csrf_token(token or "")):
+            raise HTTPException(403, "CSRF belirteci eksik veya geçersiz")
+        return user
+
     # --- kimlik ---------------------------------------------------------
 
     @app.post("/api/login")
@@ -77,8 +93,8 @@ def create_app(
         response.delete_cookie(COOKIE, path="/")
 
     @app.get("/api/me")
-    def me(user: str = Depends(current_user)) -> dict[str, str]:
-        return {"username": user}
+    def me(token: str | None = Cookie(default=None, alias=COOKIE), user: str = Depends(current_user)) -> dict[str, str]:
+        return {"username": user, "csrf_token": auth.csrf_token(token or "")}
 
     # --- okuma uçları -----------------------------------------------------
 
@@ -92,6 +108,14 @@ def create_app(
         if found is None:
             raise HTTPException(404, "talep bulunamadı")
         return found
+
+    @app.put("/api/requests/{key:path}/status")
+    def set_request_status(key: str, body: StatusBody, _: str = Depends(csrf_guard)) -> dict:
+        try:
+            requests_store.set_status(key, body.status, clock())
+        except KeyError:
+            raise HTTPException(404, "talep bulunamadı")
+        return requests_store.get(key) or {}
 
     @app.get("/api/conversations/{key:path}")
     def get_conversation(key: str, _: str = Depends(current_user)) -> dict:

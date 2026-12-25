@@ -82,7 +82,7 @@ def test_login_sets_secure_flags_and_opens_access():
     assert r.status_code == 200
     header = r.headers["set-cookie"].lower()
     assert "httponly" in header and "secure" in header and "samesite=strict" in header
-    assert client.get("/api/me").json() == {"username": "yonetici"}
+    assert client.get("/api/me").json()["username"] == "yonetici"
 
 
 def test_wrong_password_and_unknown_user_look_the_same(env):
@@ -156,3 +156,60 @@ def test_missing_request_and_conversation_are_404(env):
     login(client)
     assert client.get("/api/requests/yok").status_code == 404
     assert client.get("/api/conversations/yok").status_code == 404
+
+
+# --- talep durumu (veri değiştiren uç, CSRF) -------------------------------------
+
+
+def _save_request(conn, key="<k1@x>"):
+    from datetime import date
+
+    from posta.conversation import ContactInfo
+    from posta.request import Request, RequestLine
+    from posta.store import SqliteRequestStore
+
+    SqliteRequestStore(conn).save(
+        Request(key=key, contact=ContactInfo(email="a@x.com", name="Ali"), lines=[RequestLine(description="vida")],
+                grand_total=None, created=date(2026, 12, 25)), T0)
+
+
+def _csrf(client):
+    return {"X-CSRF-Token": client.get("/api/me").json()["csrf_token"]}
+
+
+def test_status_change_needs_csrf_header(env):
+    conn, _, client = env
+    _save_request(conn)
+    login(client)
+    url = "/api/requests/<k1@x>/status"
+    assert client.put(url, json={"status": "arandi"}).status_code == 403
+    assert client.put(url, json={"status": "arandi"}, headers={"X-CSRF-Token": "uydurma"}).status_code == 403
+    assert client.get("/api/requests/<k1@x>").json()["status"] == "yeni"
+
+
+def test_status_change_works_with_csrf(env):
+    conn, _, client = env
+    _save_request(conn)
+    login(client)
+    r = client.put("/api/requests/<k1@x>/status", json={"status": "arandi"}, headers=_csrf(client))
+    assert r.status_code == 200 and r.json()["status"] == "arandi"
+    assert [x["key"] for x in client.get("/api/requests", params={"status": "arandi"}).json()] == ["<k1@x>"]
+
+
+def test_status_change_rejects_bad_input_and_anonymous(env):
+    conn, _, client = env
+    _save_request(conn)
+    assert client.put("/api/requests/<k1@x>/status", json={"status": "arandi"}).status_code == 401
+    login(client)
+    h = _csrf(client)
+    assert client.put("/api/requests/<k1@x>/status", json={"status": "bozuk"}, headers=h).status_code == 422
+    assert client.put("/api/requests/yok/status", json={"status": "arandi"}, headers=h).status_code == 404
+
+
+def test_csrf_token_belongs_to_session(env):
+    _, _, client = env
+    login(client)
+    first = client.get("/api/me").json()["csrf_token"]
+    client.post("/api/logout")
+    login(client)
+    assert client.get("/api/me").json()["csrf_token"] != first

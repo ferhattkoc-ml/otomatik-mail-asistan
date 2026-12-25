@@ -6,7 +6,10 @@ import { useEffect, useState } from "react";
 import { api, Unauthorized } from "@/lib/api";
 
 // Menü yalnız hazır ekranları gösterir; yeni ekran eklenince buraya satır eklenir.
-const NAV = [{ href: "/", label: "Bugün" }];
+const NAV = [
+  { href: "/", label: "Bugün" },
+  { href: "/talepler", label: "Talepler" },
+];
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -32,7 +35,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         <div className="brand">Posta Asistan</div>
         <nav className="nav" aria-label="Ana menü">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}>
+            <Link key={n.href} href={n.href} aria-current={path === n.href || (n.href !== "/" && path.startsWith(n.href)) ? "page" : undefined}>
               {n.label}
             </Link>
           ))}

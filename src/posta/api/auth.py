@@ -168,6 +168,12 @@ class AdminAuth:
         admin = self.conn.execute("SELECT username FROM auth_admin WHERE id=1").fetchone()
         return admin["username"] if admin else None
 
+    @staticmethod
+    def csrf_token(session_token: str) -> str:
+        """Oturuma bağlı CSRF belirteci. Oturum çerezi HttpOnly olduğundan sayfa bunu `/api/me` ile alır,
+        veri değiştiren isteklerde `X-CSRF-Token` başlığıyla geri yollar. Başka bir site bunu okuyamaz."""
+        return hashlib.sha256(("csrf:" + session_token).encode("utf-8")).hexdigest()
+
     def logout(self, token: str | None) -> None:
         if token:
             self.conn.execute("DELETE FROM auth_session WHERE token_hash=?", (_digest(token),))
