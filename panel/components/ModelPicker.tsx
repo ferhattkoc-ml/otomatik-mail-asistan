@@ -66,7 +66,7 @@ export function ModelPicker({ id, title, what, open, onToggle, value, onChange, 
                     <label key={e.id} className="mopt">
                       <input type="radio" name={`${id}-m`} checked={value.model === e.id || (isDefault && !value.model && modelId === e.id)} onChange={() => pick(e.id)} />
                       <span className="row"><strong>{e.label}</strong>{e.price && <span className="price">{e.price}</span>}</span>
-                      <span className="note">{e.note}{!e.verified && <> <span className="tag">· kimlik doğrulanmadı</span></>}</span>
+                      <span className="note">{e.note}{!e.verified && <> <span className="tag">· resmî sayfada bulunamadı</span></>}</span>
                     </label>
                   ))}
                 </div>

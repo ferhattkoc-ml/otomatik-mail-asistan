@@ -113,6 +113,7 @@ export default function ModelSettings() {
       </form>
 
       <h2>3. Hangi modeller kullanılsın?</h2>
+      {s.catalog_updated && <p className="help">Model listesi ve fiyatlar sağlayıcıların resmî sayfalarından {s.catalog_updated} tarihinde güncellendi. Fiyatlar 1 milyon token içindir (girdi / çıktı).</p>}
       <div className="card" style={{ marginBottom: 16 }}>
         {current.custom_url && (
           <div className="field">

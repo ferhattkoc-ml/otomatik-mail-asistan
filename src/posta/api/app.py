@@ -31,7 +31,7 @@ from ..notifications import Notifier, validate_webhook_url
 from ..retention import DEFAULT_DAYS, Retention, validate_days
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..policy import AutoSendSettings
-from ..model_catalog import catalog_for_panel, live_models
+from ..model_catalog import CATALOG_UPDATED, catalog_for_panel, live_models
 from ..providers import ProviderError, Transport, available_providers, check_connection, make_client
 from ..request import RequestStatus
 from ..settings_store import SecretsUnavailable, SettingsStore
@@ -655,7 +655,7 @@ def create_app(
         auto = AutoSendSettings.from_env(env)
         return {
             "provider": provider, "model": model, "effort": settings.effort(), "base_url": settings.base_url(),
-            "layers": settings.layers(), "catalog": catalog_for_panel(),
+            "layers": settings.layers(), "catalog": catalog_for_panel(), "catalog_updated": CATALOG_UPDATED,
             "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model, "hint": p.hint,
                            "custom_url": p.custom_url, "effort_supported": p.effort,
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],

@@ -241,8 +241,8 @@ _REGISTRY: dict[str, ProviderInfo] = {
                            hint="gemini-4-hydrogen, gemini-4-neon, gemini-4-carbon"),
     "groq": ProviderInfo("groq", "Groq", "openai/gpt-oss-20b", OpenAIClient, base_url="https://api.groq.com/openai",
                          effort=False, hint="openai/gpt-oss-20b, openai/gpt-oss-120b"),
-    "deepseek": ProviderInfo("deepseek", "DeepSeek", "deepseek-v4-flash", OpenAIClient, base_url="https://api.deepseek.com",
-                             effort=False, hint="deepseek-v4-flash, deepseek-v4-pro"),
+    "deepseek": ProviderInfo("deepseek", "DeepSeek", "deepseek-flash", OpenAIClient, base_url="https://api.deepseek.com",
+                             effort=False, hint="deepseek-flash, deepseek-v4-pro"),
     "custom": ProviderInfo("custom", "Diğer (OpenAI uyumlu)", "model-adi", OpenAIClient, custom_url=True, effort=False,
                            hint="Together, Mistral, OpenRouter, Ollama"),
 }
