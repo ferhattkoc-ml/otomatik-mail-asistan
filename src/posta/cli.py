@@ -80,15 +80,24 @@ def cmd_demo(args: argparse.Namespace) -> int:
     except ValueError:
         raise SystemExit(f"--tarih geçersiz: {args.tarih!r} (YYYY-AA-GG)") from None
 
-    conn = connect()
+    conn = connect(args.veritabani or ":memory:")
+    if args.veritabani and conn.execute("SELECT 1 FROM mails LIMIT 1").fetchone():
+        raise SystemExit(f"{args.veritabani}: veritabanında zaten mail var; demo verisini boş bir dosyaya yazın")
     box = SimulatedMailbox()
     outbox = Outbox(conn)
+    client = _client(args)
+    outcomes = None
+    if args.veritabani:  # panel için: çağrı ve mail sonuçları kalıcı kaydedilir
+        from .model_client import MeteredClient
+        from .stats import OutcomeLog, SqliteUsageLog
+        client = MeteredClient(client, SqliteUsageLog(conn), {}, clock=lambda: now)
+        outcomes = OutcomeLog(conn)
     config = PipelineConfig(domain="ornek-firma.com", own_addresses=("destek@ornek-firma.com",),
                             reply=ReplySettings(args.firma or COMPANIES.get(stem, DEFAULT_COMPANY)), polish=not args.cilasiz)
-    pipeline = Pipeline(profile, templates, SqliteCatalog.from_profile(profile), _client(args),
+    pipeline = Pipeline(profile, templates, SqliteCatalog.from_profile(profile), client,
                         conversations=SqliteConversationStore(conn), requests=SqliteRequestStore(conn),
                         outbox=outbox, limiter=RateLimiter(conn), config=config)
-    runner = Runner(pipeline, MailQueue(conn), box, box)
+    runner = Runner(pipeline, MailQueue(conn), box, box, outcomes=outcomes)
 
     for m in mails:
         box.deliver(m)
@@ -202,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--firma", default="", help="cevap imzasındaki firma adı")
     d.add_argument("--tarih", default=DEMO_DATE, help="demo saati (örnek katalog bu tarihe göre güncel)")
     d.add_argument("--cilasiz", action="store_true", help="üslup cilasını kapat (yalnız şablonlu cevap)")
+    d.add_argument("--veritabani", default="", help="verilirse demo verisi bu SQLite dosyasına yazılır (panelde görmek için)")
     d.add_argument("--canli", action="store_true", help="gerçek sağlayıcıyı çağır (anahtar ortam değişkeninden)")
     d.add_argument("--saglayici", choices=sorted(ENV_KEYS), default="anthropic")
     d.add_argument("--model", default="")

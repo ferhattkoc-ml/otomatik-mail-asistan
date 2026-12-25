@@ -346,3 +346,15 @@ def test_too_long_mail_gets_fixed_reply_and_no_model_call():
     out = w.pipeline.process(mail("3 mm vida var mı? " + "dolgu " * 1500), T0)
     assert out.handoff and not w.model.calls
     assert "mail çok uzun" in out.reasons
+
+
+def test_runner_records_outcomes_for_statistics():
+    from posta.stats import OutcomeLog
+
+    w = World(ScriptedModel(understanding(asked_price=True)))
+    log = OutcomeLog(w.conn)
+    runner = Runner(w.pipeline, w.queue, w.box, w.box, outcomes=log)
+    w.box.deliver(mail())
+    runner.run_once(T0)
+    s = log.summary(T0 - timedelta(days=1))
+    assert s["total"] == 1 and s["by_result"] == {"auto": 1} and s["by_intent"] == {"stok_ozellik": 1}

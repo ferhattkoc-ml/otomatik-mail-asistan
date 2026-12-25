@@ -346,3 +346,51 @@ def test_edit_item_endpoint(cat_env):
     assert client.put("/api/catalog/items/YOK", json={"price": "1"}, headers=h).status_code == 404
     row = client.get("/api/audit").json()[0]
     assert row["action"] == "catalog.item" and "0.45" in row["old"] and "0.55" in row["new"]
+
+
+# --- istatistik ve maliyet --------------------------------------------------------
+
+
+def _seed_usage(conn):
+    from posta.model_client import CallRecord
+    from posta.stats import OutcomeLog, SqliteUsageLog
+
+    SqliteUsageLog(conn).add(CallRecord(T0, "anlama", "m1", 1_000_000, 500_000, 0, None))
+    out = OutcomeLog(conn)
+    out.add(T0, result="auto", intent="stok_ozellik")
+    out.add(T0, result="draft", intent="adet_teklif", handoff=True, reasons=["katalogda eşleşme yok"])
+
+
+def test_stats_and_usage_endpoints(env):
+    conn, _, client = env
+    _seed_usage(conn)
+    login(client)
+    s = client.get("/api/stats").json()
+    assert s["total"] == 2 and s["by_result"] == {"auto": 1, "draft": 1} and s["handoff"] == 1
+    u = client.get("/api/usage").json()
+    assert u["total"]["calls"] == 1 and u["total"]["unpriced_calls"] == 1 and u["cost_per_mail"] is None
+    assert client.get("/api/usage", params={"days": 0}).status_code == 422
+
+
+def test_pricing_flow_changes_cost_and_is_audited(env):
+    conn, _, client = env
+    _seed_usage(conn)
+    login(client)
+    h = _csrf(client)
+    body = {"input_per_mtok": "3", "output_per_mtok": "15", "currency": "usd"}
+    assert client.put("/api/pricing/m1", json=body).status_code == 403
+    assert client.put("/api/pricing/m1", json=body, headers=h).status_code == 200
+    u = client.get("/api/usage").json()
+    assert u["total"]["cost"] == "10.5" and u["total"]["unpriced_calls"] == 0
+    assert u["cost_per_mail"] == "5.2500" and u["currency"] == "USD"
+    assert client.get("/api/pricing").json()[0]["model"] == "m1"
+    assert client.put("/api/pricing/m1", json={**body, "input_per_mtok": "x"}, headers=h).status_code == 422
+    assert client.delete("/api/pricing/m1", headers=h).status_code == 200
+    assert client.delete("/api/pricing/m1", headers=h).status_code == 404
+    assert client.get("/api/usage").json()["total"]["unpriced_calls"] == 1
+
+
+def test_stats_need_login(env):
+    _, _, client = env
+    for path in ("/api/stats", "/api/usage", "/api/pricing"):
+        assert client.get(path).status_code == 401

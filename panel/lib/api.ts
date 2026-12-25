@@ -48,7 +48,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 let csrf = "";
 
 /** Veri değiştiren istek: CSRF belirtecini `/api/me`den alıp başlığa koyar. */
-export async function send<T>(method: "PUT" | "POST", path: string, body: unknown): Promise<T> {
+export async function send<T>(method: "PUT" | "POST" | "DELETE", path: string, body: unknown): Promise<T> {
   if (!csrf) csrf = (await api<{ csrf_token: string }>("/api/me")).csrf_token;
   return api<T>(path, {
     method,
@@ -83,4 +83,24 @@ export type UploadReport = {
   fingerprint: string; item_count: number; error_count: number; errors: string[]; warnings: string[];
   diff: { added: number; removed: number; price_changed: number; stock_changed: number;
           added_sample: string[]; removed_sample: string[]; price_changed_sample: string[] };
+};
+
+export type Stats = {
+  days: number; total: number; by_result: Record<string, number>; by_intent: Record<string, number>;
+  handoff: number; polished: number; daily: Record<string, number>; top_reasons: { reason: string; count: number }[];
+};
+export type TotalsRow = { calls: number; input_tokens: number; output_tokens: number; cost: string; unpriced_calls: number };
+export type Usage = {
+  days: number; total: TotalsRow; mails: number; cost_per_mail: string | null; currency: string | null;
+  by_layer: Record<string, TotalsRow>; by_model: Record<string, TotalsRow>; by_day: Record<string, TotalsRow>;
+};
+export type PriceRow = { model: string; input_per_mtok: string; output_per_mtok: string; cached_per_mtok: string | null; currency: string };
+
+export const RESULT_LABEL: Record<string, string> = {
+  auto: "Otomatik cevap", draft: "Taslağa düştü", skipped: "Ön elemede atlandı", rate_limited: "Hız sınırı",
+  silent: "Sessiz (insanda)", handed_off: "Devir (hat çalışmadı)",
+};
+export const INTENT_LABEL: Record<string, string> = {
+  stok_ozellik: "Stok / özellik", fiyat: "Fiyat", adet_teklif: "Adet / teklif", genel_bilgi: "Genel bilgi",
+  sikayet: "Şikayet", diger: "Diğer", "-": "Anlaşılmadı / sabit cevap",
 };

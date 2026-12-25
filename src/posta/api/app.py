@@ -7,7 +7,8 @@ Yazma uçları (taslak onayı, devralma, katalog) sonraki adımlarda eklenir.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from decimal import Decimal
+from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 import secrets
@@ -19,6 +20,7 @@ from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYT
 from ..mailqueue import MailQueue
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..request import RequestStatus
+from ..stats import OutcomeLog, PriceTable, SqliteUsageLog
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
 from .auth import AdminAuth, AuthError, LockedOut
@@ -47,6 +49,13 @@ class MaintenanceBody(BaseModel):
 class ItemEditBody(BaseModel):
     stock: str | None = Field(default=None, max_length=30)
     price: str | None = Field(default=None, max_length=30)
+
+
+class PriceBody(BaseModel):
+    input_per_mtok: str = Field(max_length=20)
+    output_per_mtok: str = Field(max_length=20)
+    cached_per_mtok: str | None = Field(default=None, max_length=20)
+    currency: str = Field(default="USD", max_length=5)
 
 
 class LoginBody(BaseModel):
@@ -183,6 +192,61 @@ def create_app(
     @app.get("/api/queue")
     def queue_counts(_: str = Depends(current_user)) -> dict[str, int]:
         return queue.counts()
+
+    # --- istatistik ve maliyet -----------------------------------------------
+
+    usage, outcomes, prices = SqliteUsageLog(conn), OutcomeLog(conn), PriceTable(conn)
+
+    def _since(days: int) -> datetime:
+        if not 1 <= days <= 365:
+            raise HTTPException(422, "gün sayısı 1-365 olmalı")
+        return clock() - timedelta(days=days)
+
+    def _totals_dict(t) -> dict[str, object]:
+        return {"calls": t.calls, "input_tokens": t.input_tokens, "output_tokens": t.output_tokens,
+                "cost": format(t.cost, "f"), "unpriced_calls": t.unpriced_calls}
+
+    @app.get("/api/stats")
+    def stats(days: int = 30, _: str = Depends(current_user)) -> dict:
+        since = _since(days)
+        return {"days": days, **outcomes.summary(since)}
+
+    @app.get("/api/usage")
+    def usage_report(days: int = 30, _: str = Depends(current_user)) -> dict:
+        since = _since(days)
+        total = usage.totals(since=since)
+        mails = outcomes.summary(since)["total"]
+        currencies = {c for _, c in prices.all().values()}
+        return {
+            "days": days, "total": _totals_dict(total), "mails": mails,
+            "cost_per_mail": format((total.cost / mails).quantize(Decimal("0.0001")), "f") if mails and total.cost else None,
+            "currency": currencies.pop() if len(currencies) == 1 else (None if not currencies else "karışık"),
+            "by_layer": {k: _totals_dict(v) for k, v in usage.breakdown(since, "layer").items()},
+            "by_model": {k: _totals_dict(v) for k, v in usage.breakdown(since, "model").items()},
+            "by_day": {k: _totals_dict(v) for k, v in usage.breakdown(since, "day").items()},
+        }
+
+    @app.get("/api/pricing")
+    def list_pricing(_: str = Depends(current_user)) -> list[dict]:
+        return [{"model": m, "input_per_mtok": format(p.input_per_mtok, "f"), "output_per_mtok": format(p.output_per_mtok, "f"),
+                 "cached_per_mtok": None if p.cached_input_per_mtok is None else format(p.cached_input_per_mtok, "f"),
+                 "currency": cur} for m, (p, cur) in prices.all().items()]
+
+    @app.put("/api/pricing/{model:path}")
+    def set_pricing(model: str, body: PriceBody, user: str = Depends(csrf_guard)) -> dict:
+        try:
+            prices.set(model, body.input_per_mtok, body.output_per_mtok, body.cached_per_mtok, body.currency)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), user, "pricing.set", model, "", f"{body.input_per_mtok}/{body.output_per_mtok} {body.currency.upper()}")
+        return {"model": model}
+
+    @app.delete("/api/pricing/{model:path}")
+    def delete_pricing(model: str, user: str = Depends(csrf_guard)) -> dict:
+        if not prices.remove(model):
+            raise HTTPException(404, "bu model için fiyat yok")
+        audit.add(clock(), user, "pricing.remove", model)
+        return {"model": model}
 
     # --- katalog -------------------------------------------------------------
 

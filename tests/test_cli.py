@@ -112,3 +112,19 @@ def test_admin_command_creates_account_from_env(tmp_path, monkeypatch, capsys):
 def test_server_refuses_without_admin(tmp_path, capsys):
     assert main(["sunucu", "--veritabani", str(tmp_path / "p.db")]) == 1
     assert "Yönetici hesabı yok" in capsys.readouterr().err
+
+
+def test_demo_can_persist_usage_and_outcomes_for_the_panel(tmp_path, capsys):
+    from datetime import datetime, timezone
+
+    from posta.db import connect
+    from posta.stats import OutcomeLog, SqliteUsageLog
+
+    db = str(tmp_path / "demo.db")
+    assert main(["demo", "--veritabani", db]) == 0
+    conn = connect(db)
+    assert SqliteUsageLog(conn).totals().calls > 0
+    summary = OutcomeLog(conn).summary(datetime(2020, 1, 1, tzinfo=timezone.utc))
+    assert summary["by_result"]["auto"] == 8 and summary["by_result"]["skipped"] == 1
+    with pytest.raises(SystemExit, match="zaten mail var"):
+        main(["demo", "--veritabani", db])

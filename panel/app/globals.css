@@ -82,3 +82,9 @@ summary { cursor: pointer; min-height: 32px; }
 h2 { margin-top: var(--space-5); }
 
 .ok { color: var(--ok); margin: 0 0 var(--space-3); }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-5); }
+.bars { display: flex; align-items: flex-end; gap: var(--space-1); height: 140px; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; }
+.bar { flex: 1; min-width: 22px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--space-1); font-size: 11px; color: var(--text-muted); }
+.bar .fill { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; }
+.formgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }

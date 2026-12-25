@@ -18,6 +18,7 @@ from .mail_io import MailSender, MailSource, build_outgoing
 from .mailqueue import MailQueue
 from .pipeline import Outcome, Pipeline, Result
 from .policy import FailureAction, RetryPolicy, classify_failure
+from .stats import OutcomeLog
 
 
 @dataclass
@@ -35,9 +36,11 @@ class RunSummary:
 
 class Runner:
     def __init__(self, pipeline: Pipeline, queue: MailQueue, source: MailSource, sender: MailSender,
-                 retry: RetryPolicy = RetryPolicy(), fetch_limit: int = 50, batch_limit: int = 100) -> None:
+                 retry: RetryPolicy = RetryPolicy(), fetch_limit: int = 50, batch_limit: int = 100,
+                 outcomes: OutcomeLog | None = None) -> None:
         self.p, self.queue, self.source, self.sender = pipeline, queue, source, sender
         self.retry, self.fetch_limit, self.batch_limit = retry, fetch_limit, batch_limit
+        self.outcomes = outcomes  # verilirse her mailin sonucu istatistik için kaydedilir
 
     def run_once(self, now: datetime) -> RunSummary:
         s = RunSummary()
@@ -64,6 +67,11 @@ class Runner:
                     s.handed_off += 1
                 continue
             self.queue.complete(queued.id, now, _note(outcome))
+            if self.outcomes is not None:
+                self.outcomes.add(now, result=outcome.result.value, mail_id=queued.id,
+                                  intent=outcome.intent.value if outcome.intent else "",
+                                  stage=outcome.stage.name if outcome.stage else "", handoff=outcome.handoff,
+                                  polished=outcome.polished, reasons=outcome.reasons)
             s.processed += 1
             s.results[outcome.result.value] = s.results.get(outcome.result.value, 0) + 1
 
@@ -79,6 +87,8 @@ class Runner:
             out = build_outgoing(email, reply.text, domain=cfg.domain, automatic=True)
             self.p.outbox.add_draft(out, now, [reason], mail_id=mail_id)
         self.queue.complete(mail_id, now, f"devir: {reason}")
+        if self.outcomes is not None:
+            self.outcomes.add(now, result="handed_off", mail_id=mail_id, handoff=True, reasons=[reason])
 
 
 def _note(outcome: Outcome) -> str:
