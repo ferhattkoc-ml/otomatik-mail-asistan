@@ -38,7 +38,7 @@ export default function CatalogUpload() {
         <div className="field" style={{ marginBottom: 0 }}>
           <label htmlFor="csv">1. CSV dosyasını seçin</label>
           <input id="csv" type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
-          <p className="help">En fazla 5 MB. Excel&apos;den &quot;CSV olarak kaydet&quot; ile alabilirsiniz. İlk satır sütun başlıklarıdır; mevcut katalogdaki sütunlar aynen bulunmalı.</p>
+          <p className="help">En fazla 5 MB. Excel&apos;den &quot;CSV olarak kaydet&quot; ile alabilirsiniz. İlk satır sütun başlıklarıdır; sütun adları büyük/küçük harf, Türkçe harf ve boşluk farkına bakılmaksızın eşleşir (&quot;Birim Fiyat&quot; = birim_fiyat). Başlangıç için <a href="/api/catalog/template.csv">boş şablonu indirin</a>.</p>
         </div>
       </div>
 

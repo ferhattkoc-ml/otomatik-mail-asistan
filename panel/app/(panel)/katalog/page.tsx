@@ -58,7 +58,8 @@ export default function CatalogPage() {
       </section>
 
       <div className="actions" style={{ marginTop: 0, marginBottom: 32 }}>
-        <Link href="/katalog/yukle" className="btn primary">Yeni CSV yükle</Link>
+        <Link href="/katalog/ekle" className="btn primary">Ürün ekle</Link>
+        <Link href="/katalog/yukle" className="btn">Yeni CSV yükle</Link>
         <button disabled={busy} onClick={() => run(() => send("POST", "/api/catalog/checked", {}), "Fiyatların doğru olduğu onaylandı.")}>Fiyatların doğru olduğunu onayla</button>
         <button disabled={busy} aria-pressed={state.maintenance}
                 onClick={() => run(() => send("PUT", "/api/catalog/maintenance", { on: !state.maintenance }), state.maintenance ? "Güncelleniyor kipi kapatıldı." : "Güncelleniyor kipi açıldı.")}>

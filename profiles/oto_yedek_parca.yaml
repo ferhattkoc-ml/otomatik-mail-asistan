@@ -1,0 +1,50 @@
+# Sektör profili: otomotiv yedek parça ve aksesuar (araç modeline göre parça: Egea rüzgarlık, Clio paspas...)
+ad: Otomotiv yedek parça
+katalog: ../data/ornek/oto/katalog.csv   # profil dosyasının klasörüne göre
+alanlar:
+  - ad: marka
+    etiket: Araç markası
+    soru: "Hangi araç markası (Fiat, Renault, Ford...)?"
+    tip: metin
+    zorunlu: false
+  - ad: model
+    etiket: Araç modeli
+    soru: "Hangi araç modeli (Egea, Clio, Focus...)?"
+    ipucu: 'Yalnız model adını yaz ("Fiat Egea" ise "Egea"; marka ayrı alandır).'
+    tip: metin
+    zorunlu: true
+  - ad: parca
+    etiket: Parça
+    soru: "Hangi parçayı arıyorsunuz (rüzgarlık, paspas, silecek...)?"
+    ipucu: 'Parça adını yalın biçimde yaz: "rüzgarlığı" yerine "rüzgarlık", "paspasları" yerine "paspas".'
+    tip: metin
+    zorunlu: true
+  - ad: adet
+    soru: "Kaç adet gerekiyor?"
+    tip: sayi
+    zorunlu: false
+    tamsayi: true
+    birim_grubu: sayim
+    varsayilan_birim: adet
+    katalogda: false   # yalnız müşteriden sorulur
+
+birim_gruplari:
+  sayim:              # temel birim: adet
+    adet: 1
+    tane: 1
+    pcs: 1
+    takım: 1
+
+miktar_alani: adet
+kod_alani: kod
+stok_alani: stok
+fiyat_alani: birim_fiyat
+para_birimi_alani: para_birimi
+kdv_durumu_alani: kdv_durumu
+kdv_orani_alani: kdv_orani
+guncelleme_alani: guncelleme
+katalog_azami_yas_gun: 30
+
+devir:
+  varsayilan: "ekibimize iletildi"
+  kisiler: {}

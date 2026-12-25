@@ -169,6 +169,12 @@ def _decode(data: bytes, warnings: list[Issue]) -> str:
             raise CatalogError("dosya kodlaması anlaşılamadı (UTF-8 kaydedin)") from exc
 
 
+def normalize_header(text: str) -> str:
+    """Sütun başlığını profildeki ada çevirir: büyük/küçük harf, Türkçe harf, boşluk ve tire farkı yok sayılır
+    ("Birim Fiyat", "BİRİM-FİYAT" -> birim_fiyat)."""
+    return re.sub(r"[\s\-.]+", "_", _fold(text).strip()).strip("_")
+
+
 def _delimiter(header_line: str) -> str:
     counts = {d: header_line.count(d) for d in (",", ";", "\t")}
     return max(counts, key=counts.get) if any(counts.values()) else ","
@@ -200,7 +206,7 @@ def load_catalog_data(profile: Profile, data: bytes, strict: bool = False, label
     first_line = text.splitlines()[0] if text.splitlines() else ""
     reader = csv.reader(io.StringIO(text), delimiter=_delimiter(first_line))
     rows = list(reader)
-    header = [h.strip().lower() for h in rows[0]]
+    header = [normalize_header(h) for h in rows[0]]
 
     wanted = profile.catalog_columns()
     missing = [c for c in wanted if c not in header]

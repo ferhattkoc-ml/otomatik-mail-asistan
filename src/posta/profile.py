@@ -83,6 +83,8 @@ class FieldSpec(BaseModel):
     product: bool = Field(default=False, alias="carpim")
     # Cevapta kaydın kısa tarifinde bu alanın nasıl yazılacağı; "{}" değerin yeridir.
     display: str = Field(default="{}", alias="gosterim")
+    # Panelde (ürün ekleme formu) görünen ad; yoksa alan adından türetilir ("cap_mm" -> "Cap mm").
+    label: str | None = Field(default=None, alias="etiket")
     # Anlama katmanı için kısa ipucu (müşterinin bu alanı nasıl yazdığına dair); isteğe bağlı.
     hint: str | None = Field(default=None, alias="ipucu")
 
@@ -92,6 +94,8 @@ class FieldSpec(BaseModel):
             raise ValueError(f"geçersiz alan adı: {self.name!r} (küçük harf, rakam, alt çizgi)")
         if not self.question.strip():
             raise ValueError(f"{self.name}: soru boş olamaz")
+        if self.label is not None and (not self.label.strip() or len(self.label) > 40):
+            raise ValueError(f"{self.name}: etiket boş ya da çok uzun")
         if self.hint is not None and not self.hint.strip():
             raise ValueError(f"{self.name}: ipucu boş olamaz")
         rest = self.display.replace("{}", "", 1)

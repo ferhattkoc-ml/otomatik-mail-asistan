@@ -1,0 +1,7 @@
+kod,marka,model,parca,stok,birim_fiyat,para_birimi,kdv_durumu,kdv_orani,guncelleme
+EGE-RZG-01,Fiat,Egea,rüzgarlık,12,"1.450,00",TL,dahil,20,2026-12-20
+EGE-PSP-01,Fiat,Egea,paspas,30,"620,00",TL,dahil,20,2026-12-20
+EGE-SLC-01,Fiat,Egea,silecek,45,"380,00",TL,haric,20,2026-12-20
+CLO-RZG-01,Renault,Clio,rüzgarlık,8,"1.290,00",TL,dahil,20,2026-12-20
+CLO-PSP-01,Renault,Clio,paspas,0,"590,00",TL,dahil,20,2026-12-20
+FCS-FRN-01,Ford,Focus,ön fren balatası,16,"1.850,00",TL,haric,20,2026-12-20

@@ -2,7 +2,7 @@
 
 Küçük işletmeler için açık kaynak, **katalog destekli e-posta cevaplama asistanı**. Gelen maili okur, ne istendiğini çıkarır, **kendi kataloğunuzdan** fiyat ve stok bilgisini bulur, şablonlu bir cevap yazar ve gönderir. Bilgi eksikse müşteriye soru sorar; bilmediği konuda uydurmaz, "çözüm uzmanlarımız iletişime geçecek" der.
 
-Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yaml`: alanlar, eşanlamlılar, birimler). Örnek profiller: bağlantı elemanları (vida/cıvata) ve halı yıkama.
+Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yaml`: alanlar, eşanlamlılar, birimler). Örnek profiller: bağlantı elemanları (vida/cıvata), halı yıkama ve otomotiv yedek parça.
 
 > Durum: 0.1, ilk sürüm. Yalnız Türkçe. Gerçek posta kutusuyla üretimde denenmedi; ölçümler sentetik veriyledir ([docs/OLCUM.md](docs/OLCUM.md)).
 

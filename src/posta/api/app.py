@@ -62,6 +62,10 @@ class MaintenanceBody(BaseModel):
     on: bool
 
 
+class ItemAddBody(BaseModel):
+    values: dict[str, str] = Field(max_length=30)
+
+
 class ItemEditBody(BaseModel):
     stock: str | None = Field(default=None, max_length=30)
     price: str | None = Field(default=None, max_length=30)
@@ -913,6 +917,7 @@ def create_app(
             "stale": cat.is_stale(today, cat.profile.max_catalog_age_days),
             "max_age_days": cat.profile.max_catalog_age_days,
             "has_stock": bool(cat.profile.stock_field), "has_price": bool(cat.profile.price_field),
+            "profile_name": cat.profile.name, "columns": cat.columns(),
             "versions": [vars(v) for v in cat.versions()],
         }
 
@@ -974,6 +979,25 @@ def create_app(
         cat.mark_checked(clock().date())
         audit.add(clock(), user, "catalog.checked", "catalog", "", clock().date().isoformat())
         return {"checked_on": clock().date().isoformat()}
+
+    @app.post("/api/catalog/items")
+    def catalog_add_item(body: ItemAddBody, user: str = Depends(admin_guard)) -> dict:
+        """Elle yeni kayıt ekler (panelde "Ürün ekle"). Sonuç yeni bir katalog sürümüdür; geri alınabilir."""
+        cat = need_catalog()
+        if any(len(v) > 200 for v in body.values.values()):
+            raise HTTPException(422, "değerler en fazla 200 karakter olabilir")
+        try:
+            item, warnings = cat.add_item(body.values, actor=user, now=clock(), today=clock().date())
+        except CatalogUpdateError as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), user, "catalog.item_add", item.code, "", "eklendi")
+        return {"item": _item_dict(item), "warnings": warnings}
+
+    @app.get("/api/catalog/template.csv")
+    def catalog_template(_: str = Depends(current_user)) -> Response:
+        """Profilin sütunlarını içeren boş CSV şablonu."""
+        return Response(need_catalog().template_csv(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="katalog-sablon.csv"'})
 
     @app.put("/api/catalog/items/{code:path}")
     def catalog_edit_item(code: str, body: ItemEditBody, user: str = Depends(admin_guard)) -> dict:

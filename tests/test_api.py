@@ -932,3 +932,18 @@ def test_every_catalog_model_has_a_price():
     prices = catalog_prices()
     missing = [e.id for entries in CATALOG.values() for e in entries if e.id not in prices]
     assert not missing, f"fiyatsız model: {missing}"
+
+
+def test_catalog_add_item_and_template_endpoints(cat_env):
+    _, _, client, _, _ = cat_env
+    h = _csrf(client)
+    body = {"values": {"kod": "V-0599", "tur": "vida", "cap_mm": "5", "boy_mm": "99", "malzeme": "çelik", "stok": "250",
+                       "birim_fiyat": "1,25", "para_birimi": "TL", "kdv_durumu": "haric", "kdv_orani": "20"}}
+    assert client.post("/api/catalog/items", json=body).status_code == 403  # CSRF'siz
+    r = client.post("/api/catalog/items", json=body, headers=h)
+    assert r.status_code == 200 and r.json()["item"]["code"] == "V-0599" and r.json()["warnings"] == []
+    assert client.post("/api/catalog/items", json=body, headers=h).status_code == 422  # aynı kod
+    assert client.get("/api/catalog").json()["columns"][0]["kind"] == "code"
+    assert [a["action"] for a in client.get("/api/audit").json()][0] == "catalog.item_add"
+    t = client.get("/api/catalog/template.csv")
+    assert t.status_code == 200 and t.text.startswith("kod,tur,cap_mm")

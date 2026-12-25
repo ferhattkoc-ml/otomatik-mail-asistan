@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Katalog: panelden tek tek "Ürün ekle" (form profile göre kendini kurar, uyarı ve hata açıklamalı, her ekleme geri alınabilir sürüm). CSV başlıkları büyük/küçük harf, Türkçe harf, boşluk ve tire farkına takılmaz ("Birim Fiyat" = birim_fiyat); boş CSV şablonu indirilebilir. Yeni örnek sektör profili: otomotiv yedek parça (`profiles/oto_yedek_parca.yaml`, örn. Egea rüzgarlık). Profilde alana `etiket` verilebilir.
+
 - Maliyet: katalogdaki modellerin fiyatı otomatik uygulanır (USD); elle fiyat yalnız listede olmayan modeller ve özel anlaşmalı fiyatlar için gerekir, elle girilen katalogun önüne geçer.
 
 - Her görev (maili anlama, cevap üslubu) kendi servisini kullanabilir (örn. anlama DeepSeek, üslup Claude). Her servisin anahtarı ayrı saklanır; seçilen servisin anahtarı yoksa asistan durur, mail sessizce başka servise gitmez.

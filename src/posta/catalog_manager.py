@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-from .catalog import CatalogError, Item, LoadResult, load_catalog_data, parse_decimal
+from .catalog import CatalogError, Item, LoadResult, load_catalog_data, normalize_header, parse_decimal
+from .prefilter import _fold
 from .catalog_source import Criteria, SqliteCatalog
 from .db import epoch, transaction
 from .profile import Profile
@@ -220,7 +221,7 @@ class ManagedCatalog:
         row = self.conn.execute("SELECT data FROM catalog_version WHERE id=?", (self.active_id,)).fetchone()
         text, delimiter = _decode_csv(bytes(row[0]))
         rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
-        header = [h.strip().lower() for h in rows[0]]
+        header = [normalize_header(h) for h in rows[0]]
         code_col = header.index(profile.code_field)
         target = next((r for r in rows[1:] if len(r) == len(header) and r[code_col].strip() == code), None)
         if target is None:
@@ -245,6 +246,98 @@ class ManagedCatalog:
             c.execute("UPDATE catalog_state SET active_id=?", (vid,))
         new = next(i for i in self.items() if i.code == code)
         return old, new
+
+    def add_item(self, values: dict[str, str], *, actor: str, now: datetime, today: date) -> tuple[Item, list[str]]:
+        """Yeni bir kayıt ekler; sonuç yeni bir katalog sürümüdür. Değerler profildeki sütun adlarıyla gelir.
+        (kayıt, uyarılar) döner. Geçersizse CatalogUpdateError (kullanıcıya gösterilecek açıklamayla)."""
+        profile = self.profile
+        given = {k: (v or "").strip() for k, v in values.items()}
+        code = given.get(profile.code_field, "")
+        if not code:
+            raise CatalogUpdateError(f"{profile.code_field}: boş olamaz")
+        if any(_fold(i.code).strip() == _fold(code).strip() for i in self.items()):
+            raise CatalogUpdateError(f"{code!r} kodlu bir kayıt zaten var; düzenlemek için listeden açın")
+        if "\n" in code or "\r" in code:
+            raise CatalogUpdateError(f"{profile.code_field}: tek satır olmalı")
+
+        warnings: list[str] = []
+        cells: dict[str, str] = {profile.code_field: code}
+        for spec in profile.fields:
+            if not spec.in_catalog:
+                continue
+            raw = given.get(spec.name, "")
+            if "\n" in raw or "\r" in raw:
+                raise CatalogUpdateError(f"{spec.name}: tek satır olmalı")
+            if spec.type == "sayi" and raw:
+                raw = self._plain_number(raw, spec.name.replace("_", " "), max_decimals=4)
+            elif spec.type == "metin" and raw and spec.synonyms:
+                known = {_fold(c).strip() for c in spec.synonyms}
+                if _fold(raw).strip() not in known:
+                    warnings.append(f"{spec.name.replace('_', ' ')}: {raw!r} profil sözlüğünde yok; müşteri bu değeri sorduğunda "
+                                    "eşleşmeyebilir (sözlüğe profil dosyasından eklenir)")
+            if spec.required and not raw:
+                raise CatalogUpdateError(f"{spec.name.replace('_', ' ')}: boş olamaz")
+            cells[spec.name] = raw
+        if profile.stock_field:
+            raw = given.get(profile.stock_field, "")
+            cells[profile.stock_field] = self._plain_number(raw, "stok", max_decimals=3) if raw else ""
+        if profile.price_field:
+            raw = given.get(profile.price_field, "")
+            cells[profile.price_field] = self._plain_number(raw, "fiyat", max_decimals=4) if raw else ""
+            currency = given.get(profile.currency_field or "", "")
+            vat = given.get(profile.vat_status_field or "", "")
+            if raw and not (currency and vat):
+                raise CatalogUpdateError("fiyat yazıldıysa para birimi ve KDV durumu da seçilmeli (aksi halde fiyat cevaplarda yazılmaz)")
+            cells[profile.currency_field] = currency  # type: ignore[index]
+            cells[profile.vat_status_field] = vat  # type: ignore[index]
+            if profile.vat_rate_field:
+                rate = given.get(profile.vat_rate_field, "")
+                cells[profile.vat_rate_field] = self._plain_number(rate, "KDV oranı", max_decimals=2) if rate else ""
+        if profile.updated_field:
+            cells[profile.updated_field] = today.isoformat()
+
+        row = self.conn.execute("SELECT data FROM catalog_version WHERE id=?", (self.active_id,)).fetchone()
+        text, delimiter = _decode_csv(bytes(row[0]))
+        rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+        header = [normalize_header(h) for h in rows[0]]
+        rows.append([cells.get(h, "") for h in header])
+        out = io.StringIO()
+        csv.writer(out, delimiter=delimiter, lineterminator="\n").writerows(rows)
+        data = out.getvalue().encode("utf-8")
+        result = load_catalog_data(profile, data)
+        if result.errors:
+            raise CatalogUpdateError("kayıt kataloğu geçersiz kılıyor: " + str(result.errors[-1]))
+        with transaction(self.conn) as c:
+            vid = self._insert_version(c, data, result, actor, f"{code} eklendi", epoch(now))
+            c.execute("UPDATE catalog_state SET active_id=?", (vid,))
+        return next(i for i in self.items() if i.code == code), warnings
+
+    def template_csv(self) -> bytes:
+        """Boş şablon: yalnız başlık satırı, profilin sütunlarıyla (yeni CSV hazırlayan için)."""
+        out = io.StringIO()
+        csv.writer(out, lineterminator="\n").writerow(self.profile.catalog_columns())
+        return out.getvalue().encode("utf-8")
+
+    def columns(self) -> list[dict[str, object]]:
+        """Panelin ekleme formu için sütun açıklamaları (profilden)."""
+        p = self.profile
+        cols: list[dict[str, object]] = [{"name": p.code_field, "kind": "code", "label": "Ürün kodu", "required": True}]
+        for spec in p.fields:
+            if spec.in_catalog:
+                cols.append({"name": spec.name, "kind": "number" if spec.type == "sayi" else "text", "required": spec.required,
+                             "label": spec.label or spec.name.replace("_", " ").capitalize(), "help": spec.question,
+                             "options": list(spec.synonyms) if spec.synonyms else []})
+        if p.stock_field:
+            cols.append({"name": p.stock_field, "kind": "stock", "label": "Stok", "required": False})
+        if p.price_field:
+            cols.append({"name": p.price_field, "kind": "price", "label": "Birim fiyat", "required": False})
+            cols.append({"name": p.currency_field, "kind": "currency", "label": "Para birimi", "required": False,
+                         "options": ["TL", "USD", "EUR", "GBP"]})
+            cols.append({"name": p.vat_status_field, "kind": "vat_status", "label": "KDV", "required": False,
+                         "options": ["dahil", "haric"]})
+            if p.vat_rate_field:
+                cols.append({"name": p.vat_rate_field, "kind": "vat_rate", "label": "KDV oranı (%)", "required": False})
+        return cols
 
     @staticmethod
     def _plain_number(text: str, label: str, max_decimals: int) -> str:

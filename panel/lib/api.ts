@@ -44,6 +44,10 @@ export type OutboxRow = {
 export type AuditRow = { id: number; at: number; actor: string; action: string; target: string; old: string; new: string };
 
 export class Unauthorized extends Error {}
+/** Sunucu isteği reddetti; `detail` sunucunun kullanıcıya yazılmış açıklamasıdır (varsa). */
+export class ApiError extends Error {
+  constructor(public status: number, public detail: string) { super(`API hatası (${status})`); }
+}
 /** Geçici parolayla girilmiş: önce parola değiştirilmeli. */
 export class PasswordChangeRequired extends Error {}
 export type Me = { username: string; role: "admin" | "operator"; must_change: boolean; csrf_token: string };
@@ -65,7 +69,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 401) throw new Unauthorized();
   if (res.status === 403 && res.headers.get("X-Password-Change")) throw new PasswordChangeRequired();
   if (res.status === 423) throw new LockedByOther(res.headers.get("X-Lock-Holder") ?? "başka bir kullanıcı");
-  if (!res.ok) throw new Error(`API hatası (${res.status})`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, typeof body.detail === "string" ? body.detail : "");
+  }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
@@ -98,6 +105,11 @@ export type CatalogVersion = { id: number; created_at: number; actor: string; no
 export type CatalogState = {
   active_id: number; maintenance: boolean; checked_on: string | null; updated_at: string | null; stale: boolean;
   max_age_days: number; has_stock: boolean; has_price: boolean; versions: CatalogVersion[];
+  profile_name: string; columns: CatalogColumn[];
+};
+export type CatalogColumn = {
+  name: string; kind: "code" | "text" | "number" | "stock" | "price" | "currency" | "vat_status" | "vat_rate";
+  label: string; required: boolean; help?: string; options?: string[];
 };
 export type CatalogItem = {
   code: string; values: Record<string, string | number | null>; stock: number | null; updated: string | null;
