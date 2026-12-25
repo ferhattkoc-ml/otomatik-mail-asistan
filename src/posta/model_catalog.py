@@ -37,7 +37,7 @@ class ModelEntry:
         return asdict(self)
 
 
-CATALOG_UPDATED = "2026-12-25"  # listenin resmî sayfalardan son teyit tarihi
+CATALOG_UPDATED = "2026-12-25"  # listenin ve tüm fiyatların resmî sayfalardan son teyit tarihi (iki ayrı okumayla doğrulandı)
 
 _NOEFFORT = ["off"]
 
@@ -55,7 +55,7 @@ def _m(id: str, label: str, tier: str, price: str, note: str, efforts: list[str]
 CATALOG: dict[str, list[ModelEntry]] = {
     # Kaynak: platform.claude.com/docs/en/models/overview. Mythos yalnız doğrulanmış kuruluşlara açık, listede yok.
     "anthropic": [
-        _claude("claude-haiku-5-5", "Claude Haiku 5.5", "hizli", "$0.10 / $0.50", "En hızlı ve en ucuz. Ayıklama ve sınıflandırma için önerilir."),
+        _claude("claude-haiku-5-5", "Claude Haiku 5.5", "hizli", "$0.10 / $0.50", "En hızlı ve en ucuz. Ayıklama ve sınıflandırma için önerilir. Prompt 100 bin tokenı aşarsa $0.50 / $2.50."),
         _claude("claude-haiku-4-5", "Claude Haiku 4.5", "hizli", "$1 / $5", "Eski nesil; efor ayarı sunulmaz.", _NOEFFORT),
         _claude("claude-sonnet-5-6", "Claude Sonnet 5.6", "dengeli", "$2 / $10", "Hız ve zekâ dengesi. Düşünme her zaman açık."),
         _claude("claude-sonnet-5-5", "Claude Sonnet 5.5", "dengeli", "$2 / $10", "Bir önceki Sonnet; düşünme kapatılabilir."),
@@ -77,10 +77,10 @@ CATALOG: dict[str, list[ModelEntry]] = {
     "openai": [
         _m("gpt-6-luna", "GPT-6 Luna", "hizli", "$0.10 / $0.50", "En verimli model; yüksek hacimli işler için.", _LMH),
         _m("gpt-5.6-luna", "GPT-5.6 Luna", "hizli", "$0.20 / $1.20", "Bir önceki nesil.", _LMH),
-        _m("gpt-5.4-nano", "GPT-5.4 nano", "hizli", "$0.20 / $1.25", "Eski nesil, çok ucuz.", _LMH),
+        _m("gpt-5.4-nano", "GPT-5.4 nano", "hizli", "$0.20 / $1.25", "Resmî sayfada kullanımdan kaldırıldı (deprecated), fiyatı hâlâ geçerli.", _LMH),
         _m("gpt-5.4-mini", "GPT-5.4 mini", "hizli", "$0.75 / $4.50", "Eski nesil, küçük.", _LMH),
-        _m("gpt-4.1-mini", "GPT-4.1 mini", "hizli", "$0.40 / $1.60", "Eski nesil; efor ayarı yok."),
-        _m("gpt-4o-mini", "GPT-4o mini", "hizli", "$0.15 / $0.60", "Eski nesil; efor ayarı yok."),
+        _m("gpt-4.1-mini", "GPT-4.1 mini", "hizli", "$0.40 / $1.60", "Resmî sayfada kullanımdan kaldırıldı (deprecated), fiyatı hâlâ geçerli."),
+        _m("gpt-4o-mini", "GPT-4o mini", "hizli", "$0.15 / $0.60", "Resmî sayfada kullanımdan kaldırıldı (deprecated), fiyatı hâlâ geçerli."),
         _m("gpt-6.1-terra", "GPT-6.1 Terra", "dengeli", "$1 / $5", "Orta sınıf.", _LMH),
         _m("gpt-6.2-sol", "GPT-6.2 Sol", "dengeli", "$2 / $10", "Günlük işler için önerilen model.", _LMH),
         _m("gpt-6.1-sol", "GPT-6.1 Sol", "dengeli", "$2 / $10", "Bir önceki Sol.", _LMH),
@@ -88,9 +88,9 @@ CATALOG: dict[str, list[ModelEntry]] = {
         _m("gpt-5.6-terra", "GPT-5.6 Terra", "dengeli", "$2 / $12", "Bir önceki nesil.", _LMH),
         _m("gpt-5.4", "GPT-5.4", "dengeli", "$2.50 / $15", "Eski nesil.", _LMH),
         _m("gpt-5.2", "GPT-5.2", "dengeli", "$1.75 / $14", "Eski nesil.", _LMH),
-        _m("gpt-5.1", "GPT-5.1", "dengeli", "$1.25 / $10", "Eski nesil.", _LMH),
-        _m("gpt-4.1", "GPT-4.1", "dengeli", "$2 / $8", "Eski nesil; efor ayarı yok."),
-        _m("gpt-4o", "GPT-4o", "dengeli", "$2.50 / $10", "Eski nesil; efor ayarı yok."),
+        _m("gpt-5.1", "GPT-5.1", "dengeli", "$1.25 / $10", "Resmî sayfada kullanımdan kaldırıldı (deprecated), fiyatı hâlâ geçerli.", _LMH),
+        _m("gpt-4.1", "GPT-4.1", "dengeli", "$2 / $8", "Resmî sayfada kullanımdan kaldırıldı (deprecated), fiyatı hâlâ geçerli."),
+        _m("gpt-4o", "GPT-4o", "dengeli", "$2.50 / $10", "Resmî sayfada kullanımdan kaldırıldı (deprecated), fiyatı hâlâ geçerli."),
         _m("gpt-6.3-astra", "GPT-6.3 Astra", "guclu", "$8 / $40", "Amiral gemisi; pahalı.", _LMH),
         _m("gpt-6.2-astra", "GPT-6.2 Astra", "guclu", "$8 / $40", "Bir önceki Astra.", _LMH),
         _m("gpt-6-astra", "GPT-6 Astra", "guclu", "$10 / $50", "İlk Astra; en pahalılardan.", _LMH),
@@ -121,7 +121,7 @@ CATALOG: dict[str, list[ModelEntry]] = {
         _m("openai/gpt-oss-120b", "GPT-OSS 120B", "dengeli", "$0.33 / $0.71", "Daha güçlü açık model."),
         _m("qwen/qwen3.8-27b", "Qwen 3.8 27B (önizleme)", "dengeli", "$0.80 / $4", "Önizleme; üretimde kullanmayın."),
     ],
-    # Kaynak: api-docs.deepseek.com (fiyat: yoğun olmayan saat, önbelleksiz; yoğun saatte iki katı).
+    # Kaynak: api-docs.deepseek.com (fiyat: yoğun olmayan saat, önbelleksiz; yoğun saatte iki katı; sayfa yalnız "$" yazar).
     "deepseek": [
         _m("deepseek-flash", "DeepSeek Flash (V4.1)", "hizli", "$0.15 / $0.60", "Ucuz ve hızlı; eski adı deepseek-v4-flash da çalışır."),
         _m("deepseek-v4-pro", "DeepSeek V4 Pro", "guclu", "$0.66 / $1.98", "Daha güçlü sürüm."),
