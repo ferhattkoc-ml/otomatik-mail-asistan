@@ -10,7 +10,14 @@ export type RequestLineRow = {
   unit_price: string | null; total: string | null; resolved: boolean; note: string;
 };
 
+export type Claim = {
+  assignee: string; lock: { holder: string; mine: boolean; until: number } | null;
+  owner: "asistan" | "insan" | "devirde" | null; owner_reason: string; users: string[];
+};
+
 export type RequestRow = {
+  assignee?: string;
+  owner?: string;
   key: string;
   status: string;
   contact: { email: string; name: string; phone: string };
@@ -37,10 +44,21 @@ export type OutboxRow = {
 export type AuditRow = { id: number; at: number; actor: string; action: string; target: string; old: string; new: string };
 
 export class Unauthorized extends Error {}
+export class LockedByOther extends Error {
+  constructor(public holder: string) { super(`${holder} düzenliyor`); }
+}
+
+/** Sekme başına rastgele kimlik: aynı kullanıcı iki sekmede çakışırsa bunu görebilsin. */
+export function clientId(): string {
+  let id = sessionStorage.getItem("posta_client");
+  if (!id) { id = crypto.randomUUID(); sessionStorage.setItem("posta_client", id); }
+  return id;
+}
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { credentials: "same-origin", ...init });
   if (res.status === 401) throw new Unauthorized();
+  if (res.status === 423) throw new LockedByOther(res.headers.get("X-Lock-Holder") ?? "başka bir kullanıcı");
   if (!res.ok) throw new Error(`API hatası (${res.status})`);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -52,7 +70,7 @@ export async function send<T>(method: "PUT" | "POST" | "DELETE", path: string, b
   if (!csrf) csrf = (await api<{ csrf_token: string }>("/api/me")).csrf_token;
   return api<T>(path, {
     method,
-    headers: { "content-type": "application/json", "X-CSRF-Token": csrf },
+    headers: { "content-type": "application/json", "X-CSRF-Token": csrf, "X-Client-Id": clientId() },
     body: JSON.stringify(body),
   });
 }
@@ -62,7 +80,7 @@ export async function upload<T>(path: string, file: File): Promise<T> {
   if (!csrf) csrf = (await api<{ csrf_token: string }>("/api/me")).csrf_token;
   const res = await fetch(path, {
     method: "PUT", credentials: "same-origin",
-    headers: { "content-type": "application/octet-stream", "X-CSRF-Token": csrf }, body: await file.arrayBuffer(),
+    headers: { "content-type": "application/octet-stream", "X-CSRF-Token": csrf, "X-Client-Id": clientId() }, body: await file.arrayBuffer(),
   });
   if (res.status === 401) throw new Unauthorized();
   const body = await res.json().catch(() => ({}));

@@ -18,6 +18,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Re
 from pydantic import BaseModel, Field
 
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
+from ..handoff import give_back, take_over
 from ..mailqueue import MailQueue
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..policy import AutoSendSettings
@@ -27,6 +28,7 @@ from ..settings_store import SecretsUnavailable, SettingsStore
 from ..stats import OutcomeLog, PriceTable, SqliteUsageLog
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
+from .claims import Claims, Locked
 from .auth import AdminAuth, AuthError, LockedOut
 
 COOKIE = "posta_session"
@@ -71,6 +73,14 @@ class ApiKeyBody(BaseModel):
     api_key: str = Field(max_length=512)
 
 
+class AssigneeBody(BaseModel):
+    assignee: str = Field(default="", max_length=64)
+
+
+class TakeOverBody(BaseModel):
+    reason: str = Field(default="ekip devraldı", max_length=100)
+
+
 class LoginBody(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
@@ -98,6 +108,7 @@ def create_app(
     """`conn`: iş verisi; `auth_conn`: kimlik verisi (verilmezse aynı dosyada, ayrı tablolarda)."""
     auth = AdminAuth(auth_conn or conn)
     audit = AuditLog(conn)
+    claims = Claims(conn)
     requests_store, convs, outbox, queue = (SqliteRequestStore(conn), SqliteConversationStore(conn),
                                             Outbox(conn), MailQueue(conn))
     app = FastAPI(title="Posta Asistan API", version="0.1.0", docs_url=None, redoc_url=None,
@@ -145,9 +156,22 @@ def create_app(
 
     # --- okuma uçları -----------------------------------------------------
 
+    def _lock_rule(key: str, user: str, client: str) -> None:
+        """Başkasının geçerli düzenleme kilidi varsa veri değiştirme reddedilir (423)."""
+        try:
+            claims.require_free_or_mine(key, user, client[:64], clock())
+        except Locked as exc:
+            raise HTTPException(423, f"Bu kaydı şu an {exc.holder} düzenliyor", headers={"X-Lock-Holder": exc.holder})
+
     @app.get("/api/requests")
     def list_requests(status: RequestStatus | None = None, _: str = Depends(current_user)) -> list[dict]:
-        return requests_store.list(status)[:MAX_LIST]
+        who = claims.assignees()
+        owners = {}
+        rows = requests_store.list(status)[:MAX_LIST]
+        for r in rows:
+            conv = convs.get(str(r["key"]))
+            owners[r["key"]] = conv.owner.value if conv else "asistan"
+        return [{**r, "assignee": who.get(str(r["key"]), ""), "owner": owners[r["key"]]} for r in rows]
 
     @app.get("/api/requests/{key:path}")
     def get_request(key: str, _: str = Depends(current_user)) -> dict:
@@ -157,7 +181,9 @@ def create_app(
         return found
 
     @app.put("/api/requests/{key:path}/status")
-    def set_request_status(key: str, body: StatusBody, user: str = Depends(csrf_guard)) -> dict:
+    def set_request_status(key: str, body: StatusBody, user: str = Depends(csrf_guard),
+                           x_client_id: str = Header(default="")) -> dict:
+        _lock_rule(key, user, x_client_id)
         before = requests_store.get(key)
         if before is None:
             raise HTTPException(404, "talep bulunamadı")
@@ -191,6 +217,69 @@ def create_app(
     @app.get("/api/audit")
     def audit_log(limit: int = 50, _: str = Depends(current_user)) -> list[dict]:
         return audit.recent(limit)
+
+    # --- atama, kilit, devralma (10.1) ----------------------------------------
+
+    def _claim_dict(key: str, user: str, client: str) -> dict[str, object]:
+        v = claims.view(key, user, client[:64], clock())
+        conv = convs.get(key)
+        return {"assignee": v.assignee,
+                "lock": {"holder": v.lock_holder, "mine": v.lock_mine, "until": v.lock_until} if v.lock_holder else None,
+                "owner": conv.owner.value if conv else None, "owner_reason": conv.owner_reason if conv else "",
+                "users": auth.usernames()}
+
+    @app.get("/api/claims/{key:path}")
+    def get_claim(key: str, user: str = Depends(current_user), x_client_id: str = Header(default="")) -> dict:
+        return _claim_dict(key, user, x_client_id)
+
+    @app.post("/api/lock/{key:path}")
+    def acquire_lock(key: str, user: str = Depends(csrf_guard), x_client_id: str = Header(default="")) -> dict:
+        """Kilidi alır veya yeniler (sayfa açıkken düzenli çağrılır)."""
+        if not x_client_id:
+            raise HTTPException(422, "X-Client-Id başlığı gerekli")
+        try:
+            claims.acquire(key, user, x_client_id[:64], clock())
+        except Locked as exc:
+            raise HTTPException(423, f"Bu kaydı şu an {exc.holder} düzenliyor", headers={"X-Lock-Holder": exc.holder})
+        return _claim_dict(key, user, x_client_id)
+
+    @app.delete("/api/lock/{key:path}")
+    def release_lock(key: str, user: str = Depends(csrf_guard), x_client_id: str = Header(default="")) -> dict:
+        claims.release(key, user, x_client_id[:64])
+        return _claim_dict(key, user, x_client_id)
+
+    @app.put("/api/assignee/{key:path}")
+    def set_assignee(key: str, body: AssigneeBody, user: str = Depends(csrf_guard),
+                     x_client_id: str = Header(default="")) -> dict:
+        if requests_store.get(key) is None and convs.get(key) is None:
+            raise HTTPException(404, "kayıt bulunamadı")
+        _lock_rule(key, user, x_client_id)
+        assignee = body.assignee.strip()
+        if assignee and assignee not in auth.usernames():
+            raise HTTPException(422, "bu kullanıcı yok")
+        before = claims.view(key, user, x_client_id[:64], clock()).assignee
+        claims.assign(key, assignee)
+        audit.add(clock(), user, "claim.assign", key, before, assignee)
+        return _claim_dict(key, user, x_client_id)
+
+    @app.post("/api/takeover/{key:path}")
+    def takeover(key: str, body: TakeOverBody, user: str = Depends(csrf_guard),
+                 x_client_id: str = Header(default="")) -> dict:
+        """Görüşmeyi ekip devralır: asistan o zincire cevap vermez, mailler yalnız panele düşer."""
+        _lock_rule(key, user, x_client_id)
+        if convs.update(key, lambda c: take_over(c, f"{user}: {body.reason.strip() or 'ekip devraldı'}"), clock()) is None:
+            raise HTTPException(404, "görüşme bulunamadı")
+        audit.add(clock(), user, "conversation.takeover", key, "", "insan")
+        return _claim_dict(key, user, x_client_id)
+
+    @app.post("/api/giveback/{key:path}")
+    def giveback(key: str, user: str = Depends(csrf_guard), x_client_id: str = Header(default="")) -> dict:
+        """Görüşmeyi asistana geri verir; sayaçlar sıfırlanır."""
+        _lock_rule(key, user, x_client_id)
+        if convs.update(key, give_back, clock()) is None:
+            raise HTTPException(404, "görüşme bulunamadı")
+        audit.add(clock(), user, "conversation.giveback", key, "insan", "asistan")
+        return _claim_dict(key, user, x_client_id)
 
     @app.get("/api/conversations/{key:path}")
     def get_conversation(key: str, _: str = Depends(current_user)) -> dict:

@@ -168,6 +168,11 @@ class AdminAuth:
         admin = self.conn.execute("SELECT username FROM auth_admin WHERE id=1").fetchone()
         return admin["username"] if admin else None
 
+    def usernames(self) -> list[str]:
+        """Atanabilecek kullanıcılar. Tek yönetici döneminde tek ad; `users` tablosuna geçince burası değişir."""
+        row = self.conn.execute("SELECT username FROM auth_admin WHERE id=1").fetchone()
+        return [row["username"]] if row else []
+
     @staticmethod
     def csrf_token(session_token: str) -> str:
         """Oturuma bağlı CSRF belirteci. Oturum çerezi HttpOnly olduğundan sayfa bunu `/api/me` ile alır,

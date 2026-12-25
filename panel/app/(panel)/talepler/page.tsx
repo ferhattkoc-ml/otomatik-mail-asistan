@@ -40,7 +40,7 @@ export default function RequestsPage() {
       ) : (
         <table>
           <thead>
-            <tr><th>Müşteri</th><th>Kalem</th><th>Toplam</th><th>Durum</th><th>Tarih</th></tr>
+            <tr><th>Müşteri</th><th>Kalem</th><th>Toplam</th><th>Durum</th><th>Sorumlu</th><th>Tarih</th></tr>
           </thead>
           <tbody>
             {shown.map((r) => (
@@ -52,7 +52,8 @@ export default function RequestsPage() {
                 </td>
                 <td>{r.lines.length}{r.notes.length > 0 && <span className="badge"> inceleme</span>}</td>
                 <td>{r.grand_total ?? r.lines[0]?.total ?? "-"}</td>
-                <td><span className="badge">{STATUS_LABEL[r.status] ?? r.status}</span></td>
+                <td><span className="badge">{STATUS_LABEL[r.status] ?? r.status}</span>{r.owner && r.owner !== "asistan" && <span className="badge"> ekipte</span>}</td>
+                <td>{r.assignee || "-"}</td>
                 <td>{r.created}</td>
               </tr>
             ))}

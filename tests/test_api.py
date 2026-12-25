@@ -495,3 +495,102 @@ def test_wrong_master_key_does_not_overwrite_stored_keys():
     wrong = SettingsStore(conn, generate_master_key())
     assert not wrong.secrets_ready and "açmıyor" in wrong.problem
     assert right.api_key("openai") == "gercek-anahtar-12345"
+
+
+# --- atama, kilit ve devralma (10.1) ------------------------------------------------------
+
+
+def _conv(conn, key="<k1@x>"):
+    from posta.conversation import Conversation
+    from posta.store import SqliteConversationStore
+
+    conv = Conversation(key)
+    conv.auto_replies, conv.contact_requests = 3, 1
+    SqliteConversationStore(conn).save(conv, T0)
+
+
+def _h(client, cid):
+    return {**_csrf(client), "X-Client-Id": cid}
+
+
+def test_lock_is_per_tab_and_blocks_other_tab(env):
+    conn, clock, client = env
+    _save_request(conn)
+    login(client)
+    assert client.post("/api/lock/<k1@x>", headers=_csrf(client)).status_code == 422  # istemci kimliği şart
+    assert client.post("/api/lock/<k1@x>", headers=_h(client, "sekme-1")).status_code == 200
+    # aynı kullanıcı, başka sekme: çakışır
+    r = client.post("/api/lock/<k1@x>", headers=_h(client, "sekme-2"))
+    assert r.status_code == 423 and r.headers["X-Lock-Holder"] == "yonetici"
+    # sahibi yenileyebilir
+    assert client.post("/api/lock/<k1@x>", headers=_h(client, "sekme-1")).json()["lock"]["mine"] is True
+    # diğer sekme veri değiştiremez, sahibi değiştirebilir
+    body = {"status": "arandi"}
+    assert client.put("/api/requests/<k1@x>/status", json=body, headers=_h(client, "sekme-2")).status_code == 423
+    assert client.put("/api/requests/<k1@x>/status", json=body, headers=_h(client, "sekme-1")).status_code == 200
+
+
+def test_lock_expires_and_can_be_released(env):
+    conn, clock, client = env
+    _save_request(conn)
+    login(client)
+    client.post("/api/lock/<k1@x>", headers=_h(client, "a"))
+    clock.now = T0 + timedelta(minutes=3)  # süre doldu
+    assert client.post("/api/lock/<k1@x>", headers=_h(client, "b")).status_code == 200
+    assert client.delete("/api/lock/<k1@x>", headers=_h(client, "b")).json()["lock"] is None
+    assert client.post("/api/lock/<k1@x>", headers=_h(client, "a")).status_code == 200
+
+
+def test_unlocked_record_can_be_edited_by_anyone(env):
+    conn, _, client = env
+    _save_request(conn)
+    login(client)
+    assert client.put("/api/requests/<k1@x>/status", json={"status": "arandi"}, headers=_h(client, "x")).status_code == 200
+
+
+def test_assignment_validated_and_shown_in_list(env):
+    conn, _, client = env
+    _save_request(conn)
+    login(client)
+    h = _h(client, "a")
+    assert client.put("/api/assignee/<k1@x>", json={"assignee": "kimse"}, headers=h).status_code == 422
+    assert client.put("/api/assignee/yok", json={"assignee": "yonetici"}, headers=h).status_code == 404
+    r = client.put("/api/assignee/<k1@x>", json={"assignee": "yonetici"}, headers=h)
+    assert r.status_code == 200 and r.json()["assignee"] == "yonetici"
+    assert client.get("/api/requests").json()[0]["assignee"] == "yonetici"
+    client.put("/api/assignee/<k1@x>", json={"assignee": ""}, headers=h)
+    assert client.get("/api/requests").json()[0]["assignee"] == ""
+
+
+def test_takeover_silences_assistant_and_giveback_restores(env):
+    from posta.handoff import Action, gate
+    from posta.store import SqliteConversationStore
+
+    conn, _, client = env
+    _conv(conn)
+    login(client)
+    h = _h(client, "a")
+    r = client.post("/api/takeover/<k1@x>", json={"reason": "müşteri aradı"}, headers=h)
+    assert r.status_code == 200 and r.json()["owner"] == "insan" and "müşteri aradı" in r.json()["owner_reason"]
+    assert gate(SqliteConversationStore(conn).get("<k1@x>")).action is Action.SILENT
+    r = client.post("/api/giveback/<k1@x>", headers=h)
+    assert r.json()["owner"] == "asistan"
+    conv = SqliteConversationStore(conn).get("<k1@x>")
+    assert conv.auto_replies == 0 and conv.contact_requests == 0
+    actions = [a["action"] for a in client.get("/api/audit").json()]
+    assert actions[:2] == ["conversation.giveback", "conversation.takeover"]
+
+
+def test_takeover_unknown_conversation_and_csrf(env):
+    _, _, client = env
+    login(client)
+    assert client.post("/api/takeover/yok", json={}, headers=_h(client, "a")).status_code == 404
+    assert client.post("/api/takeover/yok", json={}, headers={"X-Client-Id": "a"}).status_code == 403
+
+
+def test_takeover_respects_other_tabs_lock(env):
+    conn, _, client = env
+    _conv(conn)
+    login(client)
+    client.post("/api/lock/<k1@x>", headers=_h(client, "a"))
+    assert client.post("/api/takeover/<k1@x>", json={}, headers=_h(client, "b")).status_code == 423

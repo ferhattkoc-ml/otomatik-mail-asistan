@@ -71,6 +71,19 @@ class SqliteConversationStore:
                 (conv.key, json.dumps(conversation_to_dict(conv), ensure_ascii=False), epoch(now)),
             )
 
+    def update(self, key: str, change, now: datetime) -> Conversation | None:
+        """Görüşmeyi tek işlemde okuyup değiştirir (`change(conv)`); yoksa None. Panelin devralma/geri verme
+        eylemleri iki yazmanın birbirini ezmesine karşı bunu kullanır."""
+        with transaction(self.conn) as c:
+            row = c.execute("SELECT data FROM conversations WHERE key=?", (key,)).fetchone()
+            if row is None:
+                return None
+            conv = conversation_from_dict(json.loads(row["data"]))
+            change(conv)
+            c.execute("UPDATE conversations SET data=?, updated_at=? WHERE key=?",
+                      (json.dumps(conversation_to_dict(conv), ensure_ascii=False), epoch(now), key))
+            return conv
+
     def __len__(self) -> int:
         return self.conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0]
 

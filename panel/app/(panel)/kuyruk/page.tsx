@@ -9,6 +9,7 @@ const ACTION_LABEL: Record<string, string> = {
   "catalog.rollback": "Katalog geri alındı", "catalog.maintenance": "Güncelleniyor kipi değişti",
   "catalog.checked": "Fiyatlar kontrol edildi", "catalog.item": "Katalog kaydı düzenlendi",
   "settings.provider": "Sağlayıcı/model değişti", "settings.key": "API anahtarı değişti", "settings.test": "Bağlantı denendi",
+  "claim.assign": "Sorumlu değişti", "conversation.takeover": "Görüşme devralındı", "conversation.giveback": "Görüşme asistana verildi",
   "pricing.set": "Model fiyatı girildi", "pricing.remove": "Model fiyatı silindi",
 };
 
