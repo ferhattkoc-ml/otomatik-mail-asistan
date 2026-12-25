@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Depo yönetimi: `.github/CODEOWNERS` eklendi (her PR'a bakımcı incelemeci atanır); CONTRIBUTING'e birleştirme ve güvenlik bildirimi notu.
+
 - Düzeltme: mailde yazıyla yazılmış miktar ("bin adet", "iki yüz elli") artık doğrulayıcıda kabul edilir. Eskiden model 1000 dediğinde "değer mailde geçmiyor" diye tüm mail insana devrediliyordu.
 
 - Panel, Giden mailler: gitmeyi bekleyen ve gönderilemeyen cevaplarda da içerik görünür; her satırda "Gelen maili ve cevabı göster" açılır, müşterinin yazdığı mail (gönderen, konu, metin, ekler) ile asistanın cevabı yan yana okunur. Gelen mail, saklama süresi dolmuşsa "bulunamadı" denir.

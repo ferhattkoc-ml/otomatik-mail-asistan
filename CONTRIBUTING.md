@@ -44,3 +44,5 @@ CI model anahtarı, posta sunucusu ya da internet istemez; fork'tan açılan PR'
 ## Pull request
 
 Açıklamada: ne değişti, neden, nasıl test edildi, bilinen sınır. CI (pytest, ruff, panel tür denetimi) yeşil olmadan birleştirilmez.
+
+Her PR'a bakımcı otomatik incelemeci atanır (`.github/CODEOWNERS`). Birleştirme yetkisi yalnız bakımcıdadır; katkı verenler değişikliği kendi fork'larında yapıp PR açar. Güvenlik açıklarını PR veya issue ile değil, [SECURITY.md](SECURITY.md) içindeki özel yolla bildirin.
