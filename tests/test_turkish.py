@@ -33,3 +33,24 @@ def test_grounding_accepts_inflection_but_not_invention():
     assert _grounded("yemek masası", "", frozenset(stems(mail)))
     assert not _grounded("yemek sandalyesi", "", frozenset(stems(mail)))
     assert not _grounded("masa 180", "", frozenset(stems(mail)))   # rakamlı değer kesin eşleşme ister
+
+
+def test_number_words_turns_spelled_quantities_into_integers():
+    from posta.turkish import number_words
+
+    assert number_words("Bin adet alsam indirim olur mu?") == {1000}
+    assert number_words("iki yüz elli adet, on bin vida ve beş somun") == {250, 10000, 5}
+    assert number_words("üç bin beş yüz") == {3500}
+    assert number_words("yüz adet") == {100}
+    assert number_words("vida var mı") == frozenset()
+
+
+def test_spelled_quantity_is_grounded_in_the_mail():
+    from posta.understanding import _canon, _grounded
+    from posta.turkish import number_words
+
+    mail = "Bin adet alsam indirim olur mu? Ayrıca beş yüz somun lazım."
+    hay, spelled = _canon(mail), number_words(mail)
+    assert _grounded("1000", hay, spelled=spelled) and _grounded("500", hay, spelled=spelled)
+    assert _grounded("1.000", hay, spelled=spelled)
+    assert not _grounded("2000", hay, spelled=spelled)  # uydurma miktar yine reddedilir

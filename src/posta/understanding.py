@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, StrictFloat, StrictInt, StrictStr, V
 from .model_client import BudgetExceeded, ModelClient, ModelRequest
 from .prefilter import _fold
 from .profile import Profile
-from .turkish import stems, words
+from .turkish import number_words, stems, words
 
 LAYER = "anlama"
 MAX_ITEMS_HARD = 50  # çıktıyı sınırlar; asıl kalem tavanı sorgu katmanındadır
@@ -206,12 +206,15 @@ _PLAIN_INT = re.compile(r"\d{4,}")
 _DOTTED_INT = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 
-def _grounded(value: str, haystack: str, mail_stems: frozenset[str] = frozenset()) -> bool:
+def _grounded(value: str, haystack: str, mail_stems: frozenset[str] = frozenset(),
+              spelled: frozenset[int] = frozenset()) -> bool:
     """Değer mailde geçiyor mu? Türkçe binlik noktası ("1.000" ile "1000") iki yönde de aynı sayılır;
     model sayıyı mailde yazıldığından farklı biçimlediğinde doğru değer boşuna reddedilmesin."""
     canon = _canon(value)
     if canon in haystack:
         return True
+    if (canon.isdigit() or _DOTTED_INT.fullmatch(canon)) and int(canon.replace(".", "")) in spelled:
+        return True  # mailde yazıyla yazılmış ("bin adet" -> 1000)
     if _PLAIN_INT.fullmatch(canon):
         return _standalone(f"{int(canon):,}".replace(",", "."), haystack)
     if _DOTTED_INT.fullmatch(canon):
@@ -259,6 +262,7 @@ def _validate(profile: Profile, masked_text: str, raw_text: str,
     allowed = set(profile.field_names)
     haystack = _canon(masked_text)
     mail_stems = frozenset(stems(masked_text))
+    spelled = number_words(masked_text)
     items: list[Item] = []
     for n, raw in enumerate(out.items, 1):
         unknown = sorted(set(raw.fields) - allowed)
@@ -271,7 +275,7 @@ def _validate(profile: Profile, masked_text: str, raw_text: str,
                 continue
             if len(text) > MAX_VALUE_CHARS:
                 raise _Invalid("invalid_output", f"{n}. kalem, {name}: değer çok uzun")
-            if not _grounded(text, haystack, mail_stems):
+            if not _grounded(text, haystack, mail_stems, spelled):
                 raise _Invalid("ungrounded_value", f"{n}. kalem, {name}: değer mailde geçmiyor")
             values[name] = text
         items.append(Item(values, raw.asked_price))

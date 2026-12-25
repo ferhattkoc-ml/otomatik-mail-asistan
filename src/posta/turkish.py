@@ -59,3 +59,38 @@ def match_key(text: str) -> str:
 def stems(text: str) -> set[str]:
     """Mailde geçen sözcüklerin kökleri (yalnız harf/rakam belirteçleri)."""
     return {stem(w) for w in words(text)}
+
+
+_UNITS = {"bir": 1, "iki": 2, "uc": 3, "dort": 4, "bes": 5, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9}
+_TENS = {"on": 10, "yirmi": 20, "otuz": 30, "kirk": 40, "elli": 50, "altmis": 60, "yetmis": 70, "seksen": 80, "doksan": 90}
+
+
+def number_words(text: str) -> frozenset[int]:
+    """Metinde yazıyla yazılmış sayılar ("bin", "iki yüz elli", "on bin") tam sayıya çevrilir.
+    Yalnız doğrulama içindir: modelin "1000" dediği miktarın mailde "bin" diye geçtiğini görmek için."""
+    found: set[int] = set()
+    total = current = 0
+    seen = False
+
+    def flush() -> None:
+        nonlocal total, current, seen
+        if seen:
+            found.add(total + current)
+        total = current = 0
+        seen = False
+
+    for token in words(text):
+        if token in _UNITS or token in _TENS:
+            current += _UNITS.get(token) or _TENS[token]
+            seen = True
+        elif token == "yuz":
+            current = (current or 1) * 100
+            seen = True
+        elif token == "bin":
+            total += (current or 1) * 1000
+            current = 0
+            seen = True
+        else:
+            flush()
+    flush()
+    return frozenset(found)
