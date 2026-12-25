@@ -129,7 +129,6 @@ CATALOG: dict[str, list[ModelEntry]] = {
         _m("deepseek-flash", "DeepSeek Flash (V4.1)", "hizli", "$0.15 / $0.60", "Ucuz ve hızlı; eski adı deepseek-v4-flash da çalışır."),
         _m("deepseek-v4-pro", "DeepSeek V4 Pro", "guclu", "$0.66 / $1.98", "Daha güçlü sürüm."),
     ],
-    "custom": [],
 }
 
 

@@ -207,7 +207,7 @@ def test_unknown_provider_rejected():
 
 def test_available_providers_for_panel():
     ids = [p.id for p in available_providers()]
-    assert ids == ["anthropic", "openai", "gemini", "groq", "deepseek", "custom"]
+    assert ids == ["anthropic", "openai", "gemini", "groq", "deepseek"]
     assert all(p.label and p.default_model for p in available_providers())
 
 
@@ -318,12 +318,6 @@ def test_openai_compatible_providers_use_own_address_and_max_tokens(provider, ur
     call_url, headers, body, _ = fake.calls[0]
     assert call_url == url and headers["authorization"] == f"Bearer {KEY}"
     assert body["max_tokens"] == 321 and "max_completion_tokens" not in body and "reasoning_effort" not in body
-
-
-def test_custom_provider_uses_given_address():
-    fake = Fake(200, OPENAI_OK)
-    make_client(cfg("custom", "llama3", base_url="http://localhost:11434"), fake).complete(REQ)
-    assert fake.calls[0][0] == "http://localhost:11434/v1/chat/completions"
 
 
 def test_layered_client_routes_by_layer():

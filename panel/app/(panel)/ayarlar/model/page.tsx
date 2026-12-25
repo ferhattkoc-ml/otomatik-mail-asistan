@@ -85,7 +85,7 @@ export default function ModelSettings() {
             <div key={p.id} className="card hubcard" style={on ? { borderColor: "var(--accent)", boxShadow: "0 0 0 1px var(--accent)" } : undefined}>
               <div className="top"><h3>{p.label}</h3>{on && <span className="badge accent">seçili</span>}</div>
               <p>{p.key_set ? `Anahtar kayıtlı (…${p.key_last4})` : "Anahtar girilmemiş"}</p>
-              <div className="models grow">{p.custom_url ? "Örnek servisler:" : "Örnek modeller:"}{p.hint.split(", ").map((h) => <div key={h}><code>{h}</code></div>)}</div>
+              <div className="models grow">Örnek modeller:{p.hint.split(", ").map((h) => <div key={h}><code>{h}</code></div>)}</div>
               <div><button className="small" disabled={busy || on} onClick={() => choose(p.id, p.default_model)}>{on ? "Kullanılıyor" : "Bunu kullan"}</button></div>
             </div>
           );

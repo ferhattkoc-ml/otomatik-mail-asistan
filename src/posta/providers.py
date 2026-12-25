@@ -243,8 +243,6 @@ _REGISTRY: dict[str, ProviderInfo] = {
                          effort=False, hint="openai/gpt-oss-20b, openai/gpt-oss-120b"),
     "deepseek": ProviderInfo("deepseek", "DeepSeek", "deepseek-flash", OpenAIClient, base_url="https://api.deepseek.com",
                              effort=False, hint="deepseek-flash, deepseek-v4-pro"),
-    "custom": ProviderInfo("custom", "Diğer (OpenAI uyumlu)", "model-adi", OpenAIClient, custom_url=True, effort=False,
-                           hint="Together, Mistral, OpenRouter, Ollama"),
 }
 
 
