@@ -24,7 +24,7 @@ export default function ModelSettings() {
   const [model, setModel] = useState<string | null>(null);
   const [effort, setEffort] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
-  const [layers, setLayers] = useState<Record<string, { model: string; effort: string }> | null>(null);
+  const [layers, setLayers] = useState<Record<string, { provider: string; model: string; effort: string }> | null>(null);
   const [openSlot, setOpenSlot] = useState("default");
   const [live, setLive] = useState<LiveModel[]>([]);
   if (!s) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
@@ -35,8 +35,8 @@ export default function ModelSettings() {
   const layerValue = layers ?? s.layers;
   const canEffort = current.effort_supported;
   const entries = s.catalog[s.provider] ?? [];
-  const slot = (k: string): Pick => (k === "default" ? { model: modelValue, effort: effortValue } : layerValue[k] ?? { model: "", effort: "" });
-  const setSlot = (k: string, v: Pick) => (k === "default" ? (setModel(v.model), setEffort(v.effort || "off")) : setLayers({ ...layerValue, [k]: v }));
+  const slot = (k: string): Pick => (k === "default" ? { model: modelValue, effort: effortValue } : layerValue[k] ?? { provider: "", model: "", effort: "" });
+  const setSlot = (k: string, v: Pick) => (k === "default" ? (setModel(v.model), setEffort(v.effort || "off")) : setLayers({ ...layerValue, [k]: { provider: v.provider ?? layerValue[k]?.provider ?? "", model: v.model, effort: v.effort } }));
   async function fetchLive() {
     setBusy(true); setError(""); setMessage("");
     try { const r = await api<{ models: LiveModel[] }>("/api/settings/models/live"); setLive(r.models); setMessage(`${r.models.length} model getirildi.`); }
@@ -51,10 +51,10 @@ export default function ModelSettings() {
     void run(async () => { await send("PUT", `/api/settings/key/${provider}`, { api_key: key }); form.reset(); },
              "Anahtar şifrelenip kaydedildi. Şimdi \"Bağlantıyı dene\" ile doğrulayın.");
   }
-  async function test() {
+  async function test(provider = "") {
     setBusy(true); setError(""); setMessage("");
     try {
-      const r = await send<{ ok: boolean; message: string }>("POST", "/api/settings/test", {});
+      const r = await send<{ ok: boolean; message: string }>("POST", `/api/settings/test${provider ? `?provider=${provider}` : ""}`, {});
       if (r.ok) setMessage(`Bağlantı çalışıyor. ${r.message}`); else setError(`Bağlantı kurulamadı: ${r.message}`);
     } catch { setError("Bağlantı denenemedi: seçili servis için anahtar girilmemiş olabilir."); }
     setBusy(false);
@@ -65,7 +65,7 @@ export default function ModelSettings() {
   }, "Servis değiştirildi. Aşağıdan modeli seçin.");
   const saveModels = () => run(async () => {
     await send("PUT", "/api/settings/provider", { provider: s.provider, model: modelValue.trim(), effort: canEffort ? effortValue : "off", base_url: urlValue.trim() });
-    await send("PUT", "/api/settings/layers", { layers: Object.fromEntries(Object.entries(layerValue).map(([k, v]) => [k, { model: v.model.trim(), effort: canEffort ? v.effort : "" }])) });
+    await send("PUT", "/api/settings/layers", { layers: Object.fromEntries(Object.entries(layerValue).map(([k, v]) => [k, { provider: v.provider || "", model: v.model.trim(), effort: (s.providers.find((p) => p.id === (v.provider || s.provider))?.effort_supported ?? false) ? v.effort : "" }])) });
     setModel(null); setEffort(null); setBaseUrl(null); setLayers(null);
   }, "Model ayarları kaydedildi.", "Kaydedilemedi: model adlarında boşluk olmamalı; özel adres https:// ile başlamalı.");
 
@@ -105,7 +105,7 @@ export default function ModelSettings() {
         </div>
         <div className="actions" style={{ marginTop: 0 }}>
           <button className="primary" type="submit" disabled={busy || !s.secrets.ready}>{current.key_set ? "Anahtarı değiştir" : "Anahtarı kaydet"}</button>
-          <button type="button" disabled={busy || !current.key_set} onClick={test}>Bağlantıyı dene</button>
+          <button type="button" disabled={busy || !current.key_set} onClick={() => test()}>Bağlantıyı dene</button>
           {current.key_set && <button type="button" className="danger" disabled={busy}
             onClick={() => confirm("Kayıtlı anahtar silinsin mi? Asistan yeni anahtar girilene kadar mailleri anlayamaz.") && run(() => send("DELETE", `/api/settings/key/${s.provider}`, {}), "Anahtar silindi.")}>Anahtarı sil</button>}
         </div>
@@ -133,11 +133,42 @@ export default function ModelSettings() {
         {!current.key_set && <p className="help">Güncel listeyi getirmek için önce yukarıdan anahtarı kaydedin.</p>}
       </div>
 
-      {SLOTS.map(([key, title, what]) => (
-        <ModelPicker key={key} id={`mp-${key}`} title={title} what={what} open={openSlot === key} onToggle={() => setOpenSlot(openSlot === key ? "" : key)}
-          value={slot(key)} onChange={(v) => setSlot(key, v)} entries={entries} live={live} fallback={slot("default")}
-          isDefault={key === "default"} effortSupported={canEffort} defaultLabel={`${entries.find((e) => e.id === modelValue)?.label ?? modelValue}`} />
-      ))}
+      {SLOTS.map(([key, title, what]) => {
+        const lp = key === "default" ? s.provider : layerValue[key]?.provider || s.provider;
+        const info = s.providers.find((p) => p.id === lp)!;
+        const own = lp !== s.provider; // görev, varsayılandan farklı bir servis kullanıyor
+        const ents = s.catalog[lp] ?? [];
+        const fb: Pick = own ? { model: info.default_model, effort: "off" } : slot("default");
+        const box = key === "default" ? undefined : (
+          <div className="field" style={{ marginBottom: 14, maxWidth: 520 }}>
+            <label htmlFor={`svc-${key}`}>Bu görev hangi servisi kullansın?</label>
+            <select id={`svc-${key}`} value={layerValue[key]?.provider ?? ""} onChange={(e) => setLayers({ ...layerValue, [key]: { provider: e.target.value, model: "", effort: "" } })}>
+              <option value="">Varsayılanla aynı ({current.label})</option>
+              {s.providers.filter((p) => p.id !== s.provider).map((p) => <option key={p.id} value={p.id}>{p.label}{p.key_set ? "" : " (anahtar girilmemiş)"}</option>)}
+            </select>
+            {own && (
+              <div style={{ marginTop: 10 }}>
+                <p className="help">{info.label} için ayrı anahtar gerekir. Bu görevin mail içeriği {info.label} servisine gider.</p>
+                {!info.key_set && <Notice kind="error">{info.label} anahtarı girilmemiş. Girilene kadar asistan mailleri işlemez.</Notice>}
+                <form onSubmit={(e) => saveKey(e, lp)} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <input name="key" type="password" autoComplete="off" required disabled={!s.secrets.ready} style={{ flex: "1 1 260px" }} aria-label={`${info.label} API anahtarı`}
+                         placeholder={info.key_set ? `kayıtlı (…${info.key_last4}), değiştirmek için yenisini yazın` : `${info.label} anahtarını yapıştırın`} />
+                  <button className="primary" type="submit" disabled={busy || !s.secrets.ready}>{info.key_set ? "Değiştir" : "Kaydet"}</button>
+                  <button type="button" disabled={busy || !info.key_set} onClick={() => test(lp)}>Bağlantıyı dene</button>
+                </form>
+                {KEY_HELP[lp] && <p className="help">Anahtarı şuradan alırsınız: <a href={KEY_HELP[lp].url} target="_blank" rel="noreferrer">{KEY_HELP[lp].where}</a>.</p>}
+              </div>
+            )}
+          </div>
+        );
+        return (
+          <ModelPicker key={key} id={`mp-${key}`} title={title} what={what} open={openSlot === key} onToggle={() => setOpenSlot(openSlot === key ? "" : key)}
+            value={slot(key)} onChange={(v) => setSlot(key, key === "default" ? v : { ...v, provider: layerValue[key]?.provider ?? "" })}
+            entries={ents} live={own ? [] : live} fallback={fb} serviceBox={box}
+            isDefault={key === "default"} effortSupported={info.effort_supported}
+            defaultLabel={own ? `${ents.find((e) => e.id === info.default_model)?.label ?? info.default_model} (${info.label})` : `${entries.find((e) => e.id === modelValue)?.label ?? modelValue}`} />
+        );
+      })}
       <div className="actions"><button className="primary" disabled={busy || !modelValue.trim() || (current.custom_url && !urlValue.trim())} onClick={saveModels}>Model ayarlarını kaydet</button></div>
     </>
   );

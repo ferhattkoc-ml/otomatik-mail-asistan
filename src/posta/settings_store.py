@@ -381,10 +381,13 @@ class SettingsStore:
         except ValueError:
             raw = {}
         out = {}
+        infos = {p.id for p in available_providers()}
         for layer in LAYERS:
             row = raw.get(layer) or {}
             effort = row.get("effort", "")
-            out[layer] = {"model": str(row.get("model", "")), "effort": effort if effort in EFFORTS else ""}
+            prov = str(row.get("provider", ""))
+            out[layer] = {"provider": prov if prov in infos else "", "model": str(row.get("model", "")),
+                          "effort": effort if effort in EFFORTS else ""}
         return out
 
     def set_layers(self, layers: dict[str, dict[str, str]]) -> None:
@@ -396,27 +399,41 @@ class SettingsStore:
             effort = row.get("effort") or ""
             if effort and effort not in EFFORTS:
                 raise ValueError("efor geçersiz")
-            clean[layer] = {"model": _valid_model(model) if model else "", "effort": effort}
+            prov = (row.get("provider") or "").strip()
+            if prov and prov not in {p.id for p in available_providers()}:
+                raise ValueError("bilinmeyen sağlayıcı")
+            clean[layer] = {"provider": prov, "model": _valid_model(model) if model else "", "effort": effort}
         self.put("layers", json.dumps(clean, ensure_ascii=False))
 
     def provider_config(self) -> ProviderConfig | None:
         """Seçili sağlayıcı için hazır yapılandırma; anahtar yoksa None. Kuyruk işçisi bunu kullanır."""
         provider, model = self.provider()
+        return self.config_for(provider, model, self.effort(), self.base_url())
+
+    def config_for(self, provider: str, model: str = "", effort: str = "off", base_url: str = "") -> ProviderConfig | None:
+        """Verilen sağlayıcı için yapılandırma (model boşsa sağlayıcının varsayılanı); anahtar yoksa None."""
+        info = {p.id: p for p in available_providers()}[provider]
         key = self.api_key(provider)
         if not key:
             return None
-        if {p.id: p for p in available_providers()}[provider].custom_url and not self.base_url():
+        if info.custom_url and not base_url:
             return None  # özel sağlayıcıda adres girilmeden model çağrısı kurulamaz
-        return ProviderConfig(provider, model, key, base_url=self.base_url() or None, effort=self.effort())
+        return ProviderConfig(provider, model or info.default_model, key, base_url=base_url or None, effort=effort)
 
     def layer_configs(self) -> tuple[ProviderConfig, dict[str, ProviderConfig]] | None:
-        """(varsayılan yapılandırma, katman başına yapılandırma): her katman gerekirse ayrı model ve efor kullanır."""
+        """(varsayılan yapılandırma, katman başına yapılandırma). Her katman gerekirse ayrı sağlayıcı, model ve efor kullanır.
+        Katman için seçilen sağlayıcının anahtarı yoksa None: veri sessizce başka sağlayıcıya gitmez."""
         base = self.provider_config()
         if base is None:
             return None
         out = {}
         for layer, row in self.layers().items():
-            if row["model"] or row["effort"]:
+            if row["provider"] and row["provider"] != base.provider:
+                cfg = self.config_for(row["provider"], row["model"], row["effort"] or "off")
+                if cfg is None:
+                    return None
+                out[layer] = cfg
+            elif row["model"] or row["effort"]:
                 out[layer] = replace(base, model=row["model"] or base.model, effort=row["effort"] or base.effort)
         return base, out
 

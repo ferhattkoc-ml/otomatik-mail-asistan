@@ -136,7 +136,7 @@ export type ModelEntry = {
 
 export type Settings = {
   provider: string; model: string; effort: string; base_url: string;
-  layers: Record<string, { model: string; effort: string }>;
+  layers: Record<string, { provider: string; model: string; effort: string }>;
   catalog: Record<string, ModelEntry[]>;
   catalog_updated?: string;
   providers: { id: string; label: string; default_model: string; hint: string; custom_url: boolean; effort_supported: boolean; key_set: boolean; key_last4: string }[];

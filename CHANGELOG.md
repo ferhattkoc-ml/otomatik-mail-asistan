@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Her görev (maili anlama, cevap üslubu) kendi servisini kullanabilir (örn. anlama DeepSeek, üslup Claude). Her servisin anahtarı ayrı saklanır; seçilen servisin anahtarı yoksa asistan durur, mail sessizce başka servise gitmez.
+
 - Model listesi sağlayıcıların resmî sayfalarından yeniden derlendi (2026-12-25): Anthropic 16, OpenAI 24, Gemini 11, Groq 7, DeepSeek 2 model; fiyatlar eklendi, kapanmış modeller çıkarıldı, DeepSeek varsayılanı `deepseek-flash`. Panel güncelleme tarihini gösterir.
 
 İlk sürüm (yalnız Türkçe).

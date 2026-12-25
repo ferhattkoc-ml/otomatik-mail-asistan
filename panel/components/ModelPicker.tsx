@@ -1,8 +1,9 @@
 "use client";
 
+import { ReactNode } from "react";
 import { ModelEntry } from "@/lib/api";
 
-export type Pick = { model: string; effort: string };
+export type Pick = { model: string; effort: string; provider?: string };
 export type LiveModel = { id: string; label: string };
 
 const TIERS: [ModelEntry["tier"], string, string][] = [
@@ -11,11 +12,13 @@ const TIERS: [ModelEntry["tier"], string, string][] = [
 const EFFORT_LABEL: Record<string, string> = { low: "Düşük", medium: "Orta", high: "Yüksek", xhigh: "Çok yüksek", max: "En yüksek" };
 
 /** Bir görev için accordion: üstte seçili model özeti, açılınca modeller kartlar halinde, altında efor seçenekleri. */
-export function ModelPicker({ id, title, what, open, onToggle, value, onChange, entries, live, fallback, isDefault, effortSupported, defaultLabel }: {
+export function ModelPicker({ id, title, what, open, onToggle, value, onChange, entries, live, fallback, isDefault, effortSupported, defaultLabel, serviceBox }: {
   id: string; title: string; what: string; open: boolean; onToggle: () => void;
   value: Pick; onChange: (v: Pick) => void; entries: ModelEntry[]; live: LiveModel[];
   /** Görevde model boşsa geçerli olan (varsayılan) seçim. */
   fallback: Pick; isDefault: boolean; effortSupported: boolean; defaultLabel: string;
+  /** Görevin kendi servisini seçme kutusu (yalnız görev kartlarında). */
+  serviceBox?: ReactNode;
 }) {
   const modelId = value.model || fallback.model;
   const entry = entries.find((e) => e.id === modelId);
@@ -44,6 +47,7 @@ export function ModelPicker({ id, title, what, open, onToggle, value, onChange, 
       </button>
       {open && (
         <div className="acc-body" id={`${id}-body`} role="group" aria-label={`${title} için model`}>
+          {serviceBox}
           {!isDefault && (
             <>
               <div className="mopts">

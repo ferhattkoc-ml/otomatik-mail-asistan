@@ -82,6 +82,7 @@ class ProviderBody(BaseModel):
 
 
 class LayerRow(BaseModel):
+    provider: str = Field(default="", max_length=30)
     model: str = Field(default="", max_length=100)
     effort: str = Field(default="", max_length=10)
 
@@ -867,11 +868,17 @@ def create_app(
         return {"sent": sent, "message": note}
 
     @app.post("/api/settings/test")
-    def test_connection(user: str = Depends(admin_guard)) -> dict:
-        """Seçili sağlayıcıya çok küçük bir istek atar. Müşteri verisi içermez ("Yalnızca OK yaz.")."""
-        config = _secrets_guard(settings.provider_config)
+    def test_connection(provider: str = "", user: str = Depends(admin_guard)) -> dict:
+        """Seçili (ya da bir göreve atanmış ikinci) sağlayıcıya çok küçük bir istek atar. Müşteri verisi içermez ("Yalnızca OK yaz.")."""
+        if provider and provider != settings.provider()[0]:
+            if provider not in {p.id for p in available_providers()}:
+                raise HTTPException(422, "bilinmeyen sağlayıcı")
+            model = next((r["model"] for r in settings.layers().values() if r["provider"] == provider and r["model"]), "")
+            config = _secrets_guard(lambda: settings.config_for(provider, model))
+        else:
+            config = _secrets_guard(settings.provider_config)
         if config is None:
-            raise HTTPException(409, "seçili sağlayıcı için API anahtarı girilmemiş")
+            raise HTTPException(409, "bu sağlayıcı için API anahtarı girilmemiş")
         try:
             ok, message = check_connection(make_client(config, provider_transport))
         except ProviderError as exc:

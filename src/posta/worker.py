@@ -68,6 +68,8 @@ class Worker:
                 missing.append("mail kutusu")
         if self._model is None and self.settings.provider_config() is None:
             missing.append("model API anahtarı")
+        elif self._model is None and self.settings.layer_configs() is None:
+            missing.append("görev için seçilen ikinci servisin API anahtarı")
         if not self.settings.get("company_name", "").strip():
             missing.append("firma adı")
         return missing, mailbox

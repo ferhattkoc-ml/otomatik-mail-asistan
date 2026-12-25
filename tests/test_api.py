@@ -845,7 +845,7 @@ def test_provider_effort_and_layers(set_env):
     # katman ayarları
     r = client.put("/api/settings/layers", json={"layers": {"cila": {"model": "claude-sonnet-5-5", "effort": "high"},
                                                            "anlama": {"model": "", "effort": ""}}}, headers=h)
-    assert r.status_code == 200 and r.json()["layers"]["cila"] == {"model": "claude-sonnet-5-5", "effort": "high"}
+    assert r.status_code == 200 and r.json()["layers"]["cila"] == {"provider": "", "model": "claude-sonnet-5-5", "effort": "high"}
     assert client.put("/api/settings/layers", json={"layers": {"yok": {"model": "m"}}}, headers=h).status_code == 422
     assert client.put("/api/settings/layers", json={"layers": {"cila": {"model": "iki kelime"}}}, headers=h).status_code == 422
     assert client.put("/api/settings/layers", json={"layers": {"cila": {"effort": "turbo"}}}, headers=h).status_code == 422
@@ -887,3 +887,28 @@ def test_live_models_parsing_and_filtering():
         return 200, _json.dumps(data).encode()
 
     assert live_models(ProviderConfig("gemini", "x", "k"), gemini) == [{"id": "gemini-4-neon", "label": "Gemini 4 Neon"}]
+
+
+def test_layer_can_use_another_provider(set_env):
+    _, client, _ = set_env
+    h = _csrf(client)
+    assert client.put("/api/settings/provider", json={"provider": "anthropic", "model": "claude-haiku-5-5"}, headers=h).status_code == 200
+    r = client.put("/api/settings/layers", json={"layers": {"anlama": {"provider": "deepseek", "model": "deepseek-flash"}}}, headers=h)
+    assert r.status_code == 200 and r.json()["layers"]["anlama"]["provider"] == "deepseek"
+    assert client.put("/api/settings/layers", json={"layers": {"cila": {"provider": "yok"}}}, headers=h).status_code == 422
+    assert client.post("/api/settings/test?provider=deepseek", headers=h).status_code == 409  # anahtar yok
+
+
+def test_layer_configs_use_second_provider_and_stop_without_key():
+    from posta.settings_store import SettingsStore, generate_master_key
+
+    st = SettingsStore(connect(), generate_master_key())
+    st.set_api_key("anthropic", "sk-ant-test")
+    st.set_provider("anthropic", "claude-haiku-5-5")
+    st.set_layers({"anlama": {"provider": "deepseek", "model": "", "effort": ""}, "cila": {"model": "claude-sonnet-5-6", "effort": "low"}})
+    assert st.layer_configs() is None  # deepseek anahtarı yok: veri sessizce başka servise gitmez
+    st.set_api_key("deepseek", "sk-ds-test")
+    base, per = st.layer_configs()
+    assert per["anlama"].provider == "deepseek" and per["anlama"].model == "deepseek-flash" and per["anlama"].api_key == "sk-ds-test"
+    assert per["cila"].provider == "anthropic" and per["cila"].model == "claude-sonnet-5-6" and per["cila"].effort == "low"
+    assert base.provider == "anthropic"
