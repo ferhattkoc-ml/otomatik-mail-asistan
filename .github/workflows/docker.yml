@@ -1,0 +1,23 @@
+# Docker imajlarının derlendiğini denetler (yavaş olduğu için yalnız ilgili dosyalar değişince ve elle).
+name: docker
+on:
+  pull_request:
+    paths: ["docker/**", "docker-compose.yml", "pyproject.toml", "panel/package*.json", "src/**", ".github/workflows/docker.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose dosyası geçerli
+        run: POSTA_ANAHTAR=ci docker compose config -q
+      - name: İmajlar derlenir
+        run: POSTA_ANAHTAR=ci docker compose build

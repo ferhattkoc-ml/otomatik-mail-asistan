@@ -1,20 +1,36 @@
+# Her katkı bu denetimden geçer: testler, ruff ve panel tür denetimi/derlemesi.
+# Model anahtarı, posta sunucusu veya internet gerekmez; fork'tan gelen PR'lar da çalışır.
 name: ci
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
+    name: python ${{ matrix.python }}
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix: { python: ["3.11", "3.13"] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "${{ matrix.python }}" }
+        with: { python-version: "${{ matrix.python }}", cache: pip, cache-dependency-path: pyproject.toml }
       - run: pip install -e ".[dev]" ruff
       - run: ruff check src tests
       - run: pytest -q
+
   panel:
+    name: panel (tür denetimi + derleme)
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: panel } }
     steps:
@@ -24,3 +40,16 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: POSTA_API_URL=http://127.0.0.1:8000 npm run build
+
+  profiller:
+    name: sektör profilleri ve demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: pip install -e ".[api]"
+      - name: Hazır profiller listelenir ve hepsi yüklenir
+        run: posta profiller | tee /dev/stderr | (! grep -q OKUNAMADI)
+      - name: Her sektörde demo kayıtlı yanıtlarla çalışır
+        run: for p in $(ls profiles | sed 's/\.yaml$//'); do posta demo --profil "$p" > /dev/null || exit 1; done

@@ -28,6 +28,19 @@ Testler gerçek model, posta sunucusu veya internet çağırmaz (sahte aktarım 
 - Kod stili: `ruff` temiz, tür ipuçları, Türkçe kullanıcı metinleri, kısa fonksiyonlar. Yorumlar "ne"yi değil "neden"i anlatır.
 - Commit: küçük ve tek amaçlı; mesaj ne değiştiğini ve nedenini anlatır.
 
+## Otomatik denetim (CI)
+
+Her pull request ve `main`'e giden her değişiklik GitHub Actions'ta şunlardan geçer; yeşil olmadan birleştirilmez:
+
+| Denetim | Ne yapar | Yerelde |
+|---|---|---|
+| `python 3.11` ve `3.13` | `ruff check` ve `pytest` | `ruff check src tests && pytest -q` |
+| `panel` | tür denetimi ve derleme | `cd panel && npx tsc --noEmit && npm run build` |
+| `sektör profilleri ve demo` | her profil yüklenir, her sektörde demo kayıtlı yanıtlarla çalışır | `posta profiller && posta demo --profil <ad>` |
+| `docker` | imajlar derlenir (yalnız `docker/`, `src/` vb. değişince) | `docker compose build` |
+
+CI model anahtarı, posta sunucusu ya da internet istemez; fork'tan açılan PR'lar da aynı şekilde çalışır. Gizli bilgi (anahtar, parola) PR'a ya da teste yazmayın. Yeni sektör profili eklerseniz CI onu otomatik dener: profil ve örnek kataloğu temiz yüklenmeli, `data/ornek/<ad>/postalar` ve `model_yanitlari.jsonl` bulunmalı (kayıt için `scripts/demo_kaydet.sh`).
+
 ## Pull request
 
 Açıklamada: ne değişti, neden, nasıl test edildi, bilinen sınır. CI (pytest, ruff, panel tür denetimi) yeşil olmadan birleştirilmez.

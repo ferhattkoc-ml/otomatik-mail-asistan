@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- CI: Python 3.11/3.13 testleri ve ruff, panel tür denetimi/derlemesi, tüm sektör profillerinin ve demonun denetimi; ayrı bir iş akışı Docker imajlarını derler. README'ye rozet, CONTRIBUTING'e denetim tablosu. Test içe aktarmaları için `pythonpath` ayarı.
+
 - Firma bilgileri: Başlarken'e adım eklendi; demo veritabanı iki örnek cevapla gelir; cevabı yazılmamış genel soruya ürün cümlesi yerine "Talebiniz ekibimize iletildi" gider.
 
 - Firma bilgileri: panelde (Firma bilgileri sayfası) hazır sorular (ne iş yapıyorsunuz, adres, saatler, iletişim, kargo, iade, ödeme) ve kendi soruları için cevap yazılır; müşteri sorunca yazılan metin aynen gider. Ürün sorusuyla aynı mailde de çalışır. Cevapsız soru modele gösterilmez. `/api/company-info`.

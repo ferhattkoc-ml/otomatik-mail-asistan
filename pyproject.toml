@@ -21,6 +21,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # testler birbirinden içe aktarabilsin (from tests.test_pipeline import ...)
 
 [tool.ruff]
 line-length = 160
