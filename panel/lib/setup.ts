@@ -4,11 +4,13 @@ export type Step = { id: string; title: string; why: string; done: boolean; href
 
 /** İlk kurulum adımları: ayarlardan ve sağlık durumundan türetilir (yalnız yönetici okuyabilir). */
 export async function loadSetup(): Promise<{ steps: Step[]; autoSend: boolean; health: Health }> {
-  const [s, health, cat] = await Promise.all([
+  const [s, health, cat, info] = await Promise.all([
     api<Settings>("/api/settings"),
     api<Health>("/api/health"),
     api<CatalogState>("/api/catalog").catch(() => null),
+    api<{ topics: { answer: string }[] }>("/api/company-info").catch(() => null),
   ]);
+  const answered = info ? info.topics.filter((t) => t.answer.trim()).length : 0;
   const provider = s.providers.find((p) => p.id === s.provider);
   const mailOk = Boolean((s.mailbox.values && s.mailbox.password_set) || s.oauth.connected);
   const steps: Step[] = [
@@ -23,6 +25,9 @@ export async function loadSetup(): Promise<{ steps: Step[]; autoSend: boolean; h
     { id: "katalog", title: "Kataloğunuzu kontrol edin", done: Boolean(cat?.checked_on), href: "/katalog", cta: "Kataloğa bak",
       why: "Fiyat ve stok bilgisi yalnız buradan gelir. Örnek katalog yüklü; kendi ürünlerinizi CSV dosyasıyla yükleyin ya da fiyatların doğru olduğunu onaylayın.",
       detail: cat ? `${cat.versions.find((v) => v.active)?.item_count ?? 0} kayıt` : undefined },
+    { id: "bilgi", title: "Firma bilgilerini yazın", done: answered > 0, href: "/firma-bilgileri", cta: "Cevapları yaz",
+      why: "Müşteriler \"ne iş yapıyorsunuz, neredesiniz, saatleriniz ne\" gibi soruları da sorar. Cevabını yazdığınız sorulara asistan sizin metninizi gönderir; yazmadığınıza cevap vermez, mail size düşer.",
+      detail: info ? `${answered} / ${info.topics.length} soru cevaplı` : undefined },
     { id: "calistir", title: "Asistanı çalıştırın", done: health.state === "calisiyor", href: "/baslarken#calistir", cta: "Nasıl yapılır",
       why: "Panel yalnız yönetim ekranıdır; mailleri işleyen ayrı bir çalıştırıcı program vardır. Çalışınca soldaki durum \"Asistan çalışıyor\" olur." },
   ];

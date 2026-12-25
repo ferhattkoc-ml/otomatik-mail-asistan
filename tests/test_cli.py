@@ -146,3 +146,15 @@ def test_admin_command_can_reset_a_lost_password(tmp_path, monkeypatch, capsys):
     auth = AdminAuth(connect(db))
     assert auth.login("yonetici", temp, "c", datetime.now(timezone.utc))
     assert cli.main(["yonetici", "--veritabani", db, "--kullanici", "yok", "--sifirla"]) == 1
+
+
+def test_demo_with_database_seeds_sample_company_info(tmp_path):
+    from posta import company_info
+    from posta.cli import main
+    from posta.db import connect
+    from posta.settings_store import SettingsStore
+
+    db = tmp_path / "d.db"
+    assert main(["demo", "--profil", "mobilya", "--veritabani", str(db)]) == 0
+    topics = company_info.load(SettingsStore(connect(str(db))).get(company_info.SETTING_KEY))
+    assert set(company_info.answerable(topics)) == {"hakkimizda", "saatler"}

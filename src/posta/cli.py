@@ -113,6 +113,15 @@ def cmd_demo(args: argparse.Namespace) -> int:
         raise SystemExit(f"{args.veritabani}: veritabanında zaten mail var; demo verisini boş bir dosyaya yazın")
     box = SimulatedMailbox()
     outbox = Outbox(conn)
+    if args.veritabani:  # panelde "Firma bilgileri" sayfası örnek cevaplarla dolu görünsün (uydurma)
+        from . import company_info
+        from .settings_store import SettingsStore
+
+        company = args.firma or COMPANIES.get(stem, DEFAULT_COMPANY)
+        sample = {"hakkimizda": f"{company} olarak {profile.name.lower()} alanında hizmet veriyoruz. (Örnek metin; kendi cevabınızla değiştirin.)",
+                  "saatler": "Hafta içi 09:00-18:00, cumartesi 09:00-13:00. (Örnek metin.)"}
+        SettingsStore(conn).put(company_info.SETTING_KEY, company_info.dump(
+            [company_info.InfoTopic(i, q, sample.get(i, "")) for i, q, _ in company_info.DEFAULTS]))
     client = _client(args)
     outcomes = None
     if args.veritabani:  # panel için: çağrı ve mail sonuçları kalıcı kaydedilir

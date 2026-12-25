@@ -22,7 +22,7 @@ export default function GettingStarted() {
   const doneCount = steps.filter((s) => s.done).length;
   return (
     <>
-      <PageHead title="Başlarken" lead="Asistanın müşteri maillerini cevaplamaya başlaması için beş adım. Sırayla gidin; biten adımların yanında tik görünür." />
+      <PageHead title="Başlarken" lead="Asistanın müşteri maillerini cevaplamaya başlaması için birkaç adım. Sırayla gidin; biten adımların yanında tik görünür." />
 
       {!next ? (
         <Notice kind="ok" title="Kurulum tamam">Asistan çalışıyor. Denemek için bağladığınız adrese kendi adresinizden bir fiyat sorusu yazın; cevabı birkaç dakika içinde alırsınız.</Notice>

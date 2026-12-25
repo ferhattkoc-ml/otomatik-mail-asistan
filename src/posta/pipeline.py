@@ -173,6 +173,10 @@ class Pipeline:
         if u.intent is Intent.COMPLAINT:
             reply = compose_handoff(self.profile, self.templates, cfg.reply, name, "şikayet: insan ilgilenmeli")
             query = None
+        elif u.intent is Intent.GENERAL_INFO and not u.items and not info:
+            # Genel soru ama bu konuda yazılmış cevap yok: ürün cümlesi ("iletişim bilgilerinizi paylaşın") yersiz kalır.
+            reply = compose_handoff(self.profile, self.templates, cfg.reply, name, "genel soru: hazır cevap yok")
+            query = None
         else:
             query = query_items(self.profile, self.catalog, u.raw_items())
             if conv.quote_intent or u.intent is Intent.QUANTITY_OR_QUOTE:

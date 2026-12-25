@@ -94,7 +94,7 @@ def test_info_and_product_question_in_one_mail():
 def test_unanswered_topic_is_never_offered_and_mail_goes_to_a_human():
     w = _world({}, _json("genel_bilgi", [], []))
     o = w.pipeline.process(mail("Neredesiniz?"), T0)
-    assert o.handoff and "çözüm uzmanlarımız" in o.reply_text
+    assert o.handoff and "Talebiniz ekibimize iletildi" in o.reply_text and "paylaşırsanız" not in o.reply_text
     assert '"topics"' not in w.model.calls[0].system
 
 
