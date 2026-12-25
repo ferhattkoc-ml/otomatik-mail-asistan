@@ -31,6 +31,8 @@ from .limits import RateLimiter
 from .runner import RunSummary, Runner
 from .settings_store import SecretsUnavailable, SettingsStore
 from .compose import ReplySettings
+from .catalog_manager import ManagedCatalog
+from .catalog_sync import SourceFetcher, SyncService
 from .retention import DEFAULT_DAYS, Retention
 from .stats import OutcomeLog, SqliteUsageLog
 from .store import SqliteConversationStore, SqliteRequestStore
@@ -50,6 +52,7 @@ class Worker:
         self.notifier = Notifier(conn)
         self.retention = Retention(conn)
         self.provider_transport, self.oauth_transport = provider_transport, oauth_transport
+        self.sync_io: dict | None = None  # testler için: {"http_get": ..., "resolve": ...}
         self._source, self._sender, self._model, self.clock = source, sender, model, clock
         self._imap_cache: tuple[tuple[MailboxConfig, str], ImapSource] | None = None
 
@@ -132,7 +135,18 @@ class Worker:
                          fetch_error=summary.fetch_error)
         self._notify(now)
         self._purge_daily(now)
+        self._sync_catalog(now)
         return summary
+
+    def _sync_catalog(self, now: datetime) -> None:
+        """Ayarlıysa katalog kaynağını zamanı gelince çeker; hata mail akışını durdurmaz (sonuç panelde ve bildirimde görünür)."""
+        if not isinstance(self.catalog, ManagedCatalog):
+            return
+        try:
+            fetcher = SourceFetcher(list(self.profile.catalog_columns()), **(self.sync_io or {}))
+            SyncService(self.settings, self.catalog, fetcher).run_if_due(now)
+        except Exception:  # noqa: BLE001 - eşitleme hatası asistanı durdurmaz
+            pass
 
     def _purge_daily(self, now: datetime) -> None:
         """Günde bir kez saklama süresi dolan kayıtları temizler (ayar yoksa 30 gün)."""

@@ -137,6 +137,8 @@ export type Settings = {
   oauth: { providers: { id: string; label: string }[]; values: { provider: string; client_id: string; tenant: string; public_url: string } | null;
            connected: boolean; client_secret_set: boolean };
   mailbox: { values: Record<string, string | number> | null; password_set: boolean; last: string };
+  catalog_sync?: { config: { kind: string; location?: string; query?: string; json_path?: string; interval_minutes?: number; auto_apply: boolean } | null;
+    auth_set: boolean; webhook_token_set: boolean; state: { at: number; status: string; note: string } | null; kinds: string[] };
   webhook: { set: boolean; host: string; last: string };
   auto_send: { enabled: boolean; delay_seconds: number; intents: string[]; note: string };
 };

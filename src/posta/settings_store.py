@@ -305,6 +305,37 @@ class SettingsStore:
         self.conn.execute("DELETE FROM app_secret WHERE name='mailbox_password'")
         return bool(self.conn.execute("DELETE FROM app_setting WHERE key='mailbox'").rowcount)
 
+    # --- katalog eşitleme (14.1) ----------------------------------------------------
+
+    def set_catalog_sync(self, config: dict[str, object], auth_header: str | None) -> None:
+        import json
+
+        if auth_header and (len(auth_header) > 500 or "\n" in auth_header or "\r" in auth_header):
+            raise ValueError("Authorization değeri geçersiz")
+        self.put("catalog_sync", json.dumps(config, ensure_ascii=False))
+        if auth_header:
+            self._put_secret("catalog_auth", auth_header)
+        elif config.get("kind") not in ("csv_url", "rest"):
+            self.conn.execute("DELETE FROM app_secret WHERE name='catalog_auth'")
+
+    def catalog_sync_config(self) -> dict[str, object] | None:
+        import json
+
+        raw = self.get("catalog_sync", "")
+        return json.loads(raw) if raw else None
+
+    def catalog_auth(self) -> str | None:
+        return self._secret("catalog_auth")
+
+    def catalog_auth_set(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='catalog_auth'").fetchone() is not None
+
+    def delete_catalog_sync(self) -> bool:
+        self.conn.execute("DELETE FROM app_secret WHERE name='catalog_auth'")
+        for key in ("catalog_webhook_digest", "catalog_sync_state", "catalog_sync_last_run"):
+            self.conn.execute("DELETE FROM app_setting WHERE key=?", (key,))
+        return bool(self.conn.execute("DELETE FROM app_setting WHERE key='catalog_sync'").rowcount)
+
     # --- sağlayıcı seçimi -------------------------------------------------
 
     def provider(self) -> tuple[str, str]:

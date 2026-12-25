@@ -35,11 +35,12 @@ KIND_LABEL = {
     "stale": "Uzun süredir bekleyen talep",
     "worker": "Asistan çalışmıyor",
     "mailbox": "Mail kutusuna ulaşılamıyor",
+    "catalog": "Katalog eşitlemesi dikkat istiyor",
 }
 _WEBHOOK_SUMMARY = {
     "request": "yeni talep", "draft": "onay bekleyen taslak", "handoff": "devirdeki görüşme",
     "failed": "başarısız gönderim", "stale": "uzun süredir bekleyen talep",
-    "worker": "asistan çalışmıyor", "mailbox": "mail kutusu hatası",
+    "worker": "asistan çalışmıyor", "mailbox": "mail kutusu hatası", "catalog": "katalog eşitleme sorunu",
 }
 
 _SCHEMA = "CREATE TABLE IF NOT EXISTS notif_sent (key TEXT PRIMARY KEY, at INTEGER NOT NULL);"
@@ -102,6 +103,12 @@ class Notifier:
         for r in self.conn.execute("SELECT key, data, updated_at FROM conversations ORDER BY updated_at DESC LIMIT 1000"):
             if json.loads(r["data"]).get("owner") == "devirde":
                 items.append(Item(f"handoff:{r['key']}", "handoff", r["key"], r["updated_at"]))
+        row = self.conn.execute("SELECT value FROM app_setting WHERE key='catalog_sync_state'").fetchone() \
+            if self.conn.execute("SELECT 1 FROM sqlite_master WHERE name='app_setting'").fetchone() else None
+        if row:
+            state = json.loads(row["value"])
+            if state.get("status") in ("hata", "bekliyor"):  # aynı sonuç bir kez bildirilir (anahtar zamanı içerir)
+                items.append(Item(f"catalog:{state['at']}", "catalog", state.get("note", ""), state["at"]))
         health = self.worker.read(now)
         if health.state == "durdu":  # bir kesinti bir kez bildirilir (anahtar son nabzı içerir)
             items.append(Item(f"worker:{health.heartbeat_at}", "worker", "asistan", health.heartbeat_at))

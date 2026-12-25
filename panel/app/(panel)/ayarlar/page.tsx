@@ -9,6 +9,8 @@ export default function SettingsPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [syncKind, setSyncKind] = useState("");
+  const [token, setToken] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -53,6 +55,20 @@ export default function SettingsPage() {
 
   if (!s) return error ? <p className="error" role="alert">{error}</p> : <p>Yükleniyor…</p>;
   const current = s.providers.find((p) => p.id === s.provider);
+  const sync = s.catalog_sync;
+  const kind = syncKind || sync?.config?.kind || "csv_url";
+  const KIND_NAMES: Record<string, string> = { csv_url: "CSV adresi (https)", rest: "REST/JSON adresi (https)", db: "Veritabanı (SQLite, salt okunur)", csv_file: "Sunucudaki CSV dosyası", webhook: "Webhook (dış sistem gönderir)" };
+  const STATUS: Record<string, string> = { uygulandi: "Uygulandı", degisiklik_yok: "Değişiklik yok", bekliyor: "Onay bekliyor", hata: "Hata" };
+
+  function saveSync(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const get = (k: string) => String(f.get(k) ?? "").trim();
+    void run(() => send("PUT", "/api/settings/catalog-sync", {
+      kind, location: get("location"), query: get("query"), json_path: get("json_path"), auth_header: get("auth_header"),
+      interval_minutes: Number(get("interval") || 60), auto_apply: f.get("auto_apply") === "on",
+    }), "Katalog kaynağı kaydedildi.");
+  }
 
   return (
     <>
@@ -163,6 +179,58 @@ export default function SettingsPage() {
           Bağlandıktan sonra yukarıdaki "Bağlantıyı dene" ile doğrulayın.
         </p>
       </form>
+
+      {sync && <>
+        <h2>Katalog kaynağı</h2>
+        <form className="card" onSubmit={saveSync}>
+          <label htmlFor="sync-kind">Kaynak türü</label>
+          <select id="sync-kind" value={kind} onChange={(e) => setSyncKind(e.target.value)} style={{ maxWidth: 360 }}>
+            {sync.kinds.map((k) => <option key={k} value={k}>{KIND_NAMES[k] ?? k}</option>)}
+          </select>
+          {kind !== "webhook" && <>
+            <label htmlFor="sync-loc">{kind === "csv_url" || kind === "rest" ? "Adres" : kind === "db" ? "Veritabanı dosyası" : "Dosya yolu"}</label>
+            <input id="sync-loc" name="location" defaultValue={sync.config?.location ?? ""} required style={{ maxWidth: 520 }} />
+            {kind === "db" && <>
+              <label htmlFor="sync-q">SELECT sorgusu (sütun adları katalog sütunlarıyla aynı olmalı)</label>
+              <input id="sync-q" name="query" defaultValue={sync.config?.query ?? ""} required style={{ maxWidth: 520 }} />
+            </>}
+            {kind === "rest" && <>
+              <label htmlFor="sync-jp">Listenin bulunduğu alan (boşsa items/data/results aranır)</label>
+              <input id="sync-jp" name="json_path" defaultValue={sync.config?.json_path ?? ""} style={{ maxWidth: 240 }} />
+            </>}
+            {(kind === "csv_url" || kind === "rest") && <>
+              <label htmlFor="sync-auth">Authorization başlığı (isteğe bağlı){sync.auth_set && " — kayıtlı"}</label>
+              <input id="sync-auth" name="auth_header" type="password" autoComplete="off" placeholder={sync.auth_set ? "değiştirmek için yenisini girin" : "Bearer …"} style={{ maxWidth: 360 }} disabled={!s.secrets.ready} />
+            </>}
+            <label htmlFor="sync-int">Kaç dakikada bir (15–10080)</label>
+            <input id="sync-int" name="interval" type="number" min={15} max={10080} defaultValue={sync.config?.interval_minutes ?? 60} style={{ maxWidth: 120 }} />
+          </>}
+          <label style={{ display: "block", marginTop: "var(--space-2)" }}>
+            <input type="checkbox" name="auto_apply" defaultChecked={sync.config?.auto_apply ?? false} /> Hatasız ve beklenen boyuttaki katalogu kendiliğinden uygula
+          </label>
+          <div className="actions">
+            <button className="primary" type="submit" disabled={busy || !s.secrets.ready}>Kaydet</button>
+            {sync.config && sync.config.kind !== "webhook" && <button type="button" disabled={busy} onClick={() => run(async () => {
+              const r = await send<{ status: string; note: string }>("POST", "/api/catalog/sync/run", {});
+              if (r.status === "hata") throw new Error(r.note);
+            }, "Katalog kaynağı okundu; sonucu aşağıda görün.")}>Şimdi çek</button>}
+            {sync.config && <button type="button" disabled={busy} onClick={() => run(() => send("DELETE", "/api/settings/catalog-sync", {}), "Katalog kaynağı silindi.")}>Sil</button>}
+          </div>
+          {sync.config?.kind === "webhook" || kind === "webhook" ? <div style={{ marginTop: "var(--space-3)" }}>
+            <button type="button" disabled={busy || !s.secrets.ready} onClick={async () => {
+              if (sync.webhook_token_set && !confirm("Yeni jeton üretilirse eskisi geçersiz olur. Devam edilsin mi?")) return;
+              try { const r = await send<{ token: string }>("POST", "/api/settings/catalog-sync/token", {}); setToken(r.token); await load(); } catch { setError("Jeton üretilemedi."); }
+            }}>{sync.webhook_token_set ? "Jetonu yenile" : "Jeton üret"}</button>
+            {token && <p className="ok" role="status">Jeton (bir daha gösterilmez): <code>{token}</code></p>}
+            <p className="hint">Dış sistem katalogu <code>POST /api/catalog/webhook</code> adresine CSV veya JSON olarak gönderir; başlık: <code>Authorization: Bearer &lt;jeton&gt;</code>.</p>
+          </div> : null}
+          {sync.state && <p className="hint">Son sonuç: <strong>{STATUS[sync.state.status] ?? sync.state.status}</strong> — {sync.state.note}</p>}
+          <p className="hint">
+            Her yükleme panelle aynı doğrulamadan geçer. Hatalı satır varsa veya kayıt sayısı yarıdan fazla düşerse katalog kendiliğinden uygulanmaz;
+            Katalog ekranında inceleyip onaylarsınız. Adres iç ağa/yerel makineye çözülüyorsa bağlanılmaz. Önceki sürüm her zaman geri alınabilir.
+          </p>
+        </form>
+      </>}
 
       <h2>Bildirim webhook'u</h2>
       <form className="card" onSubmit={(e) => {

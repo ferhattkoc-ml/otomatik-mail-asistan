@@ -6,6 +6,7 @@ Yazma uçları (taslak onayı, devralma, katalog) sonraki adımlarda eklenir.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from decimal import Decimal
@@ -19,6 +20,8 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
+from ..catalog_sync import (KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
+                            validate_config, _default_get, _resolve)
 from ..handoff import give_back, take_over
 from ..mailbox import MailboxConfig, check_mailbox
 from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
@@ -117,6 +120,16 @@ class OAuthBody(BaseModel):
     company_name: str = Field(default="", max_length=100)
 
 
+class CatalogSyncBody(BaseModel):
+    kind: str = Field(max_length=20)
+    location: str = Field(default="", max_length=1000)
+    query: str = Field(default="", max_length=2000)
+    json_path: str = Field(default="", max_length=100)
+    interval_minutes: int = 60
+    auto_apply: bool = False
+    auth_header: str = Field(default="", max_length=500)   # örn. "Bearer xyz"; şifreli saklanır, ekrana dönmez
+
+
 class RetentionBody(BaseModel):
     days: int = Field(ge=1, le=3650)
 
@@ -158,6 +171,8 @@ def create_app(
     master_key: str | None = None,
     provider_transport: Transport | None = None,
     oauth_transport: Transport | None = None,
+    sync_http_get=None,
+    sync_resolve=None,
     mailbox_imap=None,
     mailbox_smtp=None,
     environ: dict[str, str] | None = None,
@@ -492,6 +507,65 @@ def create_app(
         audit.add(clock(), user, "pricing.remove", model)
         return {"model": model}
 
+    # --- katalog eşitleme (14.1) -------------------------------------------------
+
+    def _sync_service() -> SyncService:
+        if catalog is None:
+            raise HTTPException(404, "katalog yönetimi bu sunucuda kapalı")
+        columns = list(catalog.profile.catalog_columns())
+        fetcher = SourceFetcher(columns, http_get=sync_http_get or _default_get, resolve=sync_resolve or _resolve)
+        return SyncService(settings, catalog, fetcher)
+
+    @app.put("/api/settings/catalog-sync")
+    def set_catalog_sync(body: CatalogSyncBody, user: str = Depends(admin_guard)) -> dict:
+        try:
+            config = validate_config(body.model_dump(exclude={"auth_header"}), sync_resolve or _resolve)
+            _secrets_guard(lambda: settings.set_catalog_sync(config, body.auth_header or None))
+        except (ValueError, SyncError) as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), user, "catalog.sync_config", body.kind, "", "kaydedildi")  # adres ve Authorization yazılmaz
+        return _settings_view()
+
+    @app.delete("/api/settings/catalog-sync")
+    def delete_catalog_sync(user: str = Depends(admin_guard)) -> dict:
+        if not settings.delete_catalog_sync():
+            raise HTTPException(404, "kayıtlı katalog kaynağı yok")
+        audit.add(clock(), user, "catalog.sync_config", "", "kaydedildi", "silindi")
+        return _settings_view()
+
+    @app.post("/api/settings/catalog-sync/token")
+    def rotate_catalog_token(user: str = Depends(admin_guard)) -> dict:
+        """Webhook jetonunu üretir/yeniler. Jeton yalnız bu cevapta görünür; veritabanında yalnız özeti durur."""
+        token = new_token()
+        settings.put("catalog_webhook_digest", token_digest(token))
+        audit.add(clock(), user, "catalog.sync_token", "", "", "yenilendi")
+        return {"token": token}
+
+    @app.post("/api/catalog/sync/run")
+    def run_catalog_sync(user: str = Depends(admin_guard)) -> dict:
+        result = _sync_service().run(clock(), actor=user)
+        audit.add(clock(), user, "catalog.sync_run", "", "", result.status)
+        return {"status": result.status, "note": result.note, "version_id": result.version_id}
+
+    @app.post("/api/catalog/webhook", include_in_schema=False)
+    async def catalog_webhook(request: Request, authorization: str = Header(default="")) -> dict:
+        """Dış sistem katalog gönderir (CSV veya JSON). Oturum yok; `Authorization: Bearer <jeton>` ile doğrulanır."""
+        digest = settings.get("catalog_webhook_digest", "")
+        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        if not digest or not token or not secrets.compare_digest(token_digest(token), digest):
+            raise HTTPException(401, "jeton geçersiz")
+        body = await request.body()
+        if len(body) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "gövde çok büyük")
+        service = _sync_service()
+        try:
+            data = parse_webhook_body(list(catalog.profile.catalog_columns()), body, request.headers.get("content-type", ""))
+        except SyncError as exc:
+            raise HTTPException(422, str(exc))
+        result = service.ingest_push(data, clock())
+        audit.add(clock(), "webhook", "catalog.webhook", "", "", result.status)
+        return {"status": result.status, "note": result.note}
+
     # --- gizlilik: saklama süresi ve silme (13.1) -------------------------------
 
     retention = Retention(conn)
@@ -573,6 +647,9 @@ def create_app(
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
             "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
             "company_name": settings.get("company_name", ""),
+            "catalog_sync": {"config": settings.catalog_sync_config(), "auth_set": settings.catalog_auth_set(),
+                             "webhook_token_set": bool(settings.get("catalog_webhook_digest", "")),
+                             "state": json.loads(settings.get("catalog_sync_state", "") or "null"), "kinds": list(KINDS)},
             "oauth": {"providers": [{"id": p.id, "label": p.label} for p in PROVIDERS.values()],
                       "values": settings.oauth_values(), "connected": settings.oauth_connected(),
                       "client_secret_set": settings.oauth_secret_set()},
