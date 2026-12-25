@@ -83,6 +83,15 @@ class PriceTable:
         return bool(self.conn.execute("DELETE FROM model_price WHERE model=?", (model,)).rowcount)
 
     def all(self) -> dict[str, tuple[Pricing, str]]:
+        """Yöneticinin girdiği fiyatlar; girilmeyen modeller için resmî sayfalardan derlenen katalog fiyatı (USD)."""
+        from .model_catalog import catalog_prices  # noqa: PLC0415
+
+        out = {m: (Pricing(i, o, None), "USD") for m, (i, o) in catalog_prices().items()}
+        out.update(self.manual())
+        return out
+
+    def manual(self) -> dict[str, tuple[Pricing, str]]:
+        """Yalnız yöneticinin elle girdiği fiyatlar."""
         out = {}
         for r in self.conn.execute("SELECT * FROM model_price ORDER BY model"):
             out[r["model"]] = (Pricing(Decimal(r["input_per_mtok"]), Decimal(r["output_per_mtok"]),

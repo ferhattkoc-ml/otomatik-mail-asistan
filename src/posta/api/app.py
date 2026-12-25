@@ -488,7 +488,8 @@ def create_app(
         since = _since(days)
         total = usage.totals(since=since)
         mails = outcomes.summary(since)["total"]
-        currencies = {c for _, c in prices.all().values()}
+        table = prices.all()
+        currencies = {table[m][1] for m in usage.breakdown(since, "model") if m in table}
         return {
             "days": days, "total": _totals_dict(total), "mails": mails,
             "cost_per_mail": format((total.cost / mails).quantize(Decimal("0.0001")), "f") if mails and total.cost else None,
@@ -502,7 +503,7 @@ def create_app(
     def list_pricing(_: str = Depends(admin_read)) -> list[dict]:
         return [{"model": m, "input_per_mtok": format(p.input_per_mtok, "f"), "output_per_mtok": format(p.output_per_mtok, "f"),
                  "cached_per_mtok": None if p.cached_input_per_mtok is None else format(p.cached_input_per_mtok, "f"),
-                 "currency": cur} for m, (p, cur) in prices.all().items()]
+                 "currency": cur} for m, (p, cur) in prices.manual().items()]
 
     @app.put("/api/pricing/{model:path}")
     def set_pricing(model: str, body: PriceBody, user: str = Depends(admin_guard)) -> dict:

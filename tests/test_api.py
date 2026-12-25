@@ -912,3 +912,15 @@ def test_layer_configs_use_second_provider_and_stop_without_key():
     assert per["anlama"].provider == "deepseek" and per["anlama"].model == "deepseek-flash" and per["anlama"].api_key == "sk-ds-test"
     assert per["cila"].provider == "anthropic" and per["cila"].model == "claude-sonnet-5-6" and per["cila"].effort == "low"
     assert base.provider == "anthropic"
+
+
+def test_catalog_prices_apply_without_manual_entry(env):
+    from posta.stats import PriceTable
+    from posta.model_catalog import catalog_prices
+
+    conn, _, _ = env
+    table = PriceTable(conn).all()
+    assert table["claude-haiku-5-5"][0].input_per_mtok == catalog_prices()["claude-haiku-5-5"][0] and table["claude-haiku-5-5"][1] == "USD"
+    assert PriceTable(conn).manual() == {}
+    PriceTable(conn).set("claude-haiku-5-5", "9", "9")  # elle girilen katalogun önüne geçer
+    assert str(PriceTable(conn).all()["claude-haiku-5-5"][0].input_per_mtok) == "9"

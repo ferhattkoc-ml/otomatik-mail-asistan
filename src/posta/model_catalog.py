@@ -11,6 +11,7 @@ modellerde, "modelin varsayılanı". Liste yalnız "off" ise efor ayarı göster
 from __future__ import annotations
 
 import json
+from decimal import Decimal, InvalidOperation
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -130,6 +131,20 @@ CATALOG: dict[str, list[ModelEntry]] = {
         _m("deepseek-v4-pro", "DeepSeek V4 Pro", "guclu", "$0.66 / $1.98", "Daha güçlü sürüm."),
     ],
 }
+
+
+def catalog_prices() -> dict[str, tuple[Decimal, Decimal]]:
+    """Katalogdaki fiyatlı modeller: model kimliği -> (girdi, çıktı) USD / 1 milyon token. Maliyet hesabının varsayılanı."""
+    out: dict[str, tuple[Decimal, Decimal]] = {}
+    for entries in CATALOG.values():
+        for e in entries:
+            parts = [x.strip().lstrip("$") for x in e.price.split("/")]
+            if len(parts) == 2:
+                try:
+                    out[e.id] = (Decimal(parts[0]), Decimal(parts[1]))
+                except InvalidOperation:
+                    continue
+    return out
 
 
 def catalog_for_panel() -> dict[str, list[dict]]:

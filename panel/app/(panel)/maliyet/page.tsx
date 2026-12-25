@@ -27,7 +27,7 @@ export default function CostPage() {
   const unpriced = u.total.unpriced_calls > 0;
   return (
     <>
-      <PageHead title="Maliyet" lead="Yapay zekâ servisinin bu dönemde kaç mail için ne kadar kullanıldığı. Tutarı görebilmek için kullandığınız modelin fiyatını bir kez girmeniz gerekir." />
+      <PageHead title="Maliyet" lead="Yapay zekâ servisinin bu dönemde kaç mail için ne kadar kullanıldığı. Bilinen modellerin fiyatı resmî sayfalardan otomatik uygulanır (USD). Yalnız listede olmayan modeller için fiyatı kendiniz girersiniz." />
       <div className="tabs" role="group" aria-label="Dönem">
         {[7, 30, 90].map((d) => <button key={d} className={days === d ? "tab on" : "tab"} aria-pressed={days === d} onClick={() => setDays(d)}>Son {d} gün</button>)}
       </div>
@@ -51,9 +51,9 @@ export default function CostPage() {
       <h2>Günlük döküm</h2>
       <Breakdown rows={u.by_day} cur={cur} />
 
-      <h2>Model fiyatları</h2>
-      <p className="help" style={{ marginTop: -4 }}>Servis sağlayıcınızın fiyat sayfasından, 1 milyon token için girdi ve çıktı fiyatı.</p>
-      {prices.length === 0 ? <Empty title="Henüz fiyat girilmemiş"><div style={{ marginTop: 12 }}><Link className="btn primary" href="/maliyet/fiyat">Fiyat ekle</Link></div></Empty> : (
+      <h2>Elle girilen fiyatlar</h2>
+      <p className="help" style={{ marginTop: -4 }}>Katalogdaki modeller için fiyat girmeniz gerekmez. Burası, listede olmayan bir model ya da özel anlaşmalı fiyat içindir (1 milyon token için girdi ve çıktı).</p>
+      {prices.length === 0 ? <Empty title="Elle girilmiş fiyat yok"><div style={{ marginTop: 12 }}><Link className="btn primary" href="/maliyet/fiyat">Fiyat ekle</Link></div></Empty> : (
         <>
           <Table><thead><tr><th>Model</th><th className="num">Girdi</th><th className="num">Çıktı</th><th>Birim</th><th></th></tr></thead>
             <tbody>{prices.map((p) => (
