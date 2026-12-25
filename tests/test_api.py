@@ -924,3 +924,11 @@ def test_catalog_prices_apply_without_manual_entry(env):
     assert PriceTable(conn).manual() == {}
     PriceTable(conn).set("claude-haiku-5-5", "9", "9")  # elle girilen katalogun önüne geçer
     assert str(PriceTable(conn).all()["claude-haiku-5-5"][0].input_per_mtok) == "9"
+
+
+def test_every_catalog_model_has_a_price():
+    from posta.model_catalog import CATALOG, catalog_prices
+
+    prices = catalog_prices()
+    missing = [e.id for entries in CATALOG.values() for e in entries if e.id not in prices]
+    assert not missing, f"fiyatsız model: {missing}"

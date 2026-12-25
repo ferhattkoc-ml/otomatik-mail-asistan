@@ -115,15 +115,11 @@ CATALOG: dict[str, list[ModelEntry]] = {
         _m("gemini-3.1-pro-preview", "Gemini 3.1 Pro (önizleme)", "guclu", "$2 / $12", "Önizleme; 200K bağlama kadar fiyat."),
         _m("gemini-4-carbon", "Gemini 4 Carbon", "guclu", "$4 / $20", "En güçlü; pahalı."),
     ],
-    # Kaynak: console.groq.com/docs/models ve /deprecations. Fiyatı sayfada olmayan modellerde fiyat boş.
+    # Kaynak: console.groq.com/docs/models ve /deprecations. Fiyatı sayfada olmayan (kurumsal/iletişim) ve kapanış tarihi geçen modeller listede yok: listedeki her modelin fiyatı var.
     "groq": [
         _m("openai/gpt-oss-20b", "GPT-OSS 20B", "hizli", "$0.17 / $0.36", "Çok hızlı ve çok ucuz."),
         _m("openai/gpt-oss-120b", "GPT-OSS 120B", "dengeli", "$0.33 / $0.71", "Daha güçlü açık model."),
         _m("qwen/qwen3.8-27b", "Qwen 3.8 27B (önizleme)", "dengeli", "$0.80 / $4", "Önizleme; üretimde kullanmayın."),
-        _m("meta-models/muse-spark-open", "Muse Spark Open (önizleme)", "dengeli", "", "Önizleme, kurumsal; fiyat sayfada yok."),
-        _m("minimaxai/minimax-m2.7", "MiniMax M2.7 (önizleme)", "guclu", "", "Önizleme, kurumsal; fiyat sayfada yok."),
-        _m("llama-3.1-8b-instant", "Llama 3.1 8B Instant", "hizli", "", "Sayfa üretimde diyor ama kapanış tarihi (16 Ağu 2026) geçti; çalışmayabilir."),
-        _m("llama-3.3-70b-versatile", "Llama 3.3 70B", "dengeli", "", "Sayfa üretimde diyor ama kapanış tarihi (16 Ağu 2026) geçti; çalışmayabilir."),
     ],
     # Kaynak: api-docs.deepseek.com (fiyat: yoğun olmayan saat, önbelleksiz; yoğun saatte iki katı).
     "deepseek": [
