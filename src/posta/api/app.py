@@ -31,6 +31,7 @@ from ..notifications import Notifier, validate_webhook_url
 from ..retention import DEFAULT_DAYS, Retention, validate_days
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..policy import AutoSendSettings
+from ..model_catalog import catalog_for_panel, live_models
 from ..providers import ProviderError, Transport, available_providers, check_connection, make_client
 from ..request import RequestStatus
 from ..settings_store import SecretsUnavailable, SettingsStore
@@ -654,7 +655,7 @@ def create_app(
         auto = AutoSendSettings.from_env(env)
         return {
             "provider": provider, "model": model, "effort": settings.effort(), "base_url": settings.base_url(),
-            "layers": settings.layers(),
+            "layers": settings.layers(), "catalog": catalog_for_panel(),
             "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model, "hint": p.hint,
                            "custom_url": p.custom_url, "effort_supported": p.effort,
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
@@ -696,6 +697,18 @@ def create_app(
             raise HTTPException(422, str(exc)) from None
         audit.add(clock(), user, "settings.provider", "provider", old, f"{body.provider}/{body.model}")
         return _settings_view()
+
+    @app.get("/api/settings/models/live")
+    def live_model_list(_: str = Depends(admin_read)) -> dict:
+        """Seçili servisin kendi model listesi (kayıtlı anahtarla). Yalnız kimlik ve ad döner."""
+        config = _secrets_guard(settings.provider_config)
+        if config is None:
+            raise HTTPException(409, "önce API anahtarını (ve özel serviste adresi) girin")
+        try:
+            models = live_models(config, provider_transport)
+        except ProviderError as exc:
+            raise HTTPException(502, str(exc).replace(config.api_key, "***")[:200]) from None
+        return {"models": models}
 
     @app.put("/api/settings/layers")
     def set_layers(body: LayersBody, user: str = Depends(admin_guard)) -> dict:

@@ -259,12 +259,34 @@ def test_thinking_setting_can_be_left_alone():
 # --- efor, OpenAI uyumlu sağlayıcılar, katmanlı istemci ---------------------------
 
 
-def test_effort_enables_anthropic_thinking_and_raises_output_limit():
+def test_anthropic_effort_uses_output_config_and_leaves_room_for_thinking():
     fake = Fake(200, ANTHROPIC_OK)
-    make_client(cfg("anthropic", effort="medium"), fake).complete(REQ)
+    make_client(cfg("anthropic", "claude-haiku-5-5", effort="medium"), fake).complete(REQ)
+    _, headers, body, _ = fake.calls[0]
+    assert body["output_config"] == {"effort": "medium"} and "thinking" not in body
+    assert body["max_tokens"] == 321 + 2048 and headers["anthropic-version"] == "2026-10-21"
+
+
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-fable-5-2"])
+def test_anthropic_always_thinking_models_never_get_disabled(model):
+    fake = Fake(200, ANTHROPIC_OK)
+    make_client(cfg("anthropic", model), fake).complete(REQ)  # efor kapalı = model varsayılanı
     body = fake.calls[0][2]
-    assert body["thinking"] == {"type": "enabled", "budget_tokens": 4096}
-    assert body["max_tokens"] == 321 + 4096
+    assert "thinking" not in body and "output_config" not in body and body["max_tokens"] > 321
+
+
+def test_anthropic_sonnet_5_5_uses_between_tools_to_turn_thinking_off():
+    fake = Fake(200, ANTHROPIC_OK)
+    make_client(cfg("anthropic", "claude-sonnet-5-5"), fake).complete(REQ)
+    assert fake.calls[0][2]["thinking"] == {"type": "between_tools"}
+    assert fake.calls[0][1]["anthropic-version"] == "2026-10-21"
+
+
+def test_anthropic_xhigh_effort_never_sends_thinking_off():
+    fake = Fake(200, ANTHROPIC_OK)
+    make_client(cfg("anthropic", "claude-haiku-5-5", effort="xhigh"), fake).complete(REQ)
+    body = fake.calls[0][2]
+    assert body["output_config"] == {"effort": "xhigh"} and "thinking" not in body
 
 
 def test_effort_sets_openai_reasoning_effort_only_when_on():

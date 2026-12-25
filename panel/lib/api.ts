@@ -129,9 +129,15 @@ export const INTENT_LABEL: Record<string, string> = {
   sikayet: "Şikayet", diger: "Diğer", "-": "Anlaşılmadı / sabit cevap",
 };
 
+export type ModelEntry = {
+  id: string; label: string; tier: "hizli" | "dengeli" | "guclu"; note: string; price: string; verified: boolean;
+  efforts: string[]; can_disable_thinking: boolean;
+};
+
 export type Settings = {
   provider: string; model: string; effort: string; base_url: string;
   layers: Record<string, { model: string; effort: string }>;
+  catalog: Record<string, ModelEntry[]>;
   providers: { id: string; label: string; default_model: string; hint: string; custom_url: boolean; effort_supported: boolean; key_set: boolean; key_last4: string }[];
   secrets: { ready: boolean; problem: string };
   company_name: string;

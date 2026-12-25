@@ -35,9 +35,25 @@ class ProviderError(Exception):
         self.retryable = retryable
 
 
-EFFORTS = ("off", "low", "medium", "high")
-# Efor -> düşünme token bütçesi (Anthropic ve Gemini). Çıktı sınırına eklenir ki düşünme cevabı yemesin.
+EFFORTS = ("off", "low", "medium", "high", "xhigh", "max")
+# Efor -> düşünme token bütçesi (yalnız Gemini 2.5). Çıktı sınırına eklenir ki düşünme cevabı yemesin.
 _BUDGET = {"low": 1024, "medium": 4096, "high": 8192}
+# Anthropic: düşünme çıktı sınırından düşer; efora göre pay bırakılır ki JSON yarım kalmasın.
+_HEADROOM = {"off": 0, "low": 1024, "medium": 2048, "high": 4096, "xhigh": 8192, "max": 16384}
+# Resmi dokümana göre (platform.claude.com, Models overview + Effort + Turn off thinking):
+# bu modellerde düşünme HER ZAMAN açıktır; `thinking.type=disabled` 400 verir, yalnız efor ayarlanır.
+_THINKING_FORCED = ("claude-fable-", "claude-mythos-", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6")
+_THINKING_BETWEEN_TOOLS = ("claude-sonnet-5-5",)  # kapatmak için `between_tools` (en çok high eforda)
+
+
+def anthropic_thinking_mode(model: str) -> str:
+    """"forced" | "between_tools" | "disabled": modelin ön düşünmeyi kapatma biçimi."""
+    m = model.lower()
+    if m.startswith(_THINKING_FORCED):
+        return "forced"
+    if m.startswith(_THINKING_BETWEEN_TOOLS):
+        return "between_tools"
+    return "disabled"
 
 
 @dataclass(frozen=True)
@@ -118,20 +134,25 @@ class AnthropicClient(_BaseClient):
     def complete(self, request: ModelRequest) -> ModelResponse:
         base = (self._config.base_url or self.DEFAULT_URL).rstrip("/")
         effort = self._config.effort
-        budget = _BUDGET.get(effort, 0)
-        data = self._post(
-            f"{base}/v1/messages",
-            {"x-api-key": self._config.api_key, "anthropic-version": "2023-06-01"},
-            {
-                "model": self._config.model,
-                "max_tokens": request.max_output_tokens + budget,
-                **({"thinking": {"type": "enabled", "budget_tokens": budget}} if budget
-                   else {"thinking": {"type": "disabled"}} if self._config.disable_thinking else {}),
-                # Sabit sistem talimatı önbelleğe alınır (maliyet önlemi).
-                "system": [{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}],
-                "messages": [{"role": "user", "content": request.user}],
-            },
-        )
+        mode = anthropic_thinking_mode(self._config.model)
+        headers = {"x-api-key": self._config.api_key, "anthropic-version": "2023-06-01"}
+        body: dict = {"model": self._config.model}
+        if effort != "off":
+            body["output_config"] = {"effort": effort}
+            headers["anthropic-version"] = "2026-10-21"
+        # "Düşünme kapalı" yalnız onu kabul eden modelde, efor ayarlanmamışken gönderilir (aksi 400 verir).
+        if effort == "off" and self._config.disable_thinking:
+            if mode == "disabled":
+                body["thinking"] = {"type": "disabled"}
+            elif mode == "between_tools":
+                body["thinking"] = {"type": "between_tools"}
+                headers["anthropic-version"] = "2026-10-21"
+        # Düşünme çıktı sınırından düşer; açık olabileceği her durumda pay bırakılır ki JSON yarım kalmasın.
+        headroom = _HEADROOM[effort] if effort != "off" else (_HEADROOM["medium"] if mode == "forced" else 0)
+        body["max_tokens"] = request.max_output_tokens + headroom
+        body["system"] = [{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}]  # önbellek
+        body["messages"] = [{"role": "user", "content": request.user}]
+        data = self._post(f"{base}/v1/messages", headers, body)
         try:
             text = "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
             u = data["usage"]
@@ -214,14 +235,14 @@ class ProviderInfo:
 
 _REGISTRY: dict[str, ProviderInfo] = {
     "anthropic": ProviderInfo("anthropic", "Anthropic (Claude)", "claude-haiku-5-5", AnthropicClient,
-                              hint="claude-haiku-5-5, claude-sonnet-5-5"),
-    "openai": ProviderInfo("openai", "OpenAI", "gpt-4.1-mini", OpenAIClient, hint="gpt-4.1-mini, gpt-4.1, o4-mini"),
-    "gemini": ProviderInfo("gemini", "Google (Gemini)", "gemini-2.5-flash", GeminiClient,
-                           hint="gemini-2.5-flash, gemini-2.5-pro"),
-    "groq": ProviderInfo("groq", "Groq", "llama-3.3-70b-versatile", OpenAIClient, base_url="https://api.groq.com/openai",
-                         effort=False, hint="llama-3.3-70b-versatile, openai/gpt-oss-20b"),
-    "deepseek": ProviderInfo("deepseek", "DeepSeek", "deepseek-chat", OpenAIClient, base_url="https://api.deepseek.com",
-                             effort=False, hint="deepseek-chat, deepseek-reasoner"),
+                              hint="claude-haiku-5-5, claude-sonnet-5-6, claude-opus-5-6"),
+    "openai": ProviderInfo("openai", "OpenAI", "gpt-4.1-mini", OpenAIClient, hint="gpt-6-luna, gpt-6.2-sol, gpt-4.1-mini"),
+    "gemini": ProviderInfo("gemini", "Google (Gemini)", "gemini-4-hydrogen", GeminiClient,
+                           hint="gemini-4-hydrogen, gemini-4-neon, gemini-4-carbon"),
+    "groq": ProviderInfo("groq", "Groq", "openai/gpt-oss-20b", OpenAIClient, base_url="https://api.groq.com/openai",
+                         effort=False, hint="openai/gpt-oss-20b, openai/gpt-oss-120b"),
+    "deepseek": ProviderInfo("deepseek", "DeepSeek", "deepseek-v4-flash", OpenAIClient, base_url="https://api.deepseek.com",
+                             effort=False, hint="deepseek-v4-flash, deepseek-v4-pro"),
     "custom": ProviderInfo("custom", "Diğer (OpenAI uyumlu)", "model-adi", OpenAIClient, custom_url=True, effort=False,
                            hint="Together, Mistral, OpenRouter, Ollama"),
 }

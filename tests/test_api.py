@@ -857,3 +857,40 @@ def test_custom_provider_address_effort_and_layers(set_env):
     assert client.put("/api/settings/layers", json={"layers": {"cila": {"model": "iki kelime"}}}, headers=h).status_code == 422
     assert client.put("/api/settings/layers", json={"layers": {"cila": {"effort": "turbo"}}}, headers=h).status_code == 422
     assert client.put("/api/settings/layers", json={"layers": {"cila": {"model": "m"}}}).status_code == 403  # CSRF
+
+
+def test_model_catalog_in_settings_and_live_list(set_env):
+    _, client, calls = set_env
+    h = _csrf(client)
+    view = client.get("/api/settings").json()
+    ids = {m["id"] for m in view["catalog"]["anthropic"]}
+    assert {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"} <= ids
+    opus = next(m for m in view["catalog"]["anthropic"] if m["id"] == "claude-opus-5-6")
+    assert opus["price"] == "$4 / $20" and opus["can_disable_thinking"] is False
+    assert client.get("/api/settings/models/live").status_code == 409  # anahtar yok
+    client.put("/api/settings/provider", json={"provider": "anthropic", "model": "claude-haiku-5-5"}, headers=h)
+    client.put("/api/settings/key/anthropic", json={"api_key": "anahtar-dogru-12345"}, headers=h)
+    r = client.get("/api/settings/models/live")
+    assert r.status_code == 200 and "models" in r.json() and calls[-1][0].endswith("/v1/models?limit=100")
+
+
+def test_live_models_parsing_and_filtering():
+    import json as _json
+
+    from posta.model_catalog import live_models
+    from posta.providers import ProviderConfig
+
+    def openai_like(url, headers, body, timeout):
+        assert url == "https://api.groq.com/openai/v1/models"
+        data = {"data": [{"id": "llama-3.3-70b"}, {"id": "whisper-large-v3"}, {"id": "text-embedding-3-small"}, {"id": "openai/gpt-oss-20b"}]}
+        return 200, _json.dumps(data).encode()
+
+    got = live_models(ProviderConfig("groq", "x", "k"), openai_like)
+    assert [m["id"] for m in got] == ["llama-3.3-70b", "openai/gpt-oss-20b"]
+
+    def gemini(url, headers, body, timeout):
+        data = {"models": [{"name": "models/gemini-4-neon", "displayName": "Gemini 4 Neon", "supportedGenerationMethods": ["generateContent"]},
+                           {"name": "models/embedding-001", "supportedGenerationMethods": ["embedContent"]}]}
+        return 200, _json.dumps(data).encode()
+
+    assert live_models(ProviderConfig("gemini", "x", "k"), gemini) == [{"id": "gemini-4-neon", "label": "Gemini 4 Neon"}]

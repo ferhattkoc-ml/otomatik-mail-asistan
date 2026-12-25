@@ -2,7 +2,8 @@
 
 import { FormEvent, useState } from "react";
 import { Loading, Notice, PageHead } from "@/components/ui";
-import { send } from "@/lib/api";
+import { ModelPicker, LiveModel, Pick } from "@/components/ModelPicker";
+import { api, send } from "@/lib/api";
 import { useSettings } from "@/lib/useSettings";
 
 const KEY_HELP: Record<string, { where: string; url: string }> = {
@@ -12,8 +13,8 @@ const KEY_HELP: Record<string, { where: string; url: string }> = {
   groq: { where: "console.groq.com > API Keys", url: "https://console.groq.com/keys" },
   deepseek: { where: "platform.deepseek.com > API keys", url: "https://platform.deepseek.com/api_keys" },
 };
-const EFFORTS: [string, string][] = [["off", "Kapalı"], ["low", "Düşük"], ["medium", "Orta"], ["high", "Yüksek"]];
-const LAYERS: [string, string, string][] = [
+const SLOTS: [string, string, string][] = [
+  ["default", "Varsayılan model", "Aşağıdaki iki görevde ayrı model seçmezseniz bu kullanılır."],
   ["anlama", "Maili anlama", "Müşterinin ne istediğini ve ürün özelliklerini ayıklar. Her mailde çalışır."],
   ["cila", "Cevap üslubu", "Hazır cevabın dilini düzeltir; rakamlara dokunmaz."],
 ];
@@ -24,6 +25,8 @@ export default function ModelSettings() {
   const [effort, setEffort] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [layers, setLayers] = useState<Record<string, { model: string; effort: string }> | null>(null);
+  const [openSlot, setOpenSlot] = useState("default");
+  const [live, setLive] = useState<LiveModel[]>([]);
   if (!s) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
   const current = s.providers.find((p) => p.id === s.provider)!;
   const modelValue = model ?? s.model;
@@ -31,6 +34,15 @@ export default function ModelSettings() {
   const urlValue = baseUrl ?? s.base_url;
   const layerValue = layers ?? s.layers;
   const canEffort = current.effort_supported;
+  const entries = s.catalog[s.provider] ?? [];
+  const slot = (k: string): Pick => (k === "default" ? { model: modelValue, effort: effortValue } : layerValue[k] ?? { model: "", effort: "" });
+  const setSlot = (k: string, v: Pick) => (k === "default" ? (setModel(v.model), setEffort(v.effort || "off")) : setLayers({ ...layerValue, [k]: v }));
+  async function fetchLive() {
+    setBusy(true); setError(""); setMessage("");
+    try { const r = await api<{ models: LiveModel[] }>("/api/settings/models/live"); setLive(r.models); setMessage(`${r.models.length} model getirildi.`); }
+    catch { setError("Liste alınamadı: anahtarı ve servis adresini kontrol edin."); }
+    setBusy(false);
+  }
 
   function saveKey(e: FormEvent<HTMLFormElement>, provider: string) {
     e.preventDefault();
@@ -49,14 +61,13 @@ export default function ModelSettings() {
   }
   const choose = (id: string, def: string) => run(async () => {
     await send("PUT", "/api/settings/provider", { provider: id, model: def, effort: "off" });
-    setModel(null); setEffort(null); setBaseUrl(null);
-  }, "Servis değiştirildi. Model adını aşağıdan kontrol edin.");
+    setModel(null); setEffort(null); setBaseUrl(null); setLayers(null); setLive([]);
+  }, "Servis değiştirildi. Aşağıdan modeli seçin.");
   const saveModels = () => run(async () => {
     await send("PUT", "/api/settings/provider", { provider: s.provider, model: modelValue.trim(), effort: canEffort ? effortValue : "off", base_url: urlValue.trim() });
     await send("PUT", "/api/settings/layers", { layers: Object.fromEntries(Object.entries(layerValue).map(([k, v]) => [k, { model: v.model.trim(), effort: canEffort ? v.effort : "" }])) });
     setModel(null); setEffort(null); setBaseUrl(null); setLayers(null);
   }, "Model ayarları kaydedildi.", "Kaydedilemedi: model adlarında boşluk olmamalı; özel adres https:// ile başlamalı.");
-  const setLayer = (k: string, patch: Partial<{ model: string; effort: string }>) => setLayers({ ...layerValue, [k]: { ...layerValue[k], ...patch } });
 
   return (
     <>
@@ -98,11 +109,11 @@ export default function ModelSettings() {
           {current.key_set && <button type="button" className="danger" disabled={busy}
             onClick={() => confirm("Kayıtlı anahtar silinsin mi? Asistan yeni anahtar girilene kadar mailleri anlayamaz.") && run(() => send("DELETE", `/api/settings/key/${s.provider}`, {}), "Anahtar silindi.")}>Anahtarı sil</button>}
         </div>
-        <p className="help">&quot;Bağlantıyı dene&quot; çok küçük bir istek atar; müşteri verisi gönderilmez. Önce aşağıdan model adını kaydedin.</p>
+        <p className="help">&quot;Bağlantıyı dene&quot; çok küçük bir istek atar; müşteri verisi gönderilmez. Önce aşağıdan modeli seçip kaydedin.</p>
       </form>
 
-      <h2>3. Modeller ve düşünme eforu</h2>
-      <div className="card">
+      <h2>3. Hangi modeller kullanılsın?</h2>
+      <div className="card" style={{ marginBottom: 16 }}>
         {current.custom_url && (
           <div className="field">
             <label htmlFor="url">Servis adresi</label>
@@ -110,34 +121,23 @@ export default function ModelSettings() {
             <p className="help">OpenAI uyumlu servisin temel adresi (sonunda /v1 olmadan). Yerel makinede çalışan bir model için http://localhost:11434 yazılabilir.</p>
           </div>
         )}
-        <div className="layers">
-          <div className="head">Görev</div><div className="head">Model adı</div><div className="head">Düşünme eforu</div>
-
-          <div className="what"><strong>Varsayılan</strong><span>Aşağıda boş bırakılan her görev bunu kullanır.</span></div>
-          <div className="field"><label htmlFor="m0" className="sr-only">Varsayılan model</label>
-            <input id="m0" value={modelValue} onChange={(e) => setModel(e.target.value)} placeholder={current.default_model} /></div>
-          <div className="field"><label htmlFor="e0" className="sr-only">Varsayılan efor</label>
-            <select id="e0" value={canEffort ? effortValue : "off"} disabled={!canEffort} onChange={(e) => setEffort(e.target.value)}>
-              {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-
-          {LAYERS.map(([key, title, what]) => (
-            <div key={key} style={{ display: "contents" }}>
-              <div className="what"><strong>{title}</strong><span>{what}</span></div>
-              <div className="field"><label htmlFor={`m-${key}`} className="sr-only">{title} modeli</label>
-                <input id={`m-${key}`} value={layerValue[key]?.model ?? ""} onChange={(e) => setLayer(key, { model: e.target.value })} placeholder={`varsayılan: ${modelValue || current.default_model}`} /></div>
-              <div className="field"><label htmlFor={`e-${key}`} className="sr-only">{title} eforu</label>
-                <select id={`e-${key}`} value={canEffort ? layerValue[key]?.effort ?? "" : ""} disabled={!canEffort} onChange={(e) => setLayer(key, { effort: e.target.value })}>
-                  <option value="">Varsayılan</option>{EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-            </div>
-          ))}
-        </div>
-        <p className="help" style={{ marginTop: 12 }}>
-          Model adını servisin kendi yazımıyla girin (örn. <code>{current.default_model}</code>). Görevlere ayrı model verebilirsiniz: örneğin anlamada güçlü, üslupta ucuz bir model.
-          Düşünme eforu, modelin cevap vermeden önce ne kadar &quot;düşündüğüdür&quot;; bu işler basit olduğundan <strong>Kapalı</strong> (en hızlı, en ucuz) önerilir, yükseldikçe maliyet ve süre artar.
-          {!canEffort && <> <strong>{current.label}</strong> için efor ayarı kullanılmaz.</>}
+        <p style={{ margin: 0 }}>
+          Önce <strong>varsayılan</strong> modeli seçin. İsterseniz iki görevin her birine ayrı model verebilirsiniz; örneğin maili anlamada güçlü, üslupta ucuz bir model.
+          Fiyatlar 1 milyon token içindir (girdi / çıktı). Bu işler basit olduğundan en ucuz sınıf genelde yeterlidir.
         </p>
-        <div className="actions"><button className="primary" disabled={busy || !modelValue.trim() || (current.custom_url && !urlValue.trim())} onClick={saveModels}>Model ayarlarını kaydet</button></div>
+        <div className="actions" style={{ marginBottom: 0 }}>
+          <button type="button" disabled={busy || !current.key_set} onClick={fetchLive}>Servisteki güncel modelleri getir</button>
+          {live.length > 0 && <span className="help" style={{ alignSelf: "center" }}>{live.length} model getirildi, kartların altında görünür.</span>}
+        </div>
+        {!current.key_set && <p className="help">Güncel listeyi getirmek için önce yukarıdan anahtarı kaydedin.</p>}
       </div>
+
+      {SLOTS.map(([key, title, what]) => (
+        <ModelPicker key={key} id={`mp-${key}`} title={title} what={what} open={openSlot === key} onToggle={() => setOpenSlot(openSlot === key ? "" : key)}
+          value={slot(key)} onChange={(v) => setSlot(key, v)} entries={entries} live={live} fallback={slot("default")}
+          isDefault={key === "default"} effortSupported={canEffort} defaultLabel={`${entries.find((e) => e.id === modelValue)?.label ?? modelValue}`} />
+      ))}
+      <div className="actions"><button className="primary" disabled={busy || !modelValue.trim() || (current.custom_url && !urlValue.trim())} onClick={saveModels}>Model ayarlarını kaydet</button></div>
     </>
   );
 }
