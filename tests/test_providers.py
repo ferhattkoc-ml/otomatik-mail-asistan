@@ -207,7 +207,7 @@ def test_unknown_provider_rejected():
 
 def test_available_providers_for_panel():
     ids = [p.id for p in available_providers()]
-    assert ids == ["anthropic", "openai", "gemini"]
+    assert ids == ["anthropic", "openai", "gemini", "groq", "deepseek", "custom"]
     assert all(p.label and p.default_model for p in available_providers())
 
 
@@ -254,3 +254,69 @@ def test_thinking_setting_can_be_left_alone():
     fake = Fake(200, ANTHROPIC_OK)
     make_client(cfg("anthropic", disable_thinking=False), fake).complete(REQ)
     assert "thinking" not in fake.calls[0][2]
+
+
+# --- efor, OpenAI uyumlu sağlayıcılar, katmanlı istemci ---------------------------
+
+
+def test_effort_enables_anthropic_thinking_and_raises_output_limit():
+    fake = Fake(200, ANTHROPIC_OK)
+    make_client(cfg("anthropic", effort="medium"), fake).complete(REQ)
+    body = fake.calls[0][2]
+    assert body["thinking"] == {"type": "enabled", "budget_tokens": 4096}
+    assert body["max_tokens"] == 321 + 4096
+
+
+def test_effort_sets_openai_reasoning_effort_only_when_on():
+    fake = Fake(200, OPENAI_OK)
+    make_client(cfg("openai", effort="high"), fake).complete(REQ)
+    assert fake.calls[0][2]["reasoning_effort"] == "high"
+    fake = Fake(200, OPENAI_OK)
+    make_client(cfg("openai"), fake).complete(REQ)
+    assert "reasoning_effort" not in fake.calls[0][2]
+
+
+def test_effort_sets_gemini_thinking_budget():
+    fake = Fake(200, GEMINI_OK)
+    make_client(cfg("gemini", "gemini-2.5-pro", effort="low"), fake).complete(REQ)
+    g = fake.calls[0][2]["generationConfig"]
+    assert g["thinkingConfig"] == {"thinkingBudget": 1024} and g["maxOutputTokens"] == 321 + 1024
+
+
+def test_invalid_effort_rejected():
+    with pytest.raises(ValueError):
+        cfg("anthropic", effort="turbo")
+
+
+@pytest.mark.parametrize("provider,url", [("groq", "https://api.groq.com/openai/v1/chat/completions"),
+                                          ("deepseek", "https://api.deepseek.com/v1/chat/completions")])
+def test_openai_compatible_providers_use_own_address_and_max_tokens(provider, url):
+    fake = Fake(200, OPENAI_OK)
+    make_client(cfg(provider, "x", effort="high"), fake).complete(REQ)
+    call_url, headers, body, _ = fake.calls[0]
+    assert call_url == url and headers["authorization"] == f"Bearer {KEY}"
+    assert body["max_tokens"] == 321 and "max_completion_tokens" not in body and "reasoning_effort" not in body
+
+
+def test_custom_provider_uses_given_address():
+    fake = Fake(200, OPENAI_OK)
+    make_client(cfg("custom", "llama3", base_url="http://localhost:11434"), fake).complete(REQ)
+    assert fake.calls[0][0] == "http://localhost:11434/v1/chat/completions"
+
+
+def test_layered_client_routes_by_layer():
+    from posta.providers import LayeredClient
+
+    seen = []
+
+    class C:
+        def __init__(self, name):
+            self.name = name
+
+        def complete(self, request):
+            seen.append((self.name, request.layer))
+
+    client = LayeredClient(C("varsayilan"), {"cila": C("cila-modeli")})
+    client.complete(ModelRequest("anlama", "s", "u"))
+    client.complete(ModelRequest("cila", "s", "u"))
+    assert seen == [("varsayilan", "anlama"), ("cila-modeli", "cila")]

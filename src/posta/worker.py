@@ -26,7 +26,7 @@ from .outbox import Outbox
 from .pipeline import Pipeline, PipelineConfig
 from .policy import AutoSendSettings
 from .profile import Profile
-from .providers import Transport, make_client
+from .providers import LayeredClient, Transport, make_client
 from .limits import RateLimiter
 from .runner import RunSummary, Runner
 from .settings_store import SecretsUnavailable, SettingsStore
@@ -95,9 +95,12 @@ class Worker:
         if self._model is not None:
             model: ModelClient = self._model
         else:
-            config = self.settings.provider_config()
-            assert config is not None
-            model = MeteredClient(make_client(config, self.provider_transport), SqliteUsageLog(self.conn), {},
+            built = self.settings.layer_configs()
+            assert built is not None
+            config, per_layer = built
+            inner = LayeredClient(make_client(config, self.provider_transport),
+                                  {name: make_client(c, self.provider_transport) for name, c in per_layer.items()})
+            model = MeteredClient(inner, SqliteUsageLog(self.conn), {},
                                   daily_budget=self._budget(), clock=self.clock)
         source, sender = self._source, self._sender
         domain = "local.invalid"

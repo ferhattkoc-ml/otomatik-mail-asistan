@@ -76,6 +76,17 @@ class PriceBody(BaseModel):
 class ProviderBody(BaseModel):
     provider: str = Field(max_length=30)
     model: str = Field(max_length=100)
+    base_url: str = Field(default="", max_length=200)
+    effort: str = Field(default="off", max_length=10)
+
+
+class LayerRow(BaseModel):
+    model: str = Field(default="", max_length=100)
+    effort: str = Field(default="", max_length=10)
+
+
+class LayersBody(BaseModel):
+    layers: dict[str, LayerRow]
 
 
 class ApiKeyBody(BaseModel):
@@ -642,8 +653,10 @@ def create_app(
         keys = {k.provider: k for k in settings.key_status()}
         auto = AutoSendSettings.from_env(env)
         return {
-            "provider": provider, "model": model,
-            "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model,
+            "provider": provider, "model": model, "effort": settings.effort(), "base_url": settings.base_url(),
+            "layers": settings.layers(),
+            "providers": [{"id": p.id, "label": p.label, "default_model": p.default_model, "hint": p.hint,
+                           "custom_url": p.custom_url, "effort_supported": p.effort,
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
             "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
             "company_name": settings.get("company_name", ""),
@@ -677,9 +690,23 @@ def create_app(
     @app.put("/api/settings/provider")
     def set_provider(body: ProviderBody, user: str = Depends(admin_guard)) -> dict:
         old = "/".join(settings.provider())
-        _secrets_guard(lambda: settings.set_provider(body.provider, body.model))
+        try:
+            _secrets_guard(lambda: settings.set_provider(body.provider, body.model, base_url=body.base_url, effort=body.effort))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
         audit.add(clock(), user, "settings.provider", "provider", old, f"{body.provider}/{body.model}")
         return _settings_view()
+
+    @app.put("/api/settings/layers")
+    def set_layers(body: LayersBody, user: str = Depends(admin_guard)) -> dict:
+        """Katman başına (maili anlama, cevap cilası) ayrı model ve efor; boş bırakılan varsayılanı kullanır."""
+        old = json.dumps(settings.layers(), ensure_ascii=False)
+        try:
+            _secrets_guard(lambda: settings.set_layers({k: v.model_dump() for k, v in body.layers.items()}))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        audit.add(clock(), user, "settings.layers", "layers", old[:200], json.dumps(settings.layers(), ensure_ascii=False)[:200])
+        return {"layers": settings.layers()}
 
     @app.put("/api/settings/key/{provider}")
     def set_key(provider: str, body: ApiKeyBody, user: str = Depends(admin_guard)) -> dict:

@@ -121,14 +121,19 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                 Otomatik gönderim: {auto ? "açık" : "KAPALI"}
               </Link>
             )}
-            <div className="userbox">
-              <strong>{me.username}</strong>{ROLE_LABEL[me.role]}
-              <div className="links"><Link href="/parola">Parolamı değiştir</Link><button className="linklike" onClick={logout}>Çıkış yap</button></div>
-            </div>
           </div>
         </div>
       </aside>
       <main className="main">
+        <div className="topbar">
+          <div className="userchip">
+            <span className="avatar" aria-hidden="true">{me.username.slice(0, 1)}</span>
+            <span className="who"><strong>{me.username}</strong><span>{ROLE_LABEL[me.role]}</span></span>
+            <span className="sep" aria-hidden="true" />
+            <Link href="/parola" className="btn small">Parolamı değiştir</Link>
+            <button className="small" onClick={logout}>Çıkış yap</button>
+          </div>
+        </div>
         {adminOnly && !isAdmin ? <div className="notice warn" role="alert">Bu sayfa için yönetici yetkisi gerekir.</div> : children}
       </main>
     </div>

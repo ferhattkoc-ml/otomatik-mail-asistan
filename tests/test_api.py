@@ -831,3 +831,29 @@ def test_webhook_baseline_skips_existing_backlog(set_env):
     _save_request(conn, "<yeni@x>")
     assert client.post("/api/notifications/dispatch", headers=h).json()["sent"] == 1
     assert "hooks.example.com" in client.get("/api/settings").json()["webhook"]["host"]
+
+
+def test_custom_provider_address_effort_and_layers(set_env):
+    _, client, _ = set_env
+    h = _csrf(client)
+    put = lambda body: client.put("/api/settings/provider", json=body, headers=h)  # noqa: E731
+    # özel sağlayıcıda adres şart ve güvenli olmalı
+    assert put({"provider": "custom", "model": "llama3"}).status_code == 200  # seçilebilir; adres sonradan girilir
+    assert put({"provider": "custom", "model": "llama3", "base_url": "http://uzak.example.com"}).status_code == 422
+    assert put({"provider": "custom", "model": "llama3", "base_url": "https://kullanici:parola@x.example.com"}).status_code == 422
+    assert put({"provider": "custom", "model": "llama3", "base_url": "http://localhost:11434/"}).status_code == 200
+    view = client.get("/api/settings").json()
+    assert view["provider"] == "custom" and view["base_url"] == "http://localhost:11434"
+    assert {p["id"] for p in view["providers"]} >= {"groq", "deepseek", "custom"}
+    # geçersiz efor reddedilir; geçerli efor saklanır
+    assert put({"provider": "groq", "model": "llama-3.3-70b-versatile", "effort": "turbo"}).status_code == 422
+    assert put({"provider": "anthropic", "model": "claude-haiku-5-5", "effort": "low"}).status_code == 200
+    assert client.get("/api/settings").json()["effort"] == "low" and client.get("/api/settings").json()["base_url"] == ""
+    # katman ayarları
+    r = client.put("/api/settings/layers", json={"layers": {"cila": {"model": "claude-sonnet-5-5", "effort": "high"},
+                                                           "anlama": {"model": "", "effort": ""}}}, headers=h)
+    assert r.status_code == 200 and r.json()["layers"]["cila"] == {"model": "claude-sonnet-5-5", "effort": "high"}
+    assert client.put("/api/settings/layers", json={"layers": {"yok": {"model": "m"}}}, headers=h).status_code == 422
+    assert client.put("/api/settings/layers", json={"layers": {"cila": {"model": "iki kelime"}}}, headers=h).status_code == 422
+    assert client.put("/api/settings/layers", json={"layers": {"cila": {"effort": "turbo"}}}, headers=h).status_code == 422
+    assert client.put("/api/settings/layers", json={"layers": {"cila": {"model": "m"}}}).status_code == 403  # CSRF

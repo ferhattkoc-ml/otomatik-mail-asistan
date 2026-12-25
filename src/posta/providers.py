@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from .model_client import ModelClient, ModelRequest, ModelResponse
@@ -35,6 +35,11 @@ class ProviderError(Exception):
         self.retryable = retryable
 
 
+EFFORTS = ("off", "low", "medium", "high")
+# Efor -> düşünme token bütçesi (Anthropic ve Gemini). Çıktı sınırına eklenir ki düşünme cevabı yemesin.
+_BUDGET = {"low": 1024, "medium": 4096, "high": 8192}
+
+
 @dataclass(frozen=True)
 class ProviderConfig:
     provider: str  # "anthropic" | "openai" | "gemini"
@@ -46,8 +51,15 @@ class ProviderConfig:
     # yüzlerce token harcar: maliyet artar ve düşünme çıktı sınırını yerse JSON yarım kalır.
     # Anthropic'te her zaman, Gemini'de yalnız "flash" modellerde (diğerleri kapatılamaz) uygulanır.
     disable_thinking: bool = True
+    # Akıl yürütme eforu: "off" (kapalı, varsayılan), "low", "medium", "high". Yalnız bunu destekleyen
+    # modellerde anlamlıdır (Claude, OpenAI akıl yürüten modeller, Gemini); "off" eski davranıştır.
+    effort: str = "off"
+    # OpenAI uyumlu üçüncü taraf uçlar (Groq, DeepSeek...) `max_completion_tokens` yerine `max_tokens` ister.
+    compat: bool = False
 
     def __post_init__(self) -> None:
+        if self.effort not in EFFORTS:
+            raise ValueError(f"efor geçersiz: {self.effort!r}")
         if not self.model.strip():
             raise ValueError("model boş olamaz")
         if not self.api_key.strip():
@@ -105,13 +117,16 @@ class AnthropicClient(_BaseClient):
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         base = (self._config.base_url or self.DEFAULT_URL).rstrip("/")
+        effort = self._config.effort
+        budget = _BUDGET.get(effort, 0)
         data = self._post(
             f"{base}/v1/messages",
             {"x-api-key": self._config.api_key, "anthropic-version": "2023-06-01"},
             {
                 "model": self._config.model,
-                "max_tokens": request.max_output_tokens,
-                **({"thinking": {"type": "disabled"}} if self._config.disable_thinking else {}),
+                "max_tokens": request.max_output_tokens + budget,
+                **({"thinking": {"type": "enabled", "budget_tokens": budget}} if budget
+                   else {"thinking": {"type": "disabled"}} if self._config.disable_thinking else {}),
                 # Sabit sistem talimatı önbelleğe alınır (maliyet önlemi).
                 "system": [{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}],
                 "messages": [{"role": "user", "content": request.user}],
@@ -138,7 +153,8 @@ class OpenAIClient(_BaseClient):
             {"authorization": f"Bearer {self._config.api_key}"},
             {
                 "model": self._config.model,
-                "max_completion_tokens": request.max_output_tokens,
+                ("max_tokens" if self._config.compat else "max_completion_tokens"): request.max_output_tokens,
+                **({"reasoning_effort": self._config.effort} if self._config.effort != "off" and not self._config.compat else {}),
                 "messages": [
                     {"role": "system", "content": request.system},
                     {"role": "user", "content": request.user},
@@ -166,8 +182,9 @@ class GeminiClient(_BaseClient):
                 "systemInstruction": {"parts": [{"text": request.system}]},
                 "contents": [{"role": "user", "parts": [{"text": request.user}]}],
                 "generationConfig": {
-                    "maxOutputTokens": request.max_output_tokens,
-                    **({"thinkingConfig": {"thinkingBudget": 0}}
+                    "maxOutputTokens": request.max_output_tokens + _BUDGET.get(self._config.effort, 0),
+                    **({"thinkingConfig": {"thinkingBudget": _BUDGET[self._config.effort]}} if self._config.effort in _BUDGET
+                       else {"thinkingConfig": {"thinkingBudget": 0}}
                        if self._config.disable_thinking and "flash" in self._config.model.lower() else {}),
                 },
             },
@@ -189,12 +206,24 @@ class ProviderInfo:
     label: str
     default_model: str  # panelde ön dolu gelir, kullanıcı değiştirebilir
     factory: Callable[..., ModelClient] = field(repr=False)
+    base_url: str | None = None  # sağlayıcının sabit adresi (OpenAI uyumlu üçüncü taraflar için)
+    custom_url: bool = False  # adresi kullanıcı yazar ("OpenAI uyumlu diğer")
+    effort: bool = True  # efor ayarı bu sağlayıcıda anlamlı mı
+    hint: str = ""  # panelde model adının yanında gösterilen örnekler
 
 
 _REGISTRY: dict[str, ProviderInfo] = {
-    "anthropic": ProviderInfo("anthropic", "Anthropic (Claude)", "claude-haiku-5-5", AnthropicClient),
-    "openai": ProviderInfo("openai", "OpenAI", "gpt-4.1-mini", OpenAIClient),
-    "gemini": ProviderInfo("gemini", "Google (Gemini)", "gemini-2.5-flash", GeminiClient),
+    "anthropic": ProviderInfo("anthropic", "Anthropic (Claude)", "claude-haiku-5-5", AnthropicClient,
+                              hint="claude-haiku-5-5, claude-sonnet-5-5"),
+    "openai": ProviderInfo("openai", "OpenAI", "gpt-4.1-mini", OpenAIClient, hint="gpt-4.1-mini, gpt-4.1, o4-mini"),
+    "gemini": ProviderInfo("gemini", "Google (Gemini)", "gemini-2.5-flash", GeminiClient,
+                           hint="gemini-2.5-flash, gemini-2.5-pro"),
+    "groq": ProviderInfo("groq", "Groq", "llama-3.3-70b-versatile", OpenAIClient, base_url="https://api.groq.com/openai",
+                         effort=False, hint="llama-3.3-70b-versatile, openai/gpt-oss-20b"),
+    "deepseek": ProviderInfo("deepseek", "DeepSeek", "deepseek-chat", OpenAIClient, base_url="https://api.deepseek.com",
+                             effort=False, hint="deepseek-chat, deepseek-reasoner"),
+    "custom": ProviderInfo("custom", "Diğer (OpenAI uyumlu)", "model-adi", OpenAIClient, custom_url=True, effort=False,
+                           hint="Together, Mistral, OpenRouter, Ollama"),
 }
 
 
@@ -209,6 +238,8 @@ def make_client(config: ProviderConfig, transport: Transport | None = None) -> M
     except KeyError:
         known = ", ".join(_REGISTRY)
         raise ValueError(f"bilinmeyen sağlayıcı: {config.provider!r} (seçenekler: {known})") from None
+    if info.base_url or info.custom_url:  # OpenAI uyumlu üçüncü taraf: sabit/özel adres, farklı belirteç adı
+        config = replace(config, base_url=config.base_url or info.base_url, compat=True)
     return info.factory(config, transport)
 
 
@@ -219,3 +250,14 @@ def check_connection(client: ModelClient) -> tuple[bool, str]:
     except ProviderError as exc:
         return False, str(exc)
     return True, "Bağlantı çalışıyor."
+
+
+class LayeredClient:
+    """Katmana (`request.layer`) göre ayrı model ve efor kullanan istemci. Tanımsız katman varsayılanı kullanır."""
+
+    def __init__(self, default: ModelClient, layers: dict[str, ModelClient]) -> None:
+        self._default = default
+        self._layers = layers
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        return self._layers.get(request.layer, self._default).complete(request)

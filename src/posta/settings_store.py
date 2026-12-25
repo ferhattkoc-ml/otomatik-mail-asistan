@@ -13,11 +13,17 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from .providers import ProviderConfig, available_providers
+import json
+from urllib.parse import urlsplit
+
+from .providers import EFFORTS, ProviderConfig, available_providers
+
+LAYERS = ("anlama", "cila")  # model çağıran katmanlar; panelde her biri ayrı model/efor alabilir
+
 
 ENV_MASTER_KEY = "POSTA_ANAHTAR"
 _CHECK_NAME = "__ana_anahtar_kontrol__"
@@ -346,18 +352,87 @@ class SettingsStore:
             chosen = next(iter(infos))
         return chosen, self.get("model", "") or infos[chosen].default_model
 
-    def set_provider(self, provider: str, model: str) -> None:
+    def set_provider(self, provider: str, model: str, *, base_url: str = "", effort: str = "off") -> None:
         infos = {p.id: p for p in available_providers()}
         if provider not in infos:
             raise ValueError("bilinmeyen sağlayıcı")
-        model = model.strip()
-        if not model or len(model) > 100 or any(c.isspace() for c in model):
-            raise ValueError("model adı boş, boşluklu veya çok uzun")
+        model = _valid_model(model)
+        if effort not in EFFORTS:
+            raise ValueError("efor geçersiz")
+        base_url = base_url.strip()
+        if infos[provider].custom_url and base_url:  # özel sağlayıcıda adres sonradan da girilebilir; girildiyse güvenli olmalı
+            base_url = _valid_base_url(base_url)
         self.put("provider", provider)
         self.put("model", model)
+        self.put("base_url", base_url if infos[provider].custom_url else "")
+        self.put("effort", effort)
+
+    def effort(self) -> str:
+        value = self.get("effort", "off")
+        return value if value in EFFORTS else "off"
+
+    def base_url(self) -> str:
+        return self.get("base_url", "")
+
+    def layers(self) -> dict[str, dict[str, str]]:
+        """Katman başına {model, efor}; boş değer "varsayılanı kullan" demektir."""
+        try:
+            raw = json.loads(self.get("layers", "") or "{}")
+        except ValueError:
+            raw = {}
+        out = {}
+        for layer in LAYERS:
+            row = raw.get(layer) or {}
+            effort = row.get("effort", "")
+            out[layer] = {"model": str(row.get("model", "")), "effort": effort if effort in EFFORTS else ""}
+        return out
+
+    def set_layers(self, layers: dict[str, dict[str, str]]) -> None:
+        clean = {}
+        for layer, row in layers.items():
+            if layer not in LAYERS:
+                raise ValueError("bilinmeyen katman")
+            model = (row.get("model") or "").strip()
+            effort = row.get("effort") or ""
+            if effort and effort not in EFFORTS:
+                raise ValueError("efor geçersiz")
+            clean[layer] = {"model": _valid_model(model) if model else "", "effort": effort}
+        self.put("layers", json.dumps(clean, ensure_ascii=False))
 
     def provider_config(self) -> ProviderConfig | None:
         """Seçili sağlayıcı için hazır yapılandırma; anahtar yoksa None. Kuyruk işçisi bunu kullanır."""
         provider, model = self.provider()
         key = self.api_key(provider)
-        return ProviderConfig(provider, model, key) if key else None
+        if not key:
+            return None
+        if {p.id: p for p in available_providers()}[provider].custom_url and not self.base_url():
+            return None  # özel sağlayıcıda adres girilmeden model çağrısı kurulamaz
+        return ProviderConfig(provider, model, key, base_url=self.base_url() or None, effort=self.effort())
+
+    def layer_configs(self) -> tuple[ProviderConfig, dict[str, ProviderConfig]] | None:
+        """(varsayılan yapılandırma, katman başına yapılandırma): her katman gerekirse ayrı model ve efor kullanır."""
+        base = self.provider_config()
+        if base is None:
+            return None
+        out = {}
+        for layer, row in self.layers().items():
+            if row["model"] or row["effort"]:
+                out[layer] = replace(base, model=row["model"] or base.model, effort=row["effort"] or base.effort)
+        return base, out
+
+
+def _valid_model(model: str) -> str:
+    model = model.strip()
+    if not model or len(model) > 100 or any(c.isspace() for c in model):
+        raise ValueError("model adı boş, boşluklu veya çok uzun")
+    return model
+
+
+def _valid_base_url(url: str) -> str:
+    """Özel (OpenAI uyumlu) adres: https; yalnız yerel makine için http (örn. Ollama). Kimlik bilgisi içeremez."""
+    parts = urlsplit(url)
+    local = parts.hostname in ("localhost", "127.0.0.1", "::1")
+    if not parts.hostname or parts.username or parts.password or len(url) > 200 or parts.query or parts.fragment \
+            or not (parts.scheme == "https" or (parts.scheme == "http" and local)):
+        raise ValueError("adres https:// ile başlamalı (yalnız yerel makinede http olabilir)")
+    return url.rstrip("/")
