@@ -1,0 +1,28 @@
+# Sektör profili: bağlantı elemanları (vida, cıvata, somun)
+ad: Bağlantı elemanları
+katalog: data/ornek/vida_katalog.csv
+alanlar:
+  - ad: tur
+    soru: "Hangi ürün türünü arıyorsunuz (vida, cıvata, somun)?"
+    tip: metin
+    zorunlu: true
+  - ad: cap_mm
+    soru: "Kaç mm çapında olmalı?"
+    tip: sayi
+    zorunlu: true
+  - ad: boy_mm
+    soru: "Kaç mm uzunluğunda olmalı?"
+    tip: sayi
+    zorunlu: true
+  - ad: malzeme
+    soru: "Hangi malzeme (çelik, paslanmaz, pirinç)?"
+    tip: metin
+    zorunlu: false
+  - ad: adet
+    soru: "Kaç adet gerekiyor?"
+    tip: sayi
+    zorunlu: false
+stok_alani: stok
+devir:
+  varsayilan: "ekibimize iletildi"
+  kisiler: {}   # örn: fiyat: satis@firma.com
