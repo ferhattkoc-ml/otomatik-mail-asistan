@@ -112,7 +112,9 @@ class UnderstandResult:
 def build_system_prompt(profile: Profile) -> str:
     """Profil başına sabit (önbelleğe uygun). Mail metni içermez."""
     field_lines = "\n".join(
-        f'- "{f.name}" ({"sayı" if f.type == "sayi" else "metin"}): {f.question}' for f in profile.fields
+        f'- "{f.name}" ({"sayı" if f.type == "sayi" else "metin"}): {f.question}'
+        + (f" İpucu: {f.hint}" if f.hint else "")
+        for f in profile.fields
     )
     intents = ", ".join(f'"{i.value}"' for i in Intent)
     return (

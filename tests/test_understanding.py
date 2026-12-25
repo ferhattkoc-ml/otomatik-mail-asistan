@@ -246,3 +246,27 @@ def test_output_feeds_query_items(profile):
     res, _ = run(profile, GOOD)
     result = query_items(profile, source, res.understanding.raw_items())
     assert len(result.items) == 1
+
+
+# --- alan ipuçları -----------------------------------------------------------
+
+
+def test_profile_hints_reach_the_system_prompt(profile):
+    prompt = build_system_prompt(profile)
+    assert "M4x20" in prompt
+    cap_line = next(l for l in prompt.splitlines() if l.startswith('- "cap_mm"'))
+    boy_line = next(l for l in prompt.splitlines() if l.startswith('- "boy_mm"'))
+    assert "İpucu:" in cap_line and "İpucu:" in boy_line
+    tur_line = next(l for l in prompt.splitlines() if l.startswith('- "tur"'))
+    assert "İpucu" not in tur_line
+
+
+def test_blank_hint_rejected(tmp_path):
+    from posta.profile import ProfileError
+    src = (ROOT / "profiles" / "vida.yaml").read_text(encoding="utf-8")
+    bad = src.replace("    ipucu: 'M4x20 gibi yazımlarda \"M4\" çaptır (değeri \"M4\" olarak yaz).'", "    ipucu: '  '", 1)
+    path = tmp_path / "p.yaml"
+    path.write_text(bad, encoding="utf-8")
+    (tmp_path / "data" / "ornek").mkdir(parents=True)
+    with pytest.raises(Exception, match="ipucu"):
+        load_profile(path, base_dir=ROOT / "profiles")
