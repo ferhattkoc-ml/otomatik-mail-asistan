@@ -1,28 +1,80 @@
 # Sektör profili: bağlantı elemanları (vida, cıvata, somun)
 ad: Bağlantı elemanları
-katalog: data/ornek/vida_katalog.csv
+katalog: ../data/ornek/vida_katalog.csv   # profil dosyasının klasörüne göre
 alanlar:
   - ad: tur
     soru: "Hangi ürün türünü arıyorsunuz (vida, cıvata, somun)?"
     tip: metin
     zorunlu: true
+    esanlamlilar:           # katalogdaki değer: müşterinin yazabileceği ifadeler
+      vida: [vidalar, screw]
+      cıvata: [civata, civatalar, cıvatalar, bolt]
+      somun: [somunlar, nut]
   - ad: cap_mm
     soru: "Kaç mm çapında olmalı?"
     tip: sayi
     zorunlu: true
+    birim_grubu: uzunluk
+    varsayilan_birim: mm
+    gosterim: "{} mm"
+    desenler:
+      - desen: '^m\s*(\d+(?:[.,]\d+)?)$'   # M3 = 3 mm (metrik diş çapı)
+        carpan: 1
   - ad: boy_mm
     soru: "Kaç mm uzunluğunda olmalı?"
     tip: sayi
     zorunlu: true
+    birim_grubu: uzunluk
+    varsayilan_birim: mm
+    gosterim: "x {} mm"
   - ad: malzeme
     soru: "Hangi malzeme (çelik, paslanmaz, pirinç)?"
     tip: metin
     zorunlu: false
+    esanlamlilar:
+      çelik: [celik, steel, karbon çeliği]
+      paslanmaz: [paslanmaz çelik, inox, stainless, stainless steel, "304", "316", a2, a4, a2-70, a4-80]
+      pirinç: [pirinc, brass]
   - ad: adet
     soru: "Kaç adet gerekiyor?"
     tip: sayi
     zorunlu: false
+    tamsayi: true
+    birim_grubu: sayim
+    varsayilan_birim: adet
+    katalogda: false   # yalnız müşteriden sorulur, katalogda sütunu yok
+
+# Birim dönüşümleri: birim takma adı -> temel birime çarpan
+birim_gruplari:
+  uzunluk:            # temel birim: mm
+    mm: 1
+    milimetre: 1
+    cm: 10
+    santim: 10
+    santimetre: 10
+    m: 1000
+    metre: 1000
+    inç: 25.4
+    inch: 25.4
+    in: 25.4
+    '"': 25.4
+  sayim:              # temel birim: adet
+    adet: 1
+    tane: 1
+    pcs: 1
+    parça: 1
+
+# Katalog sütunları
+miktar_alani: adet
+kod_alani: kod
 stok_alani: stok
+fiyat_alani: birim_fiyat
+para_birimi_alani: para_birimi
+kdv_durumu_alani: kdv_durumu     # dahil | haric
+kdv_orani_alani: kdv_orani       # isteğe bağlı, yüzde (ör. 20)
+guncelleme_alani: guncelleme     # YYYY-AA-GG veya GG.AA.YYYY
+katalog_azami_yas_gun: 30        # bundan eski katalogla otomatik gönderim durur
+
 devir:
   varsayilan: "ekibimize iletildi"
   kisiler: {}   # örn: fiyat: satis@firma.com
