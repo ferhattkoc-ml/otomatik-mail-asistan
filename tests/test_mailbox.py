@@ -530,3 +530,35 @@ def test_worker_uses_oauth_config_and_refreshes_cached_source_on_reconnect():
     cfg = st.mailbox_config(oauth_transport=endpoint, clock=lambda: T0)
     assert cfg.smtp_host == "smtp.office365.com" and cfg.smtp_port == 587 and cfg.token_provider() == "acc-1"
     assert endpoint.calls[0][0] == "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token"
+
+
+def test_only_from_filter_searches_server_side_and_leaves_other_mail_alone():
+    from posta.mailbox import MailboxConfig, _search_criteria
+
+    assert _search_criteria(()) == ("UNSEEN",)
+    assert _search_criteria(("a@x.com",)) == ("UNSEEN", "FROM", '"a@x.com"')
+    assert _search_criteria(("a@x.com", "b@y.com", "c@z.com")) == (
+        "UNSEEN", "OR", "FROM", '"a@x.com"', "OR", "FROM", '"b@y.com"', "FROM", '"c@z.com"')
+    for bad in ('x" OR ALL', "a b@x.com", "a@x.com\r\nA1 DELETE", "yok"):
+        with pytest.raises(ValueError):
+            MailboxConfig("imap.x.com", "smtp.x.com", "u@x.com", "pw", only_from=(bad,))
+
+
+def test_fetch_sends_the_filter_to_the_server():
+    """Süzgeç sunucuya gider; sunucunun döndürmediği (başka gönderenin) mail alınmaz, okundu da yapılmaz."""
+    seen_args = []
+
+    class Filtering(FakeImap):
+        def uid(self, command, *args):
+            if command == "SEARCH":
+                seen_args.append(args)
+                return "OK", [b"1"]  # sunucu yalnız 1 numaralı (süzgece uyan) maili döndürür
+            return super().uid(command, *args)
+
+    fake = Filtering({b"1": raw_mail(), b"2": raw_mail(msgid="<baska@x>")})
+    cfg = MailboxConfig("imap.x.com", "smtp.x.com", "destek@firma.com", "pw", only_from=("test@ornek.com",))
+    src = ImapSource(cfg, factory=lambda *a: fake)
+    assert len(src.fetch()) == 1
+    assert seen_args == [(None, "UNSEEN", "FROM", '"test@ornek.com"')]
+    src.fetch()  # bir sonraki turda yalnız işlenen okundu olur
+    assert fake.seen == [b"1"]

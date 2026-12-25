@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import signal
 import threading
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Mapping
@@ -75,7 +76,15 @@ class Worker:
             missing.append("firma adı")
         return missing, mailbox
 
+    def _only_from(self) -> tuple[str, ...]:
+        """Geçici deneme süzgeci (POSTA_SADECE_GONDEREN=ad@alan.com,...): yalnız bu adreslerden gelen mailler işlenir.
+        Kapatmak için değişkeni kaldırın; panelde kayıtlı hiçbir ayar değişmez."""
+        raw = self.env.get("POSTA_SADECE_GONDEREN", "")
+        return tuple(a.strip() for a in raw.split(",") if a.strip())
+
     def _imap(self, config: MailboxConfig) -> ImapSource:
+        if self._only_from():
+            config = replace(config, only_from=self._only_from())
         key = (config, self.settings.credentials_fingerprint())  # ayar/kimlik değişince yeni; değişmediyse "okundu" kuyruğu ve jeton korunur
         if self._imap_cache is None or self._imap_cache[0] != key:
             self._imap_cache = (key, ImapSource(config))

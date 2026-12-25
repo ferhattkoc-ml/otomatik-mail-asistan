@@ -64,6 +64,8 @@ class MailboxConfig:
     smtp_port: int = 465
     folder: str = "INBOX"
     from_name: str = ""
+    # Deneme süzgeci: doluysa yalnız bu adreslerden gelen okunmamış mailler alınır; kutudaki diğer maillere dokunulmaz.
+    only_from: tuple[str, ...] = ()
     # OAuth (XOAUTH2): doluysa parola yerine her oturumda bu çağrıdan taze erişim jetonu alınır
     token_provider: Callable[[], str] | None = field(default=None, repr=False, compare=False)
 
@@ -77,6 +79,9 @@ class MailboxConfig:
                 raise ValueError("port 1-65535 olmalı")
         if "@" not in self.sender_address or re.search(r"[\r\n<>,;\s]", self.sender_address):
             raise ValueError("gönderen adresi geçersiz")
+        for addr in self.only_from:
+            if not re.fullmatch(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", addr):
+                raise ValueError(f"deneme süzgecindeki adres geçersiz: {addr!r}")
         if re.search(r"[\r\n]", self.from_name + self.folder):
             raise ValueError("ad veya klasör satır sonu içeremez")
 
@@ -193,6 +198,18 @@ def _imap_error(exc: Exception) -> MailboxError:
     return MailboxError(f"IMAP bağlantı hatası ({type(exc).__name__})", retryable=True)
 
 
+def _search_criteria(only_from: tuple[str, ...]) -> tuple[str, ...]:
+    """IMAP SEARCH ölçütü: okunmamış; deneme süzgeci varsa yalnız o gönderenler (sunucu tarafında, diğer maile dokunulmaz).
+    Birden çok gönderen öneki OR ile birleşir: OR FROM "a" OR FROM "b" FROM "c"."""
+    if not only_from:
+        return ("UNSEEN",)
+    tokens: list[str] = []
+    for addr in only_from[:-1]:
+        tokens += ["OR", "FROM", f'"{addr}"']
+    tokens += ["FROM", f'"{only_from[-1]}"']
+    return ("UNSEEN", *tokens)
+
+
 class ImapSource:
     """`MailSource` uygulaması: okunmamış mailleri alır, bir sonraki turda okundu işaretler."""
 
@@ -228,7 +245,7 @@ class ImapSource:
         try:
             self._mark_seen(conn, self._unacked)
             self._unacked = []
-            typ, data = conn.uid("SEARCH", None, "UNSEEN")
+            typ, data = conn.uid("SEARCH", None, *_search_criteria(self.config.only_from))
             uids = data[0].split()[:limit] if typ == "OK" and data and data[0] else []
             emails: list[Email] = []
             own = self.config.sender_address.lower()
