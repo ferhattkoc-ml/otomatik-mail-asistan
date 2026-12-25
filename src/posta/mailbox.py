@@ -34,6 +34,7 @@ from typing import Callable
 
 from .mail_io import MailSendError, OutgoingMail
 from .models import Attachment, Email
+from .oauth import OAuthError
 from .reply import normalize_message_id
 
 MAX_RAW_BYTES = 5 * 1024 * 1024
@@ -63,11 +64,13 @@ class MailboxConfig:
     smtp_port: int = 465
     folder: str = "INBOX"
     from_name: str = ""
+    # OAuth (XOAUTH2): doluysa parola yerine her oturumda bu çağrıdan taze erişim jetonu alınır
+    token_provider: Callable[[], str] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         for name in ("imap_host", "smtp_host"):
             validate_host(getattr(self, name))
-        if not self.username.strip() or not self.password:
+        if not self.username.strip() or not (self.password or self.token_provider):
             raise ValueError("kullanıcı adı ve parola gerekli")
         for port in (self.imap_port, self.smtp_port):
             if not 1 <= port <= 65535:
@@ -97,6 +100,26 @@ def validate_host(host: str) -> str:
     if ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_reserved or ip.is_multicast:
         raise ValueError("bu adrese bağlanılamaz")
     return host
+
+
+def _imap_login(conn, config: MailboxConfig) -> None:
+    if config.token_provider is not None:
+        from .oauth import xoauth2_string
+
+        blob = xoauth2_string(config.username, config.token_provider())
+        conn.authenticate("XOAUTH2", lambda _challenge: blob)
+    else:
+        conn.login(config.username, config.password)
+
+
+def _smtp_login(conn, config: MailboxConfig) -> None:
+    if config.token_provider is not None:
+        from .oauth import xoauth2_string
+
+        blob = xoauth2_string(config.username, config.token_provider())
+        conn.auth("XOAUTH2", lambda challenge=None: blob.decode("utf-8"), initial_response_ok=True)
+    else:
+        conn.login(config.username, config.password)
 
 
 # ---------------------------------------------------------------------------
@@ -182,13 +205,15 @@ class ImapSource:
     def _open(self) -> imaplib.IMAP4:
         try:
             conn = self.factory(self.config.imap_host, self.config.imap_port, self.timeout)
-            conn.login(self.config.username, self.config.password)
+            _imap_login(conn, self.config)
             typ, _ = conn.select(self.config.folder)
             if typ != "OK":
                 raise MailboxError("IMAP klasörü açılamadı", retryable=False)
             return conn
         except MailboxError:
             raise
+        except OAuthError as exc:
+            raise MailboxError(f"OAuth jetonu alınamadı: {exc}", retryable=not exc.permanent) from None
         except (imaplib.IMAP4.error, OSError, ssl.SSLError, socket.timeout) as exc:
             raise _imap_error(exc) from None
 
@@ -302,8 +327,10 @@ class SmtpSender:
         except (smtplib.SMTPException, OSError, ssl.SSLError, socket.timeout) as exc:
             raise _smtp_error(exc) from None
         try:
-            conn.login(self.config.username, self.config.password)
+            _smtp_login(conn, self.config)
             conn.send_message(msg, from_addr=self.config.sender_address, to_addrs=[mail.to])
+        except OAuthError as exc:
+            raise MailSendError(f"OAuth jetonu alınamadı: {exc}", retryable=not exc.permanent) from None
         except (smtplib.SMTPException, OSError, ssl.SSLError, socket.timeout) as exc:
             raise _smtp_error(exc) from None
         finally:
@@ -319,7 +346,7 @@ def check_mailbox(config: MailboxConfig, imap: ImapFactory = _default_imap, smtp
     try:
         conn = imap(config.imap_host, config.imap_port, DEFAULT_TIMEOUT)
         try:
-            conn.login(config.username, config.password)
+            _imap_login(conn, config)
             typ, _ = conn.select(config.folder, readonly=True)
             if typ != "OK":
                 return False, "IMAP klasörü açılamadı"
@@ -328,12 +355,14 @@ def check_mailbox(config: MailboxConfig, imap: ImapFactory = _default_imap, smtp
                 conn.logout()
             except Exception:  # noqa: BLE001
                 pass
+    except OAuthError as exc:
+        return False, f"OAuth jetonu alınamadı: {exc}"
     except (imaplib.IMAP4.error, OSError, ssl.SSLError, socket.timeout) as exc:
         return False, str(_imap_error(exc))
     try:
         conn = smtp(config.smtp_host, config.smtp_port, DEFAULT_TIMEOUT)
         try:
-            conn.login(config.username, config.password)
+            _smtp_login(conn, config)
             conn.noop()
         finally:
             try:
@@ -342,6 +371,8 @@ def check_mailbox(config: MailboxConfig, imap: ImapFactory = _default_imap, smtp
                 pass
     except MailSendError as exc:
         return False, str(exc)
+    except OAuthError as exc:
+        return False, f"OAuth jetonu alınamadı: {exc}"
     except (smtplib.SMTPException, OSError, ssl.SSLError, socket.timeout) as exc:
         return False, str(_smtp_error(exc))
     return True, "IMAP ve SMTP bağlantısı çalışıyor."

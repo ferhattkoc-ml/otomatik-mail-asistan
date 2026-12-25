@@ -39,7 +39,7 @@ from .templates import Templates
 class Worker:
     def __init__(self, conn, profile: Profile, templates: Templates, catalog: CatalogSource, *,
                  environ: Mapping[str, str] | None = None, master_key: str | None = None,
-                 provider_transport: Transport | None = None,
+                 provider_transport: Transport | None = None, oauth_transport: Transport | None = None,
                  source: MailSource | None = None, sender: MailSender | None = None, model: ModelClient | None = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         self.conn, self.profile, self.templates, self.catalog = conn, profile, templates, catalog
@@ -47,9 +47,9 @@ class Worker:
         self.settings = SettingsStore(conn, master_key)
         self.status = WorkerStatus(conn)
         self.notifier = Notifier(conn)
-        self.provider_transport = provider_transport
+        self.provider_transport, self.oauth_transport = provider_transport, oauth_transport
         self._source, self._sender, self._model, self.clock = source, sender, model, clock
-        self._imap_cache: tuple[MailboxConfig, ImapSource] | None = None
+        self._imap_cache: tuple[tuple[MailboxConfig, str], ImapSource] | None = None
 
     # --- kurulum ----------------------------------------------------------------
 
@@ -58,7 +58,7 @@ class Worker:
         missing: list[str] = []
         mailbox = None
         if self._source is None or self._sender is None:
-            mailbox = self.settings.mailbox_config()
+            mailbox = self.settings.mailbox_config(oauth_transport=self.oauth_transport, clock=self.clock)
             if mailbox is None:
                 missing.append("mail kutusu")
         if self._model is None and self.settings.provider_config() is None:
@@ -68,8 +68,9 @@ class Worker:
         return missing, mailbox
 
     def _imap(self, config: MailboxConfig) -> ImapSource:
-        if self._imap_cache is None or self._imap_cache[0] != config:  # ayar değişince yeni; değişmediyse "okundu" kuyruğu korunur
-            self._imap_cache = (config, ImapSource(config))
+        key = (config, self.settings.credentials_fingerprint())  # ayar/kimlik değişince yeni; değişmediyse "okundu" kuyruğu ve jeton korunur
+        if self._imap_cache is None or self._imap_cache[0] != key:
+            self._imap_cache = (key, ImapSource(config))
         return self._imap_cache[1]
 
     def _budget(self) -> Decimal | None:

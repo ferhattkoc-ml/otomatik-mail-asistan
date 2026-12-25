@@ -294,3 +294,239 @@ def test_runner_survives_unreachable_mailbox_and_still_flushes():
     conn = connect()
     summary = Runner(P, MailQueue(conn), Down(), None).run_once(T0)
     assert summary.fetch_error.startswith("IMAP bağlantı hatası") and summary.fetched == 0
+
+
+# --- OAuth (12.1, 12.2) ----------------------------------------------------------------------
+
+import json as _json  # noqa: E402
+from urllib.parse import parse_qs, urlparse  # noqa: E402
+
+from posta.oauth import (OAuthClient, OAuthError, OAuthStates, PROVIDERS, TokenProvider, authorization_url, pkce_pair,  # noqa: E402
+                         validate_public_url, validate_tenant, xoauth2_string)
+
+
+class TokenEndpoint:
+    """Sağlayıcının jeton ucunu taklit eder; çağrıları kaydeder."""
+
+    def __init__(self):
+        self.calls = []
+        self.fail = None
+
+    def __call__(self, url, headers, body, timeout):
+        fields = {k: v[0] for k, v in parse_qs(body.decode()).items()}
+        self.calls.append((url, fields))
+        if self.fail:
+            return 400, _json.dumps({"error": self.fail, "error_description": "gizli ayrıntı"}).encode()
+        if fields["grant_type"] == "authorization_code":
+            return 200, _json.dumps({"access_token": "acc-1", "refresh_token": "ref-1", "expires_in": 3600}).encode()
+        return 200, _json.dumps({"access_token": f"acc-{len(self.calls)}", "expires_in": 3600}).encode()
+
+
+def test_pkce_pair_and_authorization_url():
+    verifier, challenge = pkce_pair()
+    assert len(verifier) >= 43 and challenge != verifier and "=" not in challenge
+    url = authorization_url(PROVIDERS["google"], client_id="cid-12345678", redirect_uri="https://panel.firma.com/api/oauth/callback",
+                            state="s1", challenge=challenge, login_hint="satis@gmail.com")
+    q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    assert url.startswith("https://accounts.google.com/") and q["code_challenge_method"] == "S256" and q["access_type"] == "offline"
+    assert q["scope"] == "https://mail.google.com/" and q["state"] == "s1" and q["login_hint"] == "satis@gmail.com"
+    ms = authorization_url(PROVIDERS["microsoft"], client_id="cid-12345678", redirect_uri="https://p.f.com/cb", state="s", challenge="c",
+                           tenant="contoso.onmicrosoft.com")
+    assert "contoso.onmicrosoft.com" in ms and "IMAP.AccessAsUser.All" in ms and "offline_access" in ms
+
+
+def test_tenant_and_public_url_validation():
+    assert validate_tenant("") == "organizations" and validate_tenant("contoso.onmicrosoft.com")
+    for bad in ["a/b", "x y", "../x", "a?b=c"]:
+        with pytest.raises(ValueError):
+            validate_tenant(bad)
+    assert validate_public_url("https://panel.firma.com/") == "https://panel.firma.com"
+    assert validate_public_url("http://localhost:3000") == "http://localhost:3000"
+    for bad in ["http://panel.firma.com", "https://u:p@panel.firma.com", "https://panel.firma.com/yol", "https://panel.firma.com?x=1", "javascript:1"]:
+        with pytest.raises(ValueError):
+            validate_public_url(bad)
+
+
+def test_xoauth2_string_format():
+    assert xoauth2_string("a@b.com", "tok") == b"user=a@b.com\x01auth=Bearer tok\x01\x01"
+
+
+def test_token_provider_caches_refreshes_and_persists_rotated_refresh_token():
+    from datetime import timedelta
+
+    endpoint, now, saved = TokenEndpoint(), [T0], []
+    client = OAuthClient(PROVIDERS["google"], "cid", "sec", transport=endpoint)
+    provider = TokenProvider(client, "ref-0", on_new_refresh=saved.append, clock=lambda: now[0])
+    assert provider() == "acc-1" and provider() == "acc-1" and len(endpoint.calls) == 1  # önbellek
+    now[0] = T0 + timedelta(seconds=3600 - 30)  # süre dolmak üzere (güvenlik payı)
+    assert provider() == "acc-2" and len(endpoint.calls) == 2
+    assert endpoint.calls[1][1]["refresh_token"] == "ref-0" and saved == []  # sağlayıcı yeni vermedi: eskisi kalır
+
+
+def test_token_errors_are_classified_without_leaking_provider_text():
+    endpoint = TokenEndpoint()
+    endpoint.fail = "invalid_grant"
+    client = OAuthClient(PROVIDERS["microsoft"], "cid", "cok-gizli-sir", transport=endpoint)
+    with pytest.raises(OAuthError) as err:
+        client.refresh("ref")
+    assert err.value.permanent and "gizli" not in str(err.value) and "cok-gizli-sir" not in str(err.value)
+    endpoint.fail = "temporarily_unavailable"
+    with pytest.raises(OAuthError) as err:
+        client.refresh("ref")
+    assert not err.value.permanent
+
+
+def test_oauth_state_is_single_use_expires_and_bound_to_user():
+    from datetime import timedelta
+
+    states = OAuthStates(connect())
+    s = states.create("yonetici", "google", "verif", T0)
+    pending = states.consume(s, T0)
+    assert (pending.user, pending.provider, pending.verifier) == ("yonetici", "google", "verif")
+    assert states.consume(s, T0) is None  # ikinci kullanım yok
+    s2 = states.create("yonetici", "google", "v", T0)
+    assert states.consume(s2, T0 + timedelta(minutes=11)) is None  # süresi doldu
+    assert states.consume("uydurma", T0) is None
+
+
+class FakeImapOAuth(FakeImap):
+    def authenticate(self, mechanism, authobject):
+        assert mechanism == "XOAUTH2"
+        self.auth_blob = authobject(b"")
+
+
+class FakeSmtpOAuth(FakeSmtp):
+    def auth(self, mechanism, authobject, initial_response_ok=True):
+        assert mechanism == "XOAUTH2"
+        self.auth_blob = authobject()
+
+
+def test_imap_and_smtp_use_xoauth2_with_fresh_token_instead_of_password():
+    cfg = MailboxConfig(imap_host="imap.gmail.com", smtp_host="smtp.gmail.com", username="satis@gmail.com", password="",
+                        token_provider=lambda: "TAZE-JETON")
+    imap = FakeImapOAuth({b"1": raw_mail()})
+    assert len(ImapSource(cfg, lambda h, p, t: imap).fetch()) == 1
+    assert imap.auth_blob == b"user=satis@gmail.com\x01auth=Bearer TAZE-JETON\x01\x01" and not hasattr(imap, "password")
+    smtp = FakeSmtpOAuth()
+    SmtpSender(cfg, lambda h, p, t: smtp).send(MAIL)
+    assert smtp.auth_blob == "user=satis@gmail.com\x01auth=Bearer TAZE-JETON\x01\x01" and smtp.sent
+    assert "TAZE-JETON" not in repr(cfg)
+
+
+def test_revoked_oauth_grant_is_permanent_mailbox_error_and_check_reports_it():
+    def revoked():
+        raise OAuthError("jeton alınamadı (invalid_grant)", permanent=True)
+
+    cfg = MailboxConfig(imap_host="imap.gmail.com", smtp_host="smtp.gmail.com", username="s@gmail.com", password="", token_provider=revoked)
+    with pytest.raises(Exception) as err:
+        ImapSource(cfg, lambda h, p, t: FakeImapOAuth({})).fetch()
+    assert err.value.retryable is False
+    ok, msg = check_mailbox(cfg, lambda h, p, t: FakeImapOAuth({}), lambda h, p, t: FakeSmtpOAuth())
+    assert not ok and "invalid_grant" in msg
+
+
+@pytest.fixture
+def oauth_env():
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", PW, T0)
+    endpoint = TokenEndpoint()
+    app = create_app(conn, cookie_secure=False, clock=lambda: T0, master_key=generate_master_key(), oauth_transport=endpoint,
+                     mailbox_imap=lambda h, p, t: FakeImapOAuth({b"1": raw_mail()}), mailbox_smtp=lambda h, p, t: FakeSmtpOAuth(), environ={})
+    client = TestClient(app)
+    client.post("/api/login", json={"username": "yonetici", "password": PW})
+    return conn, client, {"X-CSRF-Token": client.get("/api/me").json()["csrf_token"]}, endpoint
+
+
+OAUTH_BODY = {"provider": "google", "client_id": "client-id-12345678", "client_secret": "cok-gizli-istemci-sirri",
+              "public_url": "https://panel.firma.com", "username": "satis@gmail.com", "company_name": "Örnek A.Ş."}
+
+
+def test_oauth_connect_flow_end_to_end(oauth_env):
+    conn, client, h, endpoint = oauth_env
+    assert client.post("/api/oauth/start", headers=h).status_code == 409  # önce ayar
+    r = client.put("/api/settings/oauth", json=OAUTH_BODY, headers=h)
+    assert r.status_code == 200 and "cok-gizli-istemci-sirri" not in r.text
+    view = r.json()["oauth"]
+    assert view["connected"] is False and view["client_secret_set"] is True and view["values"]["provider"] == "google"
+    assert r.json()["mailbox"]["values"]["imap_host"] == "imap.gmail.com" and r.json()["mailbox"]["values"]["smtp_port"] == 465
+    url = client.post("/api/oauth/start", headers=h).json()["url"]
+    q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    assert q["redirect_uri"] == "https://panel.firma.com/api/oauth/callback" and q["login_hint"] == "satis@gmail.com"
+    # sağlayıcıdan dönüş: çerez YOK (SameSite=Strict), kimlik state ile
+    anon = TestClient(client.app)
+    back = anon.get("/api/oauth/callback", params={"state": q["state"], "code": "kod-123"})
+    assert back.status_code == 200 and "oauth=tamam" in back.text and "no-referrer" in back.headers["referrer-policy"]
+    exchange = endpoint.calls[0][1]
+    assert exchange["grant_type"] == "authorization_code" and exchange["code"] == "kod-123" and exchange["code_verifier"]
+    assert client.get("/api/settings").json()["oauth"]["connected"] is True
+    raw = conn.execute("SELECT ciphertext FROM app_secret WHERE name='oauth_refresh'").fetchone()[0]
+    assert b"ref-1" not in bytes(raw)
+    assert "ref-1" not in str(client.get("/api/audit").json()) and "ref-1" not in client.get("/api/settings").text
+    # aynı state ikinci kez kullanılamaz
+    assert anon.get("/api/oauth/callback", params={"state": q["state"], "code": "kod-123"}).status_code == 400
+    # bağlantı denemesi taze jetonla (refresh) yapılır
+    ok = client.post("/api/settings/mailbox/test", headers=h).json()
+    assert ok["ok"] is True and endpoint.calls[-1][1]["grant_type"] == "refresh_token" and endpoint.calls[-1][1]["refresh_token"] == "ref-1"
+
+
+def test_oauth_callback_rejects_forged_state_and_handles_denial(oauth_env):
+    _, client, h, endpoint = oauth_env
+    client.put("/api/settings/oauth", json=OAUTH_BODY, headers=h)
+    anon = TestClient(client.app)
+    assert anon.get("/api/oauth/callback", params={"state": "uydurma", "code": "x"}).status_code == 400
+    assert anon.get("/api/oauth/callback", params={"code": "x"}).status_code == 400
+    state = parse_qs(urlparse(client.post("/api/oauth/start", headers=h).json()["url"]).query)["state"][0]
+    denied = anon.get("/api/oauth/callback", params={"state": state, "error": "access_denied"})
+    assert "oauth=red" in denied.text and endpoint.calls == []
+    state = parse_qs(urlparse(client.post("/api/oauth/start", headers=h).json()["url"]).query)["state"][0]
+    endpoint.fail = "invalid_grant"
+    assert "oauth=hata" in anon.get("/api/oauth/callback", params={"state": state, "code": "x"}).text
+    assert client.get("/api/settings").json()["oauth"]["connected"] is False
+
+
+def test_oauth_settings_validation_and_operator_cannot_start(oauth_env):
+    _, client, h, _ = oauth_env
+    for bad in ({"provider": "yahoo"}, {"public_url": "http://panel.firma.com"}, {"client_id": "kisa"}, {"tenant": "a/b"},
+                {"username": "localhost"}, {"client_secret": ""}):
+        assert client.put("/api/settings/oauth", json={**OAUTH_BODY, **bad}, headers=h).status_code == 422, bad
+    assert client.post("/api/oauth/start").status_code == 403  # CSRF yok
+
+
+def test_switching_to_password_mode_clears_oauth(oauth_env):
+    _, client, h, _ = oauth_env
+    client.put("/api/settings/oauth", json=OAUTH_BODY, headers=h)
+    body = {"imap_host": "imap.firma.com", "smtp_host": "smtp.firma.com", "username": "satis@firma.com", "password": "parola-123456"}
+    view = client.put("/api/settings/mailbox", json=body, headers=h).json()
+    assert view["oauth"]["values"] is None and view["oauth"]["client_secret_set"] is False and view["mailbox"]["password_set"] is True
+
+
+def test_worker_uses_oauth_config_and_refreshes_cached_source_on_reconnect():
+    from pathlib import Path
+
+    from posta.catalog_source import SqliteCatalog
+    from posta.profile import load_profile
+    from posta.templates import load_templates
+    from posta.worker import Worker
+
+    root = Path(__file__).resolve().parent.parent
+    conn, key, endpoint = connect(), generate_master_key(), TokenEndpoint()
+    profile = load_profile(root / "profiles" / "vida.yaml")
+    worker = Worker(conn, profile, load_templates(root / "templates" / "tr.yaml"), SqliteCatalog.from_profile(profile),
+                    environ={}, master_key=key, oauth_transport=endpoint, model=object(), clock=lambda: T0)
+    st = worker.settings
+    st.put("company_name", "Örnek A.Ş.")
+    st.set_oauth(provider="microsoft", client_id="client-id-12345678", client_secret="sir-12345678", tenant="contoso.onmicrosoft.com",
+                 public_url="https://panel.firma.com", username="satis@firma.com")
+    assert worker.build_runner(T0)[0] is None and "mail kutusu" in worker.build_runner(T0)[1]  # henüz bağlanılmadı
+    st.set_oauth_refresh("ref-A")
+    runner, problem = worker.build_runner(T0)
+    assert runner is not None and problem == "" and runner.p.cfg.domain == "firma.com"
+    first = worker._imap_cache[1]
+    worker.build_runner(T0)
+    assert worker._imap_cache[1] is first  # aynı kimlik: kaynak (ve okundu kuyruğu) korunur
+    st.set_oauth_refresh("ref-B")  # yeniden bağlanıldı
+    worker.build_runner(T0)
+    assert worker._imap_cache[1] is not first
+    cfg = st.mailbox_config(oauth_transport=endpoint, clock=lambda: T0)
+    assert cfg.smtp_host == "smtp.office365.com" and cfg.smtp_port == 587 and cfg.token_provider() == "acc-1"
+    assert endpoint.calls[0][0] == "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token"

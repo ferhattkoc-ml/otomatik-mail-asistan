@@ -15,11 +15,13 @@ from typing import Callable
 import secrets
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..handoff import give_back, take_over
 from ..mailbox import MailboxConfig, check_mailbox
+from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
 from ..health import WorkerStatus
 from ..mailqueue import MailQueue
 from ..notifications import Notifier, validate_webhook_url
@@ -104,6 +106,16 @@ class MailboxBody(BaseModel):
     company_name: str = Field(default="", max_length=100)  # cevaplarda "Firma adı" olarak geçer
 
 
+class OAuthBody(BaseModel):
+    provider: str = Field(max_length=20)
+    client_id: str = Field(max_length=300)
+    client_secret: str = Field(default="", max_length=500)  # boşsa kayıtlı sır korunur
+    tenant: str = Field(default="organizations", max_length=100)
+    public_url: str = Field(max_length=300)
+    username: str = Field(max_length=254)                    # bağlanacak posta kutusunun adresi
+    company_name: str = Field(default="", max_length=100)
+
+
 class WebhookBody(BaseModel):
     url: str = Field(max_length=512)
 
@@ -136,6 +148,7 @@ def create_app(
     catalog: ManagedCatalog | None = None,
     master_key: str | None = None,
     provider_transport: Transport | None = None,
+    oauth_transport: Transport | None = None,
     mailbox_imap=None,
     mailbox_smtp=None,
     environ: dict[str, str] | None = None,
@@ -514,6 +527,9 @@ def create_app(
                            "key_set": keys[p.id].is_set, "key_last4": keys[p.id].last4} for p in available_providers()],
             "secrets": {"ready": settings.secrets_ready, "problem": settings.problem},
             "company_name": settings.get("company_name", ""),
+            "oauth": {"providers": [{"id": p.id, "label": p.label} for p in PROVIDERS.values()],
+                      "values": settings.oauth_values(), "connected": settings.oauth_connected(),
+                      "client_secret_set": settings.oauth_secret_set()},
             "mailbox": {"values": settings.mailbox_values(), "password_set": settings.mailbox_password_set(),
                         "last": settings.get("mailbox_last", "")},
             "webhook": {"set": bool(settings.webhook_host()), "host": settings.webhook_host(),
@@ -566,6 +582,64 @@ def create_app(
         audit.add(clock(), user, "settings.mailbox", body.imap_host, "", "kaydedildi")  # parola yazılmaz
         return _settings_view()
 
+    oauth_states = OAuthStates(conn)
+
+    @app.put("/api/settings/oauth")
+    def set_oauth(body: OAuthBody, user: str = Depends(admin_guard)) -> dict:
+        _secrets_guard(lambda: settings.set_oauth(provider=body.provider, client_id=body.client_id, client_secret=body.client_secret or None,
+                                                  tenant=body.tenant, public_url=body.public_url, username=body.username))
+        if body.company_name.strip():
+            settings.put("company_name", body.company_name.strip())
+        audit.add(clock(), user, "settings.oauth", body.provider, "", "ayarlandı")  # sır ve jeton yazılmaz
+        return _settings_view()
+
+    @app.post("/api/oauth/start")
+    def oauth_start(user: str = Depends(admin_guard)) -> dict:
+        """İzin sayfasının adresini döner; panel tarayıcıyı oraya yönlendirir. Dönüşte `/api/oauth/callback` çalışır."""
+        oauth = settings.oauth_values()
+        if not oauth or not settings.oauth_secret_set():
+            raise HTTPException(409, "önce OAuth ayarlarını kaydedin")
+        provider = PROVIDERS[oauth["provider"]]
+        verifier, challenge = pkce_pair()
+        state = oauth_states.create(user, provider.id, verifier, clock())
+        mailbox = settings.mailbox_values() or {}
+        url = authorization_url(provider, client_id=oauth["client_id"], redirect_uri=oauth["public_url"] + "/api/oauth/callback",
+                                state=state, challenge=challenge, tenant=oauth.get("tenant", "organizations"),
+                                login_hint=str(mailbox.get("username", "")))
+        return {"url": url}
+
+    @app.get("/api/oauth/callback", include_in_schema=False)
+    def oauth_callback(state: str = "", code: str = "", error: str = "") -> HTMLResponse:
+        """Sağlayıcıdan dönüş. Çerez gelmez (SameSite=Strict); kimlik `state` ile doğrulanır, tek kullanımlıktır."""
+        oauth = settings.oauth_values()
+        base = (oauth or {}).get("public_url", "")
+
+        def back(result: str) -> HTMLResponse:
+            # Doğrudan yönlendirme yerine ara sayfa: sağlayıcıdan gelen zincirde SameSite=Strict çerez gitmez, bu sayfadan
+            # yapılan yönlendirme kendi sitemizden başladığı için oturum çerezi gider ve kullanıcı giriş ekranına düşmez.
+            target = f"{base}/ayarlar?oauth={result}"
+            return HTMLResponse(f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={target}">'
+                                f'<title>Yönlendiriliyor</title><a href="{target}">Devam</a>',
+                                headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+        pending = oauth_states.consume(state, clock()) if state else None
+        if pending is None or not oauth or not base:
+            raise HTTPException(400, "geçersiz veya süresi dolmuş bağlantı isteği")
+        if error or not code:
+            audit.add(clock(), pending.user, "settings.oauth_connect", pending.provider, "", "reddedildi")
+            return back("red")
+        client = settings.oauth_client(oauth_transport)
+        try:
+            tokens = client.exchange_code(code, pending.verifier, base + "/api/oauth/callback") if client else None
+        except OAuthError:
+            tokens = None
+        if tokens is None or not tokens.refresh_token:
+            audit.add(clock(), pending.user, "settings.oauth_connect", pending.provider, "", "başarısız")
+            return back("hata")
+        settings.set_oauth_refresh(tokens.refresh_token)
+        audit.add(clock(), pending.user, "settings.oauth_connect", pending.provider, "", "bağlandı")
+        return back("tamam")
+
     @app.delete("/api/settings/mailbox")
     def delete_mailbox(user: str = Depends(admin_guard)) -> dict:
         if not settings.delete_mailbox():
@@ -576,7 +650,7 @@ def create_app(
     @app.post("/api/settings/mailbox/test")
     def test_mailbox(user: str = Depends(admin_guard)) -> dict:
         """IMAP ve SMTP'de oturum açar; mail okumaz, göndermez."""
-        config = _secrets_guard(settings.mailbox_config)
+        config = _secrets_guard(lambda: settings.mailbox_config(oauth_transport=oauth_transport, clock=clock))
         if config is None:
             raise HTTPException(409, "mail kutusu bilgileri girilmemiş")
         kwargs = {"imap": mailbox_imap, "smtp": mailbox_smtp} if mailbox_imap and mailbox_smtp else {}

@@ -173,6 +173,8 @@ class SettingsStore:
             raise ValueError("parola gerekli")
         MailboxConfig(password=pw, **known)  # doğrulama; hata ValueError olarak çıkar
         self.put("mailbox", json.dumps(known, ensure_ascii=False))
+        self.conn.execute("DELETE FROM app_setting WHERE key='oauth'")  # parola kipine geçildi
+        self.conn.execute("DELETE FROM app_secret WHERE name IN ('oauth_refresh','oauth_client_secret')")
         if password:
             self.conn.execute(
                 "INSERT INTO app_secret(name, ciphertext, last4) VALUES ('mailbox_password',?,'') "
@@ -194,15 +196,110 @@ class SettingsStore:
         raw = self.get("mailbox", "")
         return json.loads(raw) if raw else None
 
-    def mailbox_config(self):
-        """Çalıştırıcının kullanacağı tam yapılandırma; ayar veya parola yoksa None."""
+    def mailbox_config(self, *, oauth_transport=None, clock=None):
+        """Çalıştırıcının kullanacağı tam yapılandırma; ayar veya kimlik bilgisi (parola ya da OAuth bağlantısı) yoksa None."""
+        from datetime import datetime, timezone
+
         from .mailbox import MailboxConfig
 
-        values, pw = self.mailbox_values(), self._mailbox_password()
-        return MailboxConfig(password=pw, **values) if values and pw else None
+        values = self.mailbox_values()
+        if not values:
+            return None
+        oauth = self.oauth_values()
+        if oauth:  # OAuth kipi: parola yok, her oturumda taze erişim jetonu
+            refresh, secret = self._secret("oauth_refresh"), self._secret("oauth_client_secret")
+            if not (refresh and secret):
+                return None
+            from .oauth import OAuthClient, PROVIDERS, TokenProvider
+
+            client = OAuthClient(PROVIDERS[oauth["provider"]], oauth["client_id"], secret, oauth.get("tenant", "organizations"),
+                                 oauth_transport)
+            provider = TokenProvider(client, refresh, on_new_refresh=self.set_oauth_refresh,
+                                     clock=clock or (lambda: datetime.now(timezone.utc)))
+            return MailboxConfig(password="", token_provider=provider, **values)
+        pw = self._mailbox_password()
+        return MailboxConfig(password=pw, **values) if pw else None
+
+    # --- OAuth bağlantısı (Gmail / Microsoft 365) --------------------------------
+
+    def _secret(self, name: str) -> str | None:
+        row = self.conn.execute("SELECT ciphertext FROM app_secret WHERE name=?", (name,)).fetchone()
+        if row is None:
+            return None
+        try:
+            return self._need().decrypt(bytes(row["ciphertext"])).decode("utf-8")
+        except InvalidToken as exc:
+            raise SecretsUnavailable("kayıtlı OAuth bilgisi çözülemedi") from exc
+
+    def _put_secret(self, name: str, value: str) -> None:
+        self.conn.execute(
+            "INSERT INTO app_secret(name, ciphertext, last4) VALUES (?,?,'') "
+            "ON CONFLICT(name) DO UPDATE SET ciphertext=excluded.ciphertext", (name, self._need().encrypt(value.encode("utf-8"))))
+
+    def oauth_values(self) -> dict[str, str] | None:
+        import json
+
+        raw = self.get("oauth", "")
+        return json.loads(raw) if raw else None
+
+    def set_oauth(self, *, provider: str, client_id: str, client_secret: str | None, tenant: str, public_url: str, username: str) -> None:
+        """OAuth ayarlarını kaydeder (kimlik doğrulanıncaya kadar bağlı sayılmaz). Mail kutusu sunucuları sağlayıcıdan gelir."""
+        import json
+
+        from .mailbox import MailboxConfig
+        from .oauth import PROVIDERS, validate_public_url, validate_tenant
+
+        self._need()
+        if provider not in PROVIDERS:
+            raise ValueError("bilinmeyen sağlayıcı")
+        info = PROVIDERS[provider]
+        client_id = client_id.strip()
+        if not (8 <= len(client_id) <= 300) or any(c.isspace() for c in client_id):
+            raise ValueError("istemci kimliği (client id) geçersiz görünüyor")
+        secret = client_secret or self._secret("oauth_client_secret")
+        if not secret or len(secret) > 500:
+            raise ValueError("istemci sırrı (client secret) gerekli")
+        values = {"imap_host": info.imap_host, "smtp_host": info.smtp_host, "smtp_port": info.smtp_port, "username": username.strip()}
+        MailboxConfig(password="x", **values)  # doğrulama
+        self.put("oauth", json.dumps({"provider": provider, "client_id": client_id, "tenant": validate_tenant(tenant),
+                                      "public_url": validate_public_url(public_url)}))
+        self.put("mailbox", json.dumps(values))
+        if client_secret:
+            self._put_secret("oauth_client_secret", client_secret)
+        self.conn.execute("DELETE FROM app_secret WHERE name IN ('oauth_refresh','mailbox_password')")  # yeni ayar: yeniden bağlanılır
+
+    def set_oauth_refresh(self, token: str) -> None:
+        self._put_secret("oauth_refresh", token)
+
+    def oauth_connected(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='oauth_refresh'").fetchone() is not None
+
+    def oauth_secret_set(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='oauth_client_secret'").fetchone() is not None
+
+    def oauth_client(self, transport=None):
+        """Yetkilendirme kodu değişimi için istemci; ayar yoksa None."""
+        from .oauth import OAuthClient, PROVIDERS
+
+        oauth, secret = self.oauth_values(), self._secret("oauth_client_secret")
+        if not oauth or not secret:
+            return None
+        return OAuthClient(PROVIDERS[oauth["provider"]], oauth["client_id"], secret, oauth.get("tenant", "organizations"), transport)
+
+    def credentials_fingerprint(self) -> str:
+        """Kayıtlı mail kimlik bilgisi değişti mi (yeniden bağlanma, parola değişimi) — önbelleği geçersiz kılmak için."""
+        import hashlib
+
+        rows = self.conn.execute("SELECT ciphertext FROM app_secret WHERE name IN ('oauth_refresh','mailbox_password','oauth_client_secret') ORDER BY name").fetchall()
+        return hashlib.sha256(b"".join(bytes(r[0]) for r in rows)).hexdigest()[:16]
+
+    def delete_oauth(self) -> bool:
+        self.conn.execute("DELETE FROM app_secret WHERE name IN ('oauth_refresh','oauth_client_secret')")
+        self.conn.execute("DELETE FROM app_setting WHERE key='mailbox'")
+        return bool(self.conn.execute("DELETE FROM app_setting WHERE key='oauth'").rowcount)
 
     def mailbox_password_set(self) -> bool:
-        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='mailbox_password'").fetchone() is not None
+        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='mailbox_password'").fetchone() is not None or self.oauth_connected()
 
     def delete_mailbox(self) -> bool:
         self.conn.execute("DELETE FROM app_secret WHERE name='mailbox_password'")

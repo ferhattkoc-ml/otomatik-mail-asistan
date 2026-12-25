@@ -19,7 +19,13 @@ export default function SettingsPage() {
       else setError("Ayarlar alınamadı.");
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const r = new URLSearchParams(window.location.search).get("oauth");  // sağlayıcıdan dönüş sonucu
+    if (r === "tamam") setMessage("Bağlandı. Şimdi \"Bağlantıyı dene\" ile doğrulayın.");
+    else if (r === "red") setError("İzin verilmedi, bağlantı kurulmadı.");
+    else if (r === "hata") setError("Sağlayıcıyla bağlantı kurulamadı. İstemci kimliği/sırrı ve yönlendirme adresini kontrol edip yeniden deneyin.");
+  }, [load]);
 
   async function run(action: () => Promise<unknown>, done: string) {
     setBusy(true); setError(""); setMessage("");
@@ -111,6 +117,50 @@ export default function SettingsPage() {
         <p className="hint">
           Bağlantı yalnız şifreli kurulur (TLS/STARTTLS). Gmail ve Microsoft 365 için uygulama şifresi gerekir; OAuth ile bağlantı ayrı bir adımdır.
           Deneme yalnız oturum açar, mail okumaz ve göndermez. Kutudaki kendi gönderdiğiniz mailler işlenmez.
+        </p>
+      </form>
+
+      <h3>Gmail veya Microsoft 365 ile bağlan (OAuth)</h3>
+      <form className="card" onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        void run(() => send("PUT", "/api/settings/oauth", Object.fromEntries(f.entries())), "OAuth ayarları kaydedildi. Şimdi \"İzin ver ve bağlan\" deyin.");
+      }}>
+        <div className="formgrid">
+          <div className="field"><label htmlFor="o_provider">Sağlayıcı</label>
+            <select id="o_provider" name="provider" defaultValue={s.oauth.values?.provider ?? "google"}>
+              {s.oauth.providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select></div>
+          <div className="field"><label htmlFor="o_user">Posta kutusu adresi</label>
+            <input id="o_user" name="username" defaultValue={String(s.mailbox.values?.username ?? "")} placeholder="satis@firma.com" required /></div>
+          <div className="field"><label htmlFor="o_client">İstemci kimliği (client id)</label>
+            <input id="o_client" name="client_id" autoComplete="off" defaultValue={s.oauth.values?.client_id ?? ""} required /></div>
+          <div className="field"><label htmlFor="o_secret">İstemci sırrı (client secret)</label>
+            <input id="o_secret" name="client_secret" type="password" autoComplete="new-password" required={!s.oauth.client_secret_set}
+                   placeholder={s.oauth.client_secret_set ? "kayıtlı, değiştirmek için yazın" : ""} /></div>
+          <div className="field"><label htmlFor="o_tenant">Microsoft kiracı kimliği (boşsa organizations)</label>
+            <input id="o_tenant" name="tenant" defaultValue={s.oauth.values?.tenant ?? ""} placeholder="contoso.onmicrosoft.com" /></div>
+          <div className="field"><label htmlFor="o_url">Bu panelin dışarıdan adresi</label>
+            <input id="o_url" name="public_url" defaultValue={s.oauth.values?.public_url ?? ""} placeholder="https://panel.firma.com" required /></div>
+          <input type="hidden" name="company_name" value={s.company_name} />
+        </div>
+        <div className="actions">
+          <button className="primary" type="submit" disabled={busy || !s.secrets.ready}>Kaydet</button>
+          {s.oauth.values && (
+            <button type="button" disabled={busy} onClick={async () => {
+              setBusy(true); setError("");
+              try { const r = await send<{ url: string }>("POST", "/api/oauth/start", {}); window.location.href = r.url; }
+              catch { setError("Bağlantı başlatılamadı."); setBusy(false); }
+            }}>{s.oauth.connected ? "Yeniden bağlan" : "İzin ver ve bağlan"}</button>
+          )}
+          {s.oauth.connected && <span className="badge">bağlı</span>}
+        </div>
+        <p className="hint">
+          Sağlayıcının geliştirici konsolunda (Google Cloud veya Microsoft Entra) bir uygulama oluşturup yönlendirme adresi olarak
+          <code> {(s.oauth.values?.public_url ?? "https://panel.firma.com")}/api/oauth/callback </code> girin.
+          Google için "https://mail.google.com/" kapsamı, Microsoft için IMAP.AccessAsUser.All ve SMTP.Send izinleri gerekir;
+          Microsoft 365'te kutu için "Authenticated SMTP" açık olmalı. Parola kaydedilmez; yenileme jetonu şifreli saklanır.
+          Bağlandıktan sonra yukarıdaki "Bağlantıyı dene" ile doğrulayın.
         </p>
       </form>
 
