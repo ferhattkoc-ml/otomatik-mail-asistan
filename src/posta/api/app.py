@@ -19,6 +19,7 @@ from ..mailqueue import MailQueue
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..request import RequestStatus
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
+from .audit import AuditLog
 from .auth import AdminAuth, AuthError, LockedOut
 
 COOKIE = "posta_session"
@@ -51,6 +52,7 @@ def create_app(
 ) -> FastAPI:
     """`conn`: iş verisi; `auth_conn`: kimlik verisi (verilmezse aynı dosyada, ayrı tablolarda)."""
     auth = AdminAuth(auth_conn or conn)
+    audit = AuditLog(conn)
     requests_store, convs, outbox, queue = (SqliteRequestStore(conn), SqliteConversationStore(conn),
                                             Outbox(conn), MailQueue(conn))
     app = FastAPI(title="Posta Asistan API", version="0.1.0", docs_url=None, redoc_url=None,
@@ -110,12 +112,40 @@ def create_app(
         return found
 
     @app.put("/api/requests/{key:path}/status")
-    def set_request_status(key: str, body: StatusBody, _: str = Depends(csrf_guard)) -> dict:
-        try:
-            requests_store.set_status(key, body.status, clock())
-        except KeyError:
+    def set_request_status(key: str, body: StatusBody, user: str = Depends(csrf_guard)) -> dict:
+        before = requests_store.get(key)
+        if before is None:
             raise HTTPException(404, "talep bulunamadı")
+        requests_store.set_status(key, body.status, clock())
+        audit.add(clock(), user, "request.status", key, str(before["status"]), body.status.value)
         return requests_store.get(key) or {}
+
+    def _outbox_action(entry_id: int, action: str, user: str, allowed_kind: OutboxKind, run) -> dict:
+        entry = outbox.get(entry_id)
+        if entry is None:
+            raise HTTPException(404, "kayıt bulunamadı")
+        if entry.kind is not allowed_kind or entry.status is not OutboxStatus.PENDING or not run(entry_id, clock()):
+            raise HTTPException(409, "bu kayıt şu an bu işleme uygun değil")
+        audit.add(clock(), user, action, f"outbox:{entry_id}", f"{entry.kind.value}/{entry.status.value}")
+        return _outbox_dict(outbox.get(entry_id))  # type: ignore[arg-type]
+
+    @app.post("/api/outbox/{entry_id}/approve")
+    def approve_draft(entry_id: int, user: str = Depends(csrf_guard)) -> dict:
+        """Taslağı onaylar; kuyruk işçisi (runner) bir sonraki turda gönderir."""
+        return _outbox_action(entry_id, "outbox.approve", user, OutboxKind.DRAFT, outbox.approve)
+
+    @app.post("/api/outbox/{entry_id}/discard")
+    def discard_draft(entry_id: int, user: str = Depends(csrf_guard)) -> dict:
+        return _outbox_action(entry_id, "outbox.discard", user, OutboxKind.DRAFT, outbox.discard)
+
+    @app.post("/api/outbox/{entry_id}/cancel")
+    def cancel_auto(entry_id: int, user: str = Depends(csrf_guard)) -> dict:
+        """Gönderim zamanı gelmemiş otomatik cevabı iptal eder."""
+        return _outbox_action(entry_id, "outbox.cancel", user, OutboxKind.AUTO, outbox.cancel)
+
+    @app.get("/api/audit")
+    def audit_log(limit: int = 50, _: str = Depends(current_user)) -> list[dict]:
+        return audit.recent(limit)
 
     @app.get("/api/conversations/{key:path}")
     def get_conversation(key: str, _: str = Depends(current_user)) -> dict:

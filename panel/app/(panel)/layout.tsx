@@ -9,6 +9,7 @@ import { api, Unauthorized } from "@/lib/api";
 const NAV = [
   { href: "/", label: "Bugün" },
   { href: "/talepler", label: "Talepler" },
+  { href: "/kuyruk", label: "Kuyruk" },
 ];
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {

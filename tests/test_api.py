@@ -213,3 +213,54 @@ def test_csrf_token_belongs_to_session(env):
     client.post("/api/logout")
     login(client)
     assert client.get("/api/me").json()["csrf_token"] != first
+
+
+# --- giden kutusu eylemleri ve denetim kaydı ----------------------------------------
+
+
+def _mail(mid="<m@x>"):
+    return OutgoingMail(to="a@x.com", subject="Konu", body="Merhaba", headers={"Auto-Submitted": "auto-replied"},
+                        message_id=mid)
+
+
+def test_approve_and_discard_draft_with_audit(env):
+    conn, _, client = env
+    box = Outbox(conn)
+    d1 = box.add_draft(_mail("<1@x>"), T0, ["neden"], conv_key="k")
+    d2 = box.add_draft(_mail("<2@x>"), T0, ["neden"], conv_key="k")
+    login(client)
+    h = _csrf(client)
+    assert client.post(f"/api/outbox/{d1}/approve").status_code == 403           # CSRF'siz
+    ok = client.post(f"/api/outbox/{d1}/approve", headers=h)
+    assert ok.status_code == 200 and ok.json()["kind"] == "auto"
+    assert client.post(f"/api/outbox/{d1}/approve", headers=h).status_code == 409  # artık taslak değil
+    assert client.post(f"/api/outbox/{d2}/discard", headers=h).json()["status"] == "cancelled"
+    actions = [(a["action"], a["actor"]) for a in client.get("/api/audit").json()]
+    assert ("outbox.approve", "yonetici") in actions and ("outbox.discard", "yonetici") in actions
+
+
+def test_cancel_only_pending_auto(env):
+    conn, _, client = env
+    box = Outbox(conn)
+    auto = box.add_auto(_mail("<a@x>"), T0, 180, conv_key="k")
+    draft = box.add_draft(_mail("<d@x>"), T0, ["n"], conv_key="k")
+    login(client)
+    h = _csrf(client)
+    assert client.post(f"/api/outbox/{draft}/cancel", headers=h).status_code == 409
+    assert client.post(f"/api/outbox/{auto}/cancel", headers=h).json()["status"] == "cancelled"
+    assert client.post("/api/outbox/999/cancel", headers=h).status_code == 404
+
+
+def test_status_change_is_audited_without_customer_content(env):
+    conn, _, client = env
+    _save_request(conn)
+    login(client)
+    client.put("/api/requests/<k1@x>/status", json={"status": "kapandi"}, headers=_csrf(client))
+    row = client.get("/api/audit").json()[0]
+    assert (row["action"], row["old"], row["new"]) == ("request.status", "yeni", "kapandi")
+    assert "a@x.com" not in str(row) and "Ali" not in str(row)
+
+
+def test_audit_needs_login(env):
+    _, _, client = env
+    assert client.get("/api/audit").status_code == 401

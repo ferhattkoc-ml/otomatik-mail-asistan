@@ -23,6 +23,7 @@ export type RequestRow = {
 
 export type OutboxRow = {
   id: number;
+  body: string;
   kind: "auto" | "draft";
   status: string;
   to: string;
@@ -32,6 +33,8 @@ export type OutboxRow = {
   attempts: number;
   last_error: string;
 };
+
+export type AuditRow = { id: number; at: number; actor: string; action: string; target: string; old: string; new: string };
 
 export class Unauthorized extends Error {}
 
