@@ -1,0 +1,13 @@
+{
+  "message_id": "<06_sikayet@ornek.test>",
+  "sender": "elif.sahin@musteri-f.com",
+  "sender_name": "Elif Şahin",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Siparişim",
+  "text": "Geçen ay verdiğim sipariş hâlâ gelmedi. Çok memnuniyetsizim, hemen dönüş yapın.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "message_id": "<04_katalogda_yok@ornek.test>",
+  "sender": "zeynep.arslan@musteri-d.com",
+  "sender_name": "Zeynep Arslan",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Cıvata",
+  "text": "Merhaba, 12 mm çapında 100 mm boyunda cıvatanız var mı?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

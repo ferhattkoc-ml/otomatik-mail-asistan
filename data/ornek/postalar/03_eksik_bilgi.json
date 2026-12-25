@@ -1,0 +1,13 @@
+{
+  "message_id": "<03_eksik_bilgi@ornek.test>",
+  "sender": "mehmet.kaya@musteri-c.com",
+  "sender_name": "Mehmet Kaya",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Vida",
+  "text": "Merhaba, 3 mm vida lazım. Var mı?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

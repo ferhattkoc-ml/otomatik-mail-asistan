@@ -1,0 +1,13 @@
+{
+  "message_id": "<02_fiyat_ve_adet_teklif@ornek.test>",
+  "sender": "ayse.demir@musteri-b.com",
+  "sender_name": "Ayşe Demir",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Teklif",
+  "text": "Merhaba,\n200 adet 3 mm 16 mm paslanmaz vida için birim fiyat ve toplam tutar öğrenebilir miyim? Teklif rica ediyorum.\n\nSaygılarımla,\nAyşe Demir\n0532 123 45 67",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

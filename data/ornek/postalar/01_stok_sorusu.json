@@ -1,0 +1,13 @@
+{
+  "message_id": "<01_stok_sorusu@ornek.test>",
+  "sender": "ali.yilmaz@musteri-a.com",
+  "sender_name": "Ali Yılmaz",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Stok",
+  "text": "Merhaba,\n3 mm çapında 16 mm boyunda paslanmaz vidanız var mı?\nTeşekkürler.\nAli Yılmaz",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

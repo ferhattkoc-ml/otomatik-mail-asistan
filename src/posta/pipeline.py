@@ -177,7 +177,7 @@ class Pipeline:
 
         # --- gönderim kararı, sonra görüşme/talep güncellemesi -------------------
         decision_ = self._decide(intent=u.intent, waited=waited_seconds, sender_ok=auth.auto_send_allowed,
-                                 recipient=email.sender, now=now)
+                                 recipient=email.sender, now=now, static=u.intent is Intent.COMPLAINT)
         has_items = bool(query and any(r.status is not ItemStatus.NEEDS_INFO for r in query.items))
         stage = advance(conv, email, u.intent, settings=cfg.conversation, contact=contact,
                         replied=decision_.action is SendAction.SEND, has_items=has_items)

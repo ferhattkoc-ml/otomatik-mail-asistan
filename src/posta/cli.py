@@ -1,0 +1,137 @@
+"""Komut satırı. `posta demo`: simülatör gelen kutusuyla tüm akışı gösterir.
+
+Varsayılan mod kayıtlı model yanıtlarını oynatır: API anahtarı ve maliyet yok, her çalıştırmada
+aynı sonuç. `--canli` gerçek sağlayıcıyı çağırır (anahtar ortam değişkeninden okunur:
+ANTHROPIC_API_KEY, OPENAI_API_KEY veya GEMINI_API_KEY); `--kaydet dosya` canlı yanıtları
+kayda ekler. Demo saati sabittir (`--tarih`), çünkü örnek katalog belirli bir tarihte güncellendi.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .catalog_source import SqliteCatalog
+from .compose import ReplySettings
+from .db import connect
+from .limits import RateLimiter
+from .mail_io import SimulatedMailbox
+from .mailqueue import MailQueue
+from .model_client import ModelClient, RecordingClient, ReplayClient
+from .models import Email
+from .outbox import Outbox, OutboxKind
+from .pipeline import Pipeline, PipelineConfig
+from .profile import load_profile
+from .providers import ProviderConfig, make_client
+from .runner import Runner
+from .store import SqliteConversationStore, SqliteRequestStore
+from .templates import load_templates
+
+ROOT = Path(__file__).resolve().parents[2]
+DEMO_DATE = "2026-12-20"
+COMPANY = "Örnek Bağlantı Elemanları A.Ş."
+ENV_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+
+
+def _load_mails(directory: Path) -> list[Email]:
+    files = sorted(directory.glob("*.json"))
+    if not files:
+        raise SystemExit(f"{directory}: örnek mail bulunamadı")
+    return [Email.model_validate_json(f.read_text(encoding="utf-8")) for f in files]
+
+
+def _client(args: argparse.Namespace) -> ModelClient:
+    if args.canli:
+        key = os.environ.get(ENV_KEYS[args.saglayici], "")
+        if not key:
+            raise SystemExit(f"{ENV_KEYS[args.saglayici]} ortam değişkeni boş; canlı mod için gerekli")
+        from .providers import available_providers
+        default_model = next(p.default_model for p in available_providers() if p.id == args.saglayici)
+        client: ModelClient = make_client(ProviderConfig(args.saglayici, args.model or default_model, key))
+        return RecordingClient(client, Path(args.kaydet)) if args.kaydet else client
+    record = Path(args.kayit)
+    if not record.exists():
+        raise SystemExit(f"{record}: kayıt dosyası yok (canlı mod için --canli ile ve --kaydet ile üretin)")
+    return ReplayClient.from_file(record)
+
+
+def _indent(text: str) -> str:
+    return "\n".join("    " + line if line else "" for line in text.splitlines())
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    profile = load_profile(Path(args.profil))
+    templates = load_templates(Path(args.sablon))
+    mails = _load_mails(Path(args.postalar))
+    try:
+        now = datetime.fromisoformat(args.tarih).replace(hour=12, tzinfo=timezone.utc)
+    except ValueError:
+        raise SystemExit(f"--tarih geçersiz: {args.tarih!r} (YYYY-AA-GG)") from None
+
+    conn = connect()
+    box = SimulatedMailbox()
+    outbox = Outbox(conn)
+    config = PipelineConfig(domain="ornek-firma.com", own_addresses=("destek@ornek-firma.com",),
+                            reply=ReplySettings(COMPANY), polish=not args.cilasiz)
+    pipeline = Pipeline(profile, templates, SqliteCatalog.from_profile(profile), _client(args),
+                        conversations=SqliteConversationStore(conn), requests=SqliteRequestStore(conn),
+                        outbox=outbox, limiter=RateLimiter(conn), config=config)
+    runner = Runner(pipeline, MailQueue(conn), box, box)
+
+    for m in mails:
+        box.deliver(m)
+    first = runner.run_once(now)
+    second = runner.run_once(now + timedelta(seconds=config.send.delay_seconds + 1))
+
+    entries = {e.conv_key: e for e in outbox.list()}
+    print(f"Posta Asistan demo | {len(mails)} mail | profil: {Path(args.profil).stem}\n")
+    for m in mails:
+        print("=" * 72)
+        print(f"GELEN  {m.sender_name or m.sender}: {m.subject}")
+        print(_indent(m.text))
+        entry = entries.get(m.message_id.strip().lower())
+        if entry is None:
+            print("\nASİSTAN  cevap yok (ön eleme veya sessizlik)")
+            continue
+        kind = "otomatik gönderildi" if entry.kind is OutboxKind.AUTO else "TASLAK (insan onayı bekliyor)"
+        why = f" | neden: {'; '.join(entry.reasons)}" if entry.reasons else ""
+        print(f"\nASİSTAN  {kind}{why}")
+        print(_indent(entry.mail.body))
+    print("=" * 72)
+    requests = pipeline.requests.list()
+    print(f"\nTalep kartları: {len(requests)}")
+    for r in requests:
+        c = r["contact"]
+        print(f"  {c['name']} <{c['email']}> | genel toplam: {r['grand_total'] or '-'}")
+        for ln in r["lines"]:
+            print(f"    - {ln['description']} ({ln['code'] or 'çözülmedi'}) x {ln['quantity']} = {ln['total'] or '-'}")
+    print(f"\nGönderilen: {len(box.sent)} | taslak: {len(outbox.drafts())} | "
+          f"kuyruk: {runner.queue.counts()} | tur 1: {first.results}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="posta", description="Katalog destekli e-posta asistanı")
+    sub = parser.add_subparsers(dest="komut", required=True)
+    d = sub.add_parser("demo", help="simülatör gelen kutusuyla örnek mailleri baştan sona işler")
+    d.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    d.add_argument("--sablon", default=str(ROOT / "templates" / "tr.yaml"))
+    d.add_argument("--postalar", default=str(ROOT / "data" / "ornek" / "postalar"))
+    d.add_argument("--kayit", default=str(ROOT / "data" / "ornek" / "model_yanitlari.jsonl"),
+                   help="oynatılacak kayıtlı model yanıtları")
+    d.add_argument("--tarih", default=DEMO_DATE, help="demo saati (örnek katalog bu tarihe göre güncel)")
+    d.add_argument("--cilasiz", action="store_true", help="üslup cilasını kapat (yalnız şablonlu cevap)")
+    d.add_argument("--canli", action="store_true", help="gerçek sağlayıcıyı çağır (anahtar ortam değişkeninden)")
+    d.add_argument("--saglayici", choices=sorted(ENV_KEYS), default="anthropic")
+    d.add_argument("--model", default="")
+    d.add_argument("--kaydet", default="", help="canlı yanıtları bu JSONL dosyasına ekle")
+    d.set_defaults(func=cmd_demo)
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

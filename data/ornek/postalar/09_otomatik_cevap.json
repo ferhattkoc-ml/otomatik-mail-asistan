@@ -1,0 +1,14 @@
+{
+  "message_id": "<09_otomatik_cevap@ornek.test>",
+  "sender": "ofis@musteri-i.com",
+  "sender_name": "Ofis",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Otomatik yanıt: Ofis dışındayım",
+  "text": "Şu an ofis dışındayım, 3 Ocak'ta döneceğim.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass",
+    "Auto-Submitted": "auto-replied"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "message_id": "<05_cok_kalem@ornek.test>",
+  "sender": "can.ozturk@musteri-e.com",
+  "sender_name": "Can Öztürk",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Sipariş öncesi bilgi",
+  "text": "Merhaba,\n1) 2 mm 10 mm çelik vida\n2) 6 mm çelik somun\nher birinden 1000 adet lazım. Fiyatları da yazar mısınız?\nCan Öztürk",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

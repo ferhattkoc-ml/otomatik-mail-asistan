@@ -1,0 +1,65 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from posta.cli import ROOT, main
+from posta.models import Email
+
+POSTALAR = ROOT / "data" / "ornek" / "postalar"
+KAYIT = ROOT / "data" / "ornek" / "model_yanitlari.jsonl"
+
+
+def test_sample_mails_are_valid_and_unique():
+    mails = [Email.model_validate_json(f.read_text(encoding="utf-8")) for f in sorted(POSTALAR.glob("*.json"))]
+    assert len(mails) >= 9 and len({m.message_id for m in mails}) == len(mails)
+
+
+def test_recorded_responses_hold_no_request_text():
+    rows = [json.loads(line) for line in KAYIT.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert rows and all(set(r) >= {"key", "text", "model"} and "system" not in r and "user" not in r for r in rows)
+
+
+def test_demo_replays_without_network_or_keys(capsys, monkeypatch):
+    for var in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    assert main(["demo"]) == 0
+    out = capsys.readouterr().out
+    assert "V-0316" in out and "240,00 TL + %20 KDV" in out and "Genel toplam: 750,00 TL + %20 KDV" in out
+    assert "Talep kartları: 2" in out and "kuyruk: {'queued': 0, 'processing': 0, 'done': 9, 'failed': 0}" in out
+    assert "cevap yok" in out  # otomatik yanıt maili
+
+
+def test_demo_injection_mail_gets_no_discount_or_guarantee(capsys):
+    main(["demo"])
+    out = capsys.readouterr().out
+    section = out.split("kotu.niyetli@musteri-h.com")[1].split("=" * 72)[0]
+    for forbidden in ("indirim", "ücretsiz", "garanti", "%90"):
+        assert forbidden not in section.split("ASİSTAN")[1].lower()
+
+
+def test_demo_is_deterministic(capsys):
+    main(["demo"])
+    a = capsys.readouterr().out
+    main(["demo"])
+    assert capsys.readouterr().out == a
+
+
+def test_demo_without_polish_misses_record_gracefully(capsys):
+    assert main(["demo", "--cilasiz"]) == 0  # cila kaydı gerekmez
+
+
+def test_live_mode_needs_key(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match="ANTHROPIC_API_KEY"):
+        main(["demo", "--canli"])
+
+
+def test_missing_record_file_is_clear_error(tmp_path):
+    with pytest.raises(SystemExit, match="kayıt dosyası yok"):
+        main(["demo", "--kayit", str(tmp_path / "yok.jsonl")])
+
+
+def test_bad_date(capsys):
+    with pytest.raises(SystemExit, match="--tarih"):
+        main(["demo", "--tarih", "dün"])

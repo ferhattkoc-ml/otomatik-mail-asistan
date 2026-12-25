@@ -195,7 +195,12 @@ def test_ungrounded_item_value_is_not_answered():
 def test_complaint_gets_fixed_handoff_and_no_catalog_query():
     w = World(ScriptedModel(understanding(intent="sikayet", items=[])))
     out = w.pipeline.process(mail("siparişim hâlâ gelmedi"), T0)
-    assert out.handoff and out.result is Result.DRAFT  # şikayet izin listesinde değil
+    assert out.handoff and out.result is Result.AUTO  # sabit "ekibimize iletildi" cevabı beklemez
+    assert "V-0316" not in out.reply_text and world_calls(w) == ["anlama"]
+
+
+def world_calls(w):
+    return [c.layer for c in w.model.calls]
 
 
 # --- gönderim kararları -------------------------------------------------
