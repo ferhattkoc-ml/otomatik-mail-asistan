@@ -5,8 +5,8 @@
   "recipients": [
     "destek@ornek-firma.com"
   ],
-  "subject": "Adetli",
-  "text": "Merhaba,\nClio ön panjur sporu yerine Fiat Egea panjur sporundan 4 adet almak istiyorum, toplam fiyat nedir?",
+  "subject": "Paspas",
+  "text": "Merhaba,\nFiat Egea paspastan 4 adet almak istiyorum. Toplam fiyat nedir?",
   "headers": {
     "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
   }

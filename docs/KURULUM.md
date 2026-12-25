@@ -23,7 +23,7 @@ Panel: http://127.0.0.1:3000 · `yonetici` ve `.env`'deki parola ile girin. `POS
 ### Sektör seçimi
 
 Sektör bir profil dosyasıdır (`profiles/*.yaml`). `.env`'de `POSTA_PROFIL` ile kısa adını yazın (varsayılan `vida`); elle kurulumda `posta sunucu --profil oto_yedek_parca` gibi. Hazır olanları görmek için `posta profiller`.
-Katalog, panelde "Ürün ekle" formu ve müşteriye sorulacak sorular seçilen profile göre kurulur. Demo verisi (`POSTA_DEMO=1`) yalnız örnek mailleri olan profillerde (vida, halı yıkama) yüklenir; diğerlerinde örnek katalog yine de gelir.
+Katalog, panelde "Ürün ekle" formu ve müşteriye sorulacak sorular seçilen profile göre kurulur. Demo verisi (`POSTA_DEMO=1`) her hazır sektörde yüklenir (8-9 örnek mail, kayıtlı yanıtlar).
 
 ### Gerçek posta kutusu
 

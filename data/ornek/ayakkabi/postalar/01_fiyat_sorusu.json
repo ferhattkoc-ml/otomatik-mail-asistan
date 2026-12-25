@@ -6,7 +6,7 @@
     "destek@ornek-firma.com"
   ],
   "subject": "Fiyat",
-  "text": "Merhaba,\nSiyah 42 numara spor ayakkabınızın fiyatı nedir?",
+  "text": "Merhaba,\nBeyaz 42 numara spor ayakkabınızın fiyatı nedir, stokta var mı?",
   "headers": {
     "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
   }

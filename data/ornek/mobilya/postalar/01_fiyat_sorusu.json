@@ -6,7 +6,7 @@
     "destek@ornek-firma.com"
   ],
   "subject": "Fiyat",
-  "text": "Merhaba,\nCeviz renk 180 cm yemek masanızın fiyatı nedir?",
+  "text": "Merhaba,\nCeviz renk 180 cm yemek masası fiyatı nedir?",
   "headers": {
     "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
   }

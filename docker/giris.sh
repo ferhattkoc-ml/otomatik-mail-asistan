@@ -14,7 +14,7 @@ if [ "$1" = "posta" ] && [ "$2" = "sunucu" ] && [ ! -f "$DB" ]; then
     if posta demo --veritabani "$DB" >/dev/null 2>&1; then
       echo "Demo verisi yüklendi (sentetik örnek mailler ve katalog)."
     else
-      echo "Bu sektör profili için örnek mail yok; demo verisi atlandı (örnek katalog yine de yüklüdür)." >&2
+      echo "Bu sektör profili için demo verisi yüklenemedi (örnek mail veya kayıtlı yanıt yok); atlandı." >&2
     fi
   fi
 fi

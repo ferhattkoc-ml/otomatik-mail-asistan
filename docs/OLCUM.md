@@ -31,6 +31,13 @@ OpenAI gpt-4.1-mini: otomatik cevap uygun %100, niyet %96, kalemler %96, tutarl�
 
 Test kümesinde 22 mail için 22 model çağrısı, 30.007 girdi + 1.656 çıktı token. Güncel birim fiyatı panelde girersiniz (Maliyet ekranı); bu rapor TL/dolar rakamı vermez, çünkü fiyatlar değişir.
 
+## Diğer sektör profilleri
+
+Ayakkabı, matbaa, telefon aksesuarı, mobilya ve otomotiv profilleri **ölçülmedi**. Her biri için yalnız 8 sentetik demo maili Anthropic claude-haiku-5-5 ile bir kez işlendi ve yanıtlar kaydedildi (`scripts/demo_kaydet.sh`). Demoda görülen sınırlar:
+
+- Doğrulayıcı, modelin çıkardığı değerin mailde aynen geçmesini ister. Türkçe çekimli yazım ("yemek masanızın") değeri ("yemek masası") eşleştirmeyeyince mail güvenli biçimde insana devredilir; yanlış cevap gitmez ama otomatik cevap da gitmez.
+- Serbest metin alanlarda katalogla eşleşme birebirdir. Model "ön fren balatası" yerine "fren balatası" çıkarırsa ürün bulunamaz; bu yüzden örnek katalogda parça adları yalın tutuldu.
+
 ## Ölçülmeyenler
 
 - Gerçek müşteri postası, İngilizce veya karışık dilli mail (ilk sürüm yalnız Türkçe).

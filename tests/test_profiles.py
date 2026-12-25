@@ -58,3 +58,11 @@ def test_profiles_command_lists_all(capsys):
     assert main(["profiller"]) == 0
     out = capsys.readouterr().out
     assert all(name in out for name in PROFILES) and "OKUNAMADI" not in out
+
+
+@pytest.mark.parametrize("name", PROFILES)
+def test_demo_replays_for_every_profile(name, capsys):
+    """Her sektörde demo kayıtlı yanıtlarla baştan sona çalışır ve hiçbir mail cevapsız kalmaz."""
+    assert main(["demo", "--profil", name]) == 0
+    out = capsys.readouterr().out
+    assert out.count("GELEN") >= 8 and out.count("ASİSTAN") == out.count("GELEN")

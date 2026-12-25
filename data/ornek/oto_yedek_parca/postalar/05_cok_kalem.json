@@ -6,7 +6,7 @@
     "destek@ornek-firma.com"
   ],
   "subject": "Birkaç parça",
-  "text": "Merhaba,\n1) Egea ön fren balatası\n2) Clio rüzgarlık\nİkisinin de fiyat ve stok bilgisini rica ediyorum.",
+  "text": "Merhaba,\n1) Egea silecek\n2) Focus fren balatası\nİkisinin de fiyat ve stok bilgisini rica ediyorum.",
   "headers": {
     "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
   }

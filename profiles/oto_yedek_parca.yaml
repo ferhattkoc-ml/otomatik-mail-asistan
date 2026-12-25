@@ -1,6 +1,6 @@
 # Sektör profili: otomotiv yedek parça ve aksesuar (araç modeline göre parça: Egea rüzgarlık, Clio paspas...)
 ad: Otomotiv yedek parça
-katalog: ../data/ornek/oto/katalog.csv   # profil dosyasının klasörüne göre
+katalog: ../data/ornek/oto_yedek_parca/katalog.csv   # profil dosyasının klasörüne göre
 alanlar:
   - ad: marka
     etiket: Araç markası
