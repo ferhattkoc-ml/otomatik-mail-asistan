@@ -1,0 +1,34 @@
+# Cevap şablonları (Türkçe). Her şablon kendi yer tutucularının HEPSİNİ kullanmalı.
+# Yer tutucular: {ad} {firma_adi} {sira} {aciklama} {kod} {miktar} {stok} {fiyat} {soru}
+#                {secenekler} {devir}
+# Metni değiştirebilirsiniz; yer tutucu eklemek/çıkarmak yükleme hatası verir.
+dil: tr
+sablonlar:
+  selam_adli: "Merhaba {ad},"
+  selam_adsiz: "Merhaba,"
+  kapanis: "İyi çalışmalar dileriz.\n{firma_adi}"
+
+  kalem_baslik: "{sira}. kalem ({aciklama}):"
+  aciklama_yok: "belirtilmemiş ürün"
+  kalem_kayitli: "{aciklama} ({kod}) kataloğumuzda yer alıyor."
+  kalem_stokta: "{aciklama} ({kod}) stokumuzda mevcuttur."
+  kalem_stok_yeterli: "{aciklama} ({kod}) için {miktar} adetlik talebiniz stokumuzla karşılanabilir."
+  kalem_stok_yetersiz: "{aciklama} ({kod}) için stokumuzda {stok} adet bulunuyor, {miktar} adetlik talebinizin tamamı şu an karşılanamıyor."
+  kalem_stok_yok: "{aciklama} ({kod}) şu an stokumuzda bulunmuyor."
+  fiyat: "Birim fiyat: {fiyat}."
+
+  kalem_bulunamadi: "{aciklama} katalogumuzda bulunmuyor."
+  kalem_uzmana: "{aciklama} için en uygun seçeneği çözüm uzmanlarımız belirleyecektir."
+  fiyat_uzmana: "{aciklama} için güncel fiyat bilgisini çözüm uzmanlarımız iletecektir."
+  bilgi_uzmana: "{aciklama} için güncel stok ve fiyat bilgisini çözüm uzmanlarımız iletecektir."
+  # Bilmediğimiz her yerde mailin sonuna bir kez eklenir.
+  uzmana_yonlendir: "Size en uygun seçeneği sunabilmemiz için iletişim bilgilerinizi paylaşırsanız çözüm uzmanlarımız sizinle iletişime geçecektir."
+  yakin_secenekler_baslik: "Yakın seçenekler:"
+  yakin_secenek: "- {aciklama} ({kod})"
+
+  soru: "{soru}"
+  soru_secenekli: "{soru} Mevcut seçenekler: {secenekler}."
+
+  ek_alindi: "Ekinizi aldık, ekibimiz inceleyip size dönecek."
+  devir: "Talebiniz {devir}."
+  baglayici_degil: "Fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir."
