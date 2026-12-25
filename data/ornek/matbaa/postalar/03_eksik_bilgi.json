@@ -1,0 +1,13 @@
+{
+  "message_id": "<03_eksik_bilgi@ornek.test>",
+  "sender": "burak.yildiz@musteri-c.com",
+  "sender_name": "Burak Yıldız",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Afiş",
+  "text": "Merhaba,\nAfiş bastırmak istiyorum, fiyat alabilir miyim?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

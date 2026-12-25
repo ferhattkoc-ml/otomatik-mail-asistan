@@ -1,0 +1,13 @@
+{
+  "message_id": "<02_adetli_teklif@ornek.test>",
+  "sender": "deniz.koc@musteri-b.com",
+  "sender_name": "Deniz Koç",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Sipariş",
+  "text": "Merhaba,\n41 numara siyah spor ayakkabıdan 6 çift almak istiyorum. Toplam fiyatı öğrenebilir miyim?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

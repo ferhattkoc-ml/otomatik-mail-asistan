@@ -1,0 +1,20 @@
+{
+  "message_id": "<07_ek_dosya@ornek.test>",
+  "sender": "tuna.oz@musteri-g.com",
+  "sender_name": "Tuna Öz",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Fotoğraf",
+  "text": "Salonumun fotoğrafı ektedir, hangi koltuk uyar bakar mısınız?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  },
+  "attachments": [
+    {
+      "filename": "dosya.jpg",
+      "content_type": "image/jpeg",
+      "size": 900000
+    }
+  ]
+}

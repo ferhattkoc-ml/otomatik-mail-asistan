@@ -1,0 +1,13 @@
+{
+  "message_id": "<05_cok_kalem@ornek.test>",
+  "sender": "kemal.bal@musteri-e.com",
+  "sender_name": "Kemal Bal",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Birkaç ürün",
+  "text": "Merhaba,\n1) iPhone 15 ekran koruyucu\n2) Redmi Note 13 kılıf\nİkisinin de fiyat ve stok bilgisini rica ediyorum.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

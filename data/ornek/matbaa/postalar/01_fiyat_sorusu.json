@@ -1,0 +1,13 @@
+{
+  "message_id": "<01_fiyat_sorusu@ornek.test>",
+  "sender": "selin.aydin@musteri-a.com",
+  "sender_name": "Selin Aydın",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Fiyat",
+  "text": "Merhaba,\nA5 kuşe broşürün adet fiyatı nedir?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

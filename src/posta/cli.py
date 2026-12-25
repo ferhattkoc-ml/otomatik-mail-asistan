@@ -33,7 +33,9 @@ from .templates import load_templates
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO_DATE = "2026-12-20"
-COMPANIES = {"vida": "Örnek Bağlantı Elemanları A.Ş.", "hali_yikama": "Örnek Halı Yıkama"}
+COMPANIES = {"vida": "Örnek Bağlantı Elemanları A.Ş.", "hali_yikama": "Örnek Halı Yıkama", "ayakkabi": "Örnek Ayakkabı",
+             "matbaa": "Örnek Matbaa", "telefon_aksesuar": "Örnek Telefon Aksesuar", "mobilya": "Örnek Mobilya",
+             "oto_yedek_parca": "Örnek Oto Yedek Parça"}
 DEFAULT_COMPANY = "Örnek Firma"
 ENV_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
 

@@ -1,0 +1,13 @@
+{
+  "message_id": "<05_cok_kalem@ornek.test>",
+  "sender": "kemal.bal@musteri-e.com",
+  "sender_name": "Kemal Bal",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Birkaç iş",
+  "text": "Merhaba,\n1) 500 adet A4 kuşe broşür\n2) 50 adet A3 kuşe afiş\nİkisi için de fiyat rica ediyorum.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

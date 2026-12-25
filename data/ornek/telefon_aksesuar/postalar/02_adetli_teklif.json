@@ -1,0 +1,13 @@
+{
+  "message_id": "<02_adetli_teklif@ornek.test>",
+  "sender": "deniz.koc@musteri-b.com",
+  "sender_name": "Deniz Koç",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Toplu alım",
+  "text": "Merhaba,\nSamsung Galaxy S24 için kılıftan 10 adet almak istiyorum. Toplam fiyat nedir?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

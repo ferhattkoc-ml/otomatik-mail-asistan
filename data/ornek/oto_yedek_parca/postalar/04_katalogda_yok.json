@@ -1,0 +1,13 @@
+{
+  "message_id": "<04_katalogda_yok@ornek.test>",
+  "sender": "ayse.kaya@musteri-d.com",
+  "sender_name": "Ayşe Kaya",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Ürün",
+  "text": "Merhaba,\nFiat Egea egzoz borusu var mı?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "message_id": "<06_sikayet@ornek.test>",
+  "sender": "zeynep.arslan@musteri-f.com",
+  "sender_name": "Zeynep Arslan",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Şikayet",
+  "text": "Aldığım dolabın kapağı yamuk geldi. Çok mağdur oldum, kim ilgilenecek?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

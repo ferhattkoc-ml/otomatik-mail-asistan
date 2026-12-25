@@ -1,0 +1,13 @@
+{
+  "message_id": "<02_adetli_teklif@ornek.test>",
+  "sender": "deniz.koc@musteri-b.com",
+  "sender_name": "Deniz Koç",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Teklif",
+  "text": "Merhaba,\n1000 adet 9x5 bristol kartvizit basılacak. Toplam fiyat nedir?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

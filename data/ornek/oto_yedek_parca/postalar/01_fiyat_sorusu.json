@@ -1,0 +1,13 @@
+{
+  "message_id": "<01_fiyat_sorusu@ornek.test>",
+  "sender": "selin.aydin@musteri-a.com",
+  "sender_name": "Selin Aydın",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Fiyat",
+  "text": "Merhaba,\nFiat Egea rüzgarlık fiyatınız nedir?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

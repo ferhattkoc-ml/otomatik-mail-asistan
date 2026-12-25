@@ -1,0 +1,13 @@
+{
+  "message_id": "<06_sikayet@ornek.test>",
+  "sender": "zeynep.arslan@musteri-f.com",
+  "sender_name": "Zeynep Arslan",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Şikayet",
+  "text": "Geçen hafta bastırdığım kartvizitlerin renkleri çok soluk çıktı. Kabul edilemez, paramı geri istiyorum.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

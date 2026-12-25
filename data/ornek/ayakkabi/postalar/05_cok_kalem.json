@@ -1,0 +1,13 @@
+{
+  "message_id": "<05_cok_kalem@ornek.test>",
+  "sender": "kemal.bal@musteri-e.com",
+  "sender_name": "Kemal Bal",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Birkaç ürün",
+  "text": "Merhaba,\n1) 43 numara lacivert spor ayakkabı\n2) 39 numara kahverengi sandalet\nİkisinin de fiyatını ve stok durumunu rica ediyorum.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}
