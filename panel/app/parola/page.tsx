@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { Brand } from "@/components/Brand";
 import { api, Me, send, Unauthorized } from "@/lib/api";
 
 // Panel düzeninin dışında durur: geçici parolayla girilmiş kullanıcı başka ekrana erişemez, yalnız burayı kullanır.
@@ -34,8 +35,9 @@ export default function PasswordPage() {
   return (
     <main className="login">
       <form onSubmit={submit}>
+        <Brand href="/" />
         <h1>{me.must_change ? "Yeni parola belirleyin" : "Parolamı değiştir"}</h1>
-        {me.must_change && <p className="hint">Geçici parolayla girdiniz. Devam etmek için kendi parolanızı belirleyin.</p>}
+        {me.must_change && <p className="hint" style={{ margin: "4px 0 20px" }}>Geçici parolayla girdiniz. Devam etmek için kendi parolanızı belirleyin.</p>}
         <div className="field">
           <label htmlFor="current">{me.must_change ? "Geçici parola" : "Mevcut parola"}</label>
           <input id="current" name="current" type="password" autoComplete="current-password" required />
@@ -48,8 +50,8 @@ export default function PasswordPage() {
           <label htmlFor="again">Yeni parola (tekrar)</label>
           <input id="again" name="again" type="password" autoComplete="new-password" minLength={12} required />
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        {done && <p className="ok" role="status">Parola değiştirildi. Diğer oturumlarınız kapatıldı.</p>}
+        {error && <div className="notice error" role="alert">{error}</div>}
+        {done && <div className="notice ok" role="status">Parola değiştirildi. Diğer oturumlarınız kapatıldı.</div>}
         <button className="primary" type="submit" disabled={busy} style={{ width: "100%" }}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
         {!me.must_change && <p><Link href="/">Panele dön</Link></p>}
       </form>

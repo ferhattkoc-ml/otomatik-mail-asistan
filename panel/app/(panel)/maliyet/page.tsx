@@ -1,113 +1,82 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Empty, Loading, Notice, PageHead, Stat, Table } from "@/components/ui";
 import { api, PriceRow, send, TotalsRow, Unauthorized, Usage } from "@/lib/api";
 
 const nf = new Intl.NumberFormat("tr-TR");
+const LAYER: Record<string, string> = { anlama: "Maili anlama", cila: "Cevap üslubu düzeltme" };
 
 export default function CostPage() {
   const [days, setDays] = useState(30);
   const [u, setU] = useState<Usage | null>(null);
   const [prices, setPrices] = useState<PriceRow[]>([]);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
     try {
       const [usage, price] = await Promise.all([api<Usage>(`/api/usage?days=${days}`), api<PriceRow[]>("/api/pricing")]);
       setU(usage); setPrices(price);
-    } catch (e) {
-      if (e instanceof Unauthorized) window.location.href = "/login";
-      else setError("Maliyet verisi alınamadı.");
-    }
+    } catch (e) { if (e instanceof Unauthorized) window.location.href = "/login"; else setError("Maliyet verisi alınamadı."); }
   }, [days]);
   useEffect(() => { void load(); }, [load]);
 
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setError(""); setMessage("");
-    try {
-      await send("PUT", `/api/pricing/${encodeURIComponent(String(f.get("model")).trim())}`, {
-        input_per_mtok: String(f.get("input")), output_per_mtok: String(f.get("output")),
-        cached_per_mtok: f.get("cached") ? String(f.get("cached")) : null, currency: String(f.get("currency") || "USD"),
-      });
-      setMessage("Fiyat kaydedildi; geçmiş çağrıların maliyeti de buna göre hesaplandı.");
-      (e.target as HTMLFormElement).reset();
-      await load();
-    } catch { setError("Fiyat kaydedilemedi: sayıları kontrol edin."); }
-  }
-
-  async function remove(model: string) {
-    setError(""); setMessage("");
-    try { await send("DELETE", `/api/pricing/${encodeURIComponent(model)}`, {}); await load(); }
-    catch { setError("Fiyat silinemedi."); }
-  }
-
-  if (!u) return error ? <p className="error" role="alert">{error}</p> : <p>Yükleniyor…</p>;
+  if (!u) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
   const cur = u.currency && u.currency !== "karışık" ? ` ${u.currency}` : "";
+  const unpriced = u.total.unpriced_calls > 0;
   return (
     <>
-      <h1>Maliyet</h1>
+      <PageHead title="Maliyet" lead="Yapay zekâ servisinin bu dönemde kaç mail için ne kadar kullanıldığı. Tutarı görebilmek için kullandığınız modelin fiyatını bir kez girmeniz gerekir." />
       <div className="tabs" role="group" aria-label="Dönem">
-        {[7, 30, 90].map((d) => (
-          <button key={d} className={days === d ? "tab on" : "tab"} aria-pressed={days === d} onClick={() => setDays(d)}>Son {d} gün</button>
-        ))}
+        {[7, 30, 90].map((d) => <button key={d} className={days === d ? "tab on" : "tab"} aria-pressed={days === d} onClick={() => setDays(d)}>Son {d} gün</button>)}
       </div>
-      {message && <p className="ok" role="status">{message}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-
-      {u.total.unpriced_calls > 0 && (
-        <p className="warn" role="status">
-          {u.total.unpriced_calls} çağrının modeli için fiyat girilmemiş; bunlar maliyete katılmadı (0 sayılmadı). Aşağıdan fiyatı girin.
-        </p>
+      {error && <Notice kind="error">{error}</Notice>}
+      {unpriced && (
+        <Notice kind="warn" title="Tutar hesaplanamıyor: model fiyatı girilmemiş">
+          {u.total.unpriced_calls} çağrının modeli için fiyat yok; aşağıdaki tutarlar eksik görünür. <Link href="/maliyet/fiyat">Fiyatı girin →</Link>
+        </Notice>
       )}
       <section className="cards" aria-label="Özet">
-        <div className="card"><div className="label">Toplam maliyet</div><div className="value">{u.total.cost}{cur}</div></div>
-        <div className="card"><div className="label">Mail başına</div><div className="value">{u.cost_per_mail ?? "-"}{u.cost_per_mail ? cur : ""}</div><div className="hint">{u.mails} mail</div></div>
-        <div className="card"><div className="label">Model çağrısı</div><div className="value">{nf.format(u.total.calls)}</div></div>
-        <div className="card"><div className="label">Token</div><div className="value" style={{ fontSize: 20 }}>{nf.format(u.total.input_tokens)} giriş</div><div className="hint">{nf.format(u.total.output_tokens)} çıkış</div></div>
+        <Stat label="Toplam maliyet" value={unpriced && u.total.cost === "0" ? "—" : `${u.total.cost}${cur}`} hint={unpriced ? "fiyat girilince hesaplanır" : undefined} />
+        <Stat label="Mail başına" value={u.cost_per_mail ? `${u.cost_per_mail}${cur}` : "—"} hint={`${u.mails} mail işlendi`} />
+        <Stat label="Yapay zekâ çağrısı" value={nf.format(u.total.calls)} />
+        <Stat label="Okunan / yazılan token" value={<span style={{ fontSize: 22 }}>{nf.format(u.total.input_tokens)}</span>} hint={`${nf.format(u.total.output_tokens)} yazılan`} />
       </section>
 
       <div className="two">
-        <div><h2>Katmana göre</h2><Breakdown rows={u.by_layer} cur={cur} /></div>
-        <div><h2>Modele göre</h2><Breakdown rows={u.by_model} cur={cur} /></div>
+        <div><h2>Hangi iş için?</h2><Breakdown rows={u.by_layer} cur={cur} label={(k) => LAYER[k] ?? k} /></div>
+        <div><h2>Hangi model?</h2><Breakdown rows={u.by_model} cur={cur} /></div>
       </div>
-      <h2>Güne göre</h2>
+      <h2>Günlük döküm</h2>
       <Breakdown rows={u.by_day} cur={cur} />
 
       <h2>Model fiyatları</h2>
-      <p className="hint">Fiyatlar 1 milyon token içindir; para birimi etiketi size aittir. Fiyatı girilmemiş model "fiyatsız çağrı" sayılır.</p>
-      {prices.length > 0 && (
-        <table><thead><tr><th>Model</th><th>Girdi</th><th>Çıktı</th><th>Önbellekli girdi</th><th>Birim</th><th></th></tr></thead>
-          <tbody>{prices.map((p) => (
-            <tr key={p.model}><td>{p.model}</td><td>{p.input_per_mtok}</td><td>{p.output_per_mtok}</td><td>{p.cached_per_mtok ?? "-"}</td><td>{p.currency}</td>
-              <td><button onClick={() => remove(p.model)}>Sil</button></td></tr>
-          ))}</tbody></table>
+      <p className="help" style={{ marginTop: -4 }}>Servis sağlayıcınızın fiyat sayfasından, 1 milyon token için girdi ve çıktı fiyatı.</p>
+      {prices.length === 0 ? <Empty title="Henüz fiyat girilmemiş"><div style={{ marginTop: 12 }}><Link className="btn primary" href="/maliyet/fiyat">Fiyat ekle</Link></div></Empty> : (
+        <>
+          <Table><thead><tr><th>Model</th><th className="num">Girdi</th><th className="num">Çıktı</th><th>Birim</th><th></th></tr></thead>
+            <tbody>{prices.map((p) => (
+              <tr key={p.model}><td>{p.model}</td><td className="num">{p.input_per_mtok}</td><td className="num">{p.output_per_mtok}</td><td>{p.currency}</td>
+                <td className="num"><div className="actions" style={{ margin: 0, justifyContent: "flex-end" }}>
+                  <Link className="btn small" href={`/maliyet/fiyat?model=${encodeURIComponent(p.model)}`}>Düzenle</Link>
+                  <button className="small danger" onClick={() => confirm(`${p.model} fiyatı silinsin mi?`) && send("DELETE", `/api/pricing/${encodeURIComponent(p.model)}`, {}).then(load).catch(() => setError("Fiyat silinemedi."))}>Sil</button></div></td></tr>
+            ))}</tbody></Table>
+          <div className="actions"><Link className="btn" href="/maliyet/fiyat">Başka model için fiyat ekle</Link></div>
+        </>
       )}
-      <form onSubmit={save} className="card" style={{ marginTop: "var(--space-4)" }}>
-        <div className="formgrid">
-          <div className="field"><label htmlFor="m">Model adı</label><input id="m" name="model" required list="models" />
-            <datalist id="models">{Object.keys(u.by_model).map((m) => <option key={m} value={m} />)}</datalist></div>
-          <div className="field"><label htmlFor="i">Girdi</label><input id="i" name="input" required inputMode="decimal" /></div>
-          <div className="field"><label htmlFor="o">Çıktı</label><input id="o" name="output" required inputMode="decimal" /></div>
-          <div className="field"><label htmlFor="c">Önbellekli girdi (isteğe bağlı)</label><input id="c" name="cached" inputMode="decimal" /></div>
-          <div className="field"><label htmlFor="cur">Birim</label><input id="cur" name="currency" defaultValue="USD" maxLength={5} /></div>
-        </div>
-        <button className="primary" type="submit">Fiyatı kaydet</button>
-      </form>
     </>
   );
 }
 
-function Breakdown({ rows, cur }: { rows: Record<string, TotalsRow>; cur: string }) {
+function Breakdown({ rows, cur, label = (k: string) => k }: { rows: Record<string, TotalsRow>; cur: string; label?: (k: string) => string }) {
   const entries = Object.entries(rows);
-  if (entries.length === 0) return <p className="empty">Bu dönemde model çağrısı yok.</p>;
+  if (entries.length === 0) return <Empty title="Bu dönemde çağrı yok" />;
   return (
-    <table><thead><tr><th>Ad</th><th>Çağrı</th><th>Giriş</th><th>Çıkış</th><th>Maliyet</th></tr></thead>
+    <Table><thead><tr><th></th><th className="num">Çağrı</th><th className="num">Token</th><th className="num">Maliyet</th></tr></thead>
       <tbody>{entries.map(([k, t]) => (
-        <tr key={k}><td>{k}</td><td>{nf.format(t.calls)}</td><td>{nf.format(t.input_tokens)}</td><td>{nf.format(t.output_tokens)}</td>
-          <td>{t.unpriced_calls === t.calls ? "fiyatsız" : `${t.cost}${cur}`}{t.unpriced_calls > 0 && t.unpriced_calls < t.calls ? " *" : ""}</td></tr>
-      ))}</tbody></table>
+        <tr key={k}><td>{label(k)}</td><td className="num">{nf.format(t.calls)}</td><td className="num">{nf.format(t.input_tokens + t.output_tokens)}</td>
+          <td className="num">{t.unpriced_calls === t.calls ? <span className="hint">fiyat yok</span> : `${t.cost}${cur}`}{t.unpriced_calls > 0 && t.unpriced_calls < t.calls ? " *" : ""}</td></tr>
+      ))}</tbody></Table>
   );
 }

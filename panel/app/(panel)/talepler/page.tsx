@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Empty, Loading, Notice, PageHead, Table } from "@/components/ui";
 import { api, RequestRow, STATUS_LABEL, STATUS_ORDER, Unauthorized } from "@/lib/api";
+
+const TONE: Record<string, string> = { yeni: "warn", arandi: "accent", teklif_verildi: "accent", kapandi: "ok" };
 
 export default function RequestsPage() {
   const [rows, setRows] = useState<RequestRow[] | null>(null);
@@ -10,55 +13,42 @@ export default function RequestsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<RequestRow[]>("/api/requests")
-      .then(setRows)
-      .catch((e) => {
-        if (e instanceof Unauthorized) window.location.href = "/login";
-        else setError("Talepler alınamadı.");
-      });
+    api<RequestRow[]>("/api/requests").then(setRows).catch((e) => {
+      if (e instanceof Unauthorized) window.location.href = "/login"; else setError("Talepler alınamadı.");
+    });
   }, []);
 
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!rows) return <p>Yükleniyor…</p>;
-
+  if (error) return <Notice kind="error">{error}</Notice>;
+  if (!rows) return <Loading />;
   const shown = filter === "hepsi" ? rows : rows.filter((r) => r.status === filter);
   const count = (s: string) => (s === "hepsi" ? rows.length : rows.filter((r) => r.status === s).length);
-
   return (
     <>
-      <h1>Talepler</h1>
+      <PageHead title="Müşteri talepleri" lead="Müşterilerin sorduğu ürünler ve asistanın hazırladığı fiyat teklifleri. Bir müşteriye tıklayarak ayrıntıyı görür, aradığınızı veya teklif verdiğinizi işaretlersiniz." />
       <div className="tabs" role="tablist" aria-label="Duruma göre süz">
         {["hepsi", ...STATUS_ORDER].map((s) => (
-          <button key={s} role="tab" aria-selected={filter === s} className={filter === s ? "tab on" : "tab"}
-                  onClick={() => setFilter(s)}>
+          <button key={s} role="tab" aria-selected={filter === s} className={filter === s ? "tab on" : "tab"} onClick={() => setFilter(s)}>
             {s === "hepsi" ? "Hepsi" : STATUS_LABEL[s]} <span className="badge">{count(s)}</span>
           </button>
         ))}
       </div>
-      {shown.length === 0 ? (
-        <p className="empty">Bu durumda talep yok.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr><th>Müşteri</th><th>Kalem</th><th>Toplam</th><th>Durum</th><th>Sorumlu</th><th>Tarih</th></tr>
-          </thead>
+      {shown.length === 0 ? <Empty title="Bu durumda talep yok">{rows.length === 0 ? "Müşteri fiyat veya stok sorduğunda talepler burada listelenir." : "Başka bir sekmeye bakın."}</Empty> : (
+        <Table>
+          <thead><tr><th>Müşteri</th><th className="num">Ürün</th><th className="num">Tutar</th><th>Durum</th><th>İlgilenen</th><th>Tarih</th></tr></thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.key}>
-                <td>
-                  <Link href={`/talepler/ayrinti?key=${encodeURIComponent(r.key)}`}>
-                    {r.contact.name || r.contact.email}
-                  </Link>
-                </td>
-                <td>{r.lines.length}{r.notes.length > 0 && <span className="badge"> inceleme</span>}</td>
-                <td>{r.grand_total ?? r.lines[0]?.total ?? "-"}</td>
-                <td><span className="badge">{STATUS_LABEL[r.status] ?? r.status}</span>{r.owner && r.owner !== "asistan" && <span className="badge"> ekipte</span>}</td>
-                <td>{r.assignee || "-"}</td>
+                <td><Link href={`/talepler/ayrinti?key=${encodeURIComponent(r.key)}`}><strong>{r.contact.name || r.contact.email || "Adsız müşteri"}</strong></Link>
+                  {r.contact.name && <div className="hint">{r.contact.email}</div>}</td>
+                <td className="num">{r.lines.length}{r.notes.length > 0 && <> <span className="badge warn">inceleme</span></>}</td>
+                <td className="num">{r.grand_total ?? r.lines[0]?.total ?? "-"}</td>
+                <td><span className={`badge ${TONE[r.status] ?? ""}`}>{STATUS_LABEL[r.status] ?? r.status}</span>{r.owner && r.owner !== "asistan" && <> <span className="badge">ekipte</span></>}</td>
+                <td>{r.assignee || <span className="hint">atanmamış</span>}</td>
                 <td>{r.created}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </>
   );

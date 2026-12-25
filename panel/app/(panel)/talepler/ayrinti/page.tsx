@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { Loading, Notice, PageHead, Table } from "@/components/ui";
 import { api, Claim, LockedByOther, RequestRow, send, STATUS_LABEL, STATUS_ORDER, Unauthorized } from "@/lib/api";
 
 function Detail() {
@@ -58,24 +59,21 @@ function Detail() {
     act(() => send<Claim>("PUT", `/api/assignee/${encodeURIComponent(key)}`, { assignee }), setClaim);
   const readOnly = busy || lockedBy !== "";
 
-  if (error && !req) return <p className="error" role="alert">{error}</p>;
-  if (!req) return <p>Yükleniyor…</p>;
+  if (error && !req) return <Notice kind="error">{error}</Notice>;
+  if (!req) return <Loading />;
 
   return (
     <>
-      <p><Link href="/talepler">← Talepler</Link></p>
-      <h1>{req.contact.name || req.contact.email}</h1>
+      <PageHead back={{ href: "/talepler", label: "Müşteri talepleri" }} title={req.contact.name || req.contact.email || "Adsız müşteri"} lead="Müşterinin istediği ürünler ve asistanın hazırladığı fiyatlar." />
 
       <section className="cards" aria-label="İletişim">
         <div className="card"><div className="label">E-posta</div><div>{req.contact.email || "-"}</div></div>
         <div className="card"><div className="label">Telefon</div><div>{req.contact.phone || "-"}</div></div>
-        <div className="card"><div className="label">Genel toplam</div><div className="value" style={{ fontSize: 20 }}>{req.grand_total ?? "-"}</div></div>
+        <div className="card"><div className="label">Genel toplam</div><div className="value" style={{ fontSize: 22 }}>{req.grand_total ?? "-"}</div></div>
       </section>
 
       {lockedBy && (
-        <p className="warn" role="status">
-          Bu kaydı şu an <strong>{lockedBy}</strong> düzenliyor; yalnız görüntüleyebilirsiniz. Kilit en geç 2 dakikada kendiliğinden düşer.
-        </p>
+        <Notice kind="warn" title={`${lockedBy} bu kaydı düzenliyor`}>Siz yalnız görüntüleyebilirsiniz. Kilit en geç 2 dakikada kendiliğinden düşer.</Notice>
       )}
       {claim && (
         <section className="card" aria-label="Görüşme sahipliği" style={{ marginBottom: "var(--space-4)" }}>
@@ -96,10 +94,10 @@ function Detail() {
         </section>
       )}
 
-      {req.catalog_stale && <p className="warn">Katalog güncel değildi: fiyat ve stok müşteriye yazılmadı.</p>}
-      {req.notes.map((n) => <p key={n} className="warn">{n}</p>)}
+      {req.catalog_stale && <Notice kind="warn">Katalog güncel değildi: fiyat ve stok müşteriye yazılmadı.</Notice>}
+      {req.notes.map((n) => <Notice key={n} kind="warn">{n}</Notice>)}
 
-      <h2>Durum</h2>
+      <h2>Bu talep ne durumda?</h2>
       <div className="tabs" role="group" aria-label="Talep durumu">
         {STATUS_ORDER.map((s) => (
           <button key={s} disabled={readOnly} className={req.status === s ? "tab on" : "tab"}
@@ -108,12 +106,12 @@ function Detail() {
           </button>
         ))}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
 
-      <h2>Kalemler</h2>
-      <table>
+      <h2>İstenen ürünler</h2>
+      <Table>
         <thead>
-          <tr><th>Kalem</th><th>Kod</th><th>Adet</th><th>Stok</th><th>Birim fiyat</th><th>Toplam</th></tr>
+          <tr><th>Ürün</th><th>Kod</th><th className="num">Adet</th><th>Stok</th><th className="num">Birim fiyat</th><th className="num">Toplam</th></tr>
         </thead>
         <tbody>
           {req.lines.map((l, i) => (
@@ -127,14 +125,14 @@ function Detail() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }
 
 export default function RequestDetailPage() {
   return (
-    <Suspense fallback={<p>Yükleniyor…</p>}>
+    <Suspense fallback={<Loading />}>
       <Detail />
     </Suspense>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { Brand } from "@/components/Brand";
 
 export default function LoginPage() {
   const [error, setError] = useState("");
@@ -33,16 +34,18 @@ export default function LoginPage() {
   return (
     <main className="login">
       <form onSubmit={submit}>
-        <h1>Posta Asistan</h1>
+        <Brand href="/login" />
+        <h1>Giriş yapın</h1>
+        <p className="hint" style={{ margin: "4px 0 20px" }}>Yöneticinin size verdiği kullanıcı adı ve parolayı yazın.</p>
         <div className="field">
           <label htmlFor="username">Kullanıcı adı</label>
-          <input id="username" name="username" autoComplete="username" required autoFocus />
+          <input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
         </div>
         <div className="field">
           <label htmlFor="password">Parola</label>
           <input id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <div className="notice error" role="alert">{error}</div>}
         <button className="primary" type="submit" disabled={busy} style={{ width: "100%" }}>
           {busy ? "Giriliyor…" : "Giriş yap"}
         </button>
