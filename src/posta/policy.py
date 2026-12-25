@@ -110,12 +110,18 @@ def decide_send(
     waited_seconds: int,
     sender_allowed: bool = True,
     daily_cap_ok: bool = True,
+    static_reply: bool = False,
 ) -> SendDecision:
-    """Cevap otomatik gitsin mi? `intent=None`: anlama başarısız oldu."""
+    """Cevap otomatik gitsin mi? `intent=None`: anlama başarısız oldu.
+
+    `static_reply`: katalog bilgisi içermeyen sabit şablon cevap (ek alındı, ekibe iletildi).
+    Niyet izin listesine bakılmaz; diğer koşullar (kapalı, bekleme, limitler) geçerlidir."""
     reasons: list[str] = []
     if not settings.enabled:
         reasons.append("otomatik gönderim kapalı")
-    if intent is None:
+    if static_reply:
+        pass
+    elif intent is None:
         reasons.append("niyet anlaşılamadı")
     elif intent not in settings.intents:
         reasons.append(f"niyet izin listesinde değil: {intent.value}")

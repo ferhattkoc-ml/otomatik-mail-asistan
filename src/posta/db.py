@@ -43,6 +43,26 @@ CREATE INDEX events_kind_at ON events(kind, at);
 CREATE INDEX events_sender ON events(kind, sender, at);
 CREATE INDEX events_domain ON events(kind, domain, at);
 
+CREATE TABLE outbox (
+    id          INTEGER PRIMARY KEY,
+    mail_id     INTEGER,
+    conv_key    TEXT NOT NULL DEFAULT '',
+    to_addr     TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    headers     TEXT NOT NULL,
+    message_id  TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    send_at     INTEGER NOT NULL DEFAULT 0,
+    reasons     TEXT NOT NULL DEFAULT '[]',
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+CREATE INDEX outbox_due ON outbox(status, kind, send_at);
+
 CREATE TABLE conversations (
     key        TEXT PRIMARY KEY,
     data       TEXT NOT NULL,
