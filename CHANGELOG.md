@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Firma bilgileri: panelde (Firma bilgileri sayfası) hazır sorular (ne iş yapıyorsunuz, adres, saatler, iletişim, kargo, iade, ödeme) ve kendi soruları için cevap yazılır; müşteri sorunca yazılan metin aynen gider. Ürün sorusuyla aynı mailde de çalışır. Cevapsız soru modele gösterilmez. `/api/company-info`.
+
 - Türkçe çekim eklerine dayanıklı eşleşme: "yemek masanızın", "Egea'nın rüzgarlığı", "ayakkabıyı" gibi çekimli yazımlar artık değer doğrulamasında reddedilmiyor, katalogda ve sözlükte yalın değerle eşleşiyor (`turkish.py`, sözlüksüz basit kök bulucu; rakamlı belirteçler ve kısa sözcükler korunur). Her demo sektörüne çekimli yazımlı bir mail eklendi.
 
 - Beş yeni sektörün her birine 8 örnek mail ve kayıtlı model yanıtı eklendi; `posta demo --profil <ad>` hepsinde çalışır (testli). Yanıt kaydı için `scripts/demo_kaydet.sh`. Yeni profillerin anlama ölçümü yapılmadı (docs/OLCUM.md).

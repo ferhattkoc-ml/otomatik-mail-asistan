@@ -20,9 +20,10 @@ from enum import Enum
 
 from .catalog_source import CatalogSource
 from .cleaning import clean_email
+from .company_info import InfoTopic
 from .compose import (
     contact_request_line,
-    Reply, ReplyMode, ReplySettings, compose_ack, compose_handoff, compose_reply, usable_name,
+    Reply, ReplyMode, ReplySettings, compose_ack, compose_handoff, compose_reply, info_blocks, usable_name,
 )
 from .content_kind import classify_content
 from .conversation import ContactInfo, ConversationSettings, Stage, advance, extract_contact, missing_contact_fields
@@ -78,6 +79,7 @@ class PipelineConfig:
     masking: bool = True        # varsayılan açık; kapatılırsa model ham metni görür
     polish: bool = True         # üslup cilası (doğrulamalı), varsayılan açık
     tone: str = DEFAULT_TONE
+    info: dict[str, InfoTopic] = field(default_factory=dict)  # cevabı yazılmış firma bilgisi soruları
 
 
 class Pipeline:
@@ -156,7 +158,8 @@ class Pipeline:
         else:
             model_text = cleaned.body
 
-        understood = understand(self.model, self.profile, model_text)
+        info_questions = {tid: t.question for tid, t in cfg.info.items()}
+        understood = understand(self.model, self.profile, model_text, topics=info_questions or None)
         if not understood.ok or understood.understanding is None:
             reply = compose_handoff(self.profile, self.templates, cfg.reply, name,
                                     f"mail anlaşılamadı ({understood.reason})")
@@ -166,6 +169,7 @@ class Pipeline:
 
         # --- sorgu ve cevap ------------------------------------------------------
         contact_missing: list[str] = []
+        info = info_blocks([(cfg.info[t].question, cfg.info[t].answer) for t in u.topics if t in cfg.info])
         if u.intent is Intent.COMPLAINT:
             reply = compose_handoff(self.profile, self.templates, cfg.reply, name, "şikayet: insan ilgilenmeli")
             query = None
@@ -177,11 +181,11 @@ class Pipeline:
                 contact_missing = [m for m in missing_contact_fields(merged, cfg.conversation) if m != "email"]
             reply = compose_reply(self.profile, self.templates, self.catalog, query, settings=cfg.reply,
                                   today=today, customer_name=name, asked_price=u.asked_price(),
-                                  contact_missing=contact_missing)
+                                  contact_missing=contact_missing, info_blocks=info)
 
         polished = False
         if cfg.polish and reply.facts["codes"] + reply.facts["prices"] + reply.facts["quantities"]:
-            protected = [self.templates.render("uzmana_yonlendir"), cfg.reply.company_name]
+            protected = [self.templates.render("uzmana_yonlendir"), cfg.reply.company_name, *info]
             ask = contact_request_line(self.templates, contact_missing)
             if ask:
                 protected.append(ask)

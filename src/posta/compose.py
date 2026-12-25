@@ -268,13 +268,19 @@ def compose_reply(
     customer_name: str | None = None,
     asked_price: Sequence[bool] = (),
     contact_missing: Sequence[str] = (),
+    info_blocks: Sequence[str] = (),
 ) -> Reply:
-    """Sorgu sonucundan cevabı kurar. `asked_price[i]`: i. kalemde müşteri fiyat sordu mu."""
+    """Sorgu sonucundan cevabı kurar. `asked_price[i]`: i. kalemde müşteri fiyat sordu mu.
+    `info_blocks`: yöneticinin yazdığı firma bilgisi cevapları (aynen eklenir, kalem cevabından sonra)."""
     b = _Builder(profile, templates, settings)
     closing = templates.render("kapanis", firma_adi=settings.company_name)
     greeting = _greeting(templates, customer_name)
     expert_line = templates.render("uzmana_yonlendir")
     contact_line = contact_request_line(templates, contact_missing)
+
+    if not result.overflow and not result.items and info_blocks:
+        blocks_i = [*info_blocks] + ([contact_line] if contact_line else [])
+        return Reply(_assemble(greeting, blocks_i, closing), ReplyMode.AUTO_ELIGIBLE, ["firma bilgisi cevabı"], _empty_facts())
 
     if result.overflow or not result.items:
         reason = "kalem sayısı sınırı aşıldı" if result.overflow else "cevaplanacak kalem çıkarılamadı"
@@ -309,6 +315,7 @@ def compose_reply(
     if b.states_fact and settings.disclaimer:
         blocks.append(templates.render("baglayici_degil"))
 
+    blocks.extend(info_blocks)
     if contact_line:
         blocks.append(contact_line)
 
@@ -319,6 +326,13 @@ def compose_reply(
 def _dedupe(items: list[str]) -> list[str]:
     seen: set[str] = set()
     return [i for i in items if not (i in seen or seen.add(i))]
+
+
+def info_blocks(topics: Sequence[tuple[str, str]]) -> list[str]:
+    """(soru, cevap) çiftlerinden cevap blokları: tek konuda yalnız cevap, birden çok konuda soru başlığıyla."""
+    if len(topics) == 1:
+        return [topics[0][1].strip()]
+    return [f"{q}\n{a.strip()}" for q, a in topics]
 
 
 # --- iç cevaplar ---------------------------------------------------------

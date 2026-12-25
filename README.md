@@ -39,6 +39,7 @@ Panel ve Docker: [docs/KURULUM.md](docs/KURULUM.md).
 
 ## Neler var
 
+- Firma bilgileri: "Ne iş yapıyorsunuz, neredesiniz, çalışma saatleriniz?" gibi hazır soruların cevabını panelde bir kez yazarsınız (kendi sorunuzu da ekleyebilirsiniz); müşteri sorunca yazdığınız metin aynen gider. Model cevabı yazmaz, yalnız hangi sorunun sorulduğunu seçer; cevabı yazılmamış soru modele hiç gösterilmez, mail insana düşer.
 - Katalog: panelden CSV yükleme (önce doğrulama raporu, sonra onay, tek tıkla geri alma), tek kayıt düzenleme, "güncelleniyor" kipi; zamanlı CSV/REST/SQLite/webhook bağlayıcıları.
 - Panel (Next.js): kuyruk, talepler, katalog, istatistik, maliyet, bildirimler, ayarlar, gizlilik. Çok kullanıcılı (yönetici/operatör), talep kilidi ve atama.
 - Mail: IMAP/SMTP (yalnız TLS) ve Gmail/Microsoft 365 için OAuth.

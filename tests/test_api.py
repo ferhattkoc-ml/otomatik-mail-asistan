@@ -947,3 +947,22 @@ def test_catalog_add_item_and_template_endpoints(cat_env):
     assert [a["action"] for a in client.get("/api/audit").json()][0] == "catalog.item_add"
     t = client.get("/api/catalog/template.csv")
     assert t.status_code == 200 and t.text.startswith("kod,tur,cap_mm")
+
+
+def test_company_info_api_roundtrip(env):
+    conn, _, client = env
+    assert client.get("/api/company-info").status_code == 401
+    login(client)
+    topics = client.get("/api/company-info").json()["topics"]
+    assert topics[0]["id"] == "hakkimizda" and all(t["answer"] == "" for t in topics) and topics[0]["hint"]
+    topics[1]["answer"] = "Bursa, Atatürk Cad. No:5"
+    topics.append({"id": "", "question": "Montaj yapıyor musunuz?", "answer": "Evet, ücretsiz.", "custom": True})
+    assert client.put("/api/company-info", json={"topics": topics}).status_code == 403  # CSRF yok
+    r = client.put("/api/company-info", json={"topics": topics}, headers=_csrf(client))
+    assert r.status_code == 200
+    saved = {t["id"]: t for t in r.json()["topics"]}
+    assert saved["adres"]["answer"].startswith("Bursa") and saved["montaj_yapiyor_musunuz"]["custom"]
+    assert client.get("/api/company-info").json() == r.json()
+    bad = client.put("/api/company-info", json={"topics": [{"question": "", "answer": "x"}]}, headers=_csrf(client))
+    assert bad.status_code == 422
+    assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action='company_info.save'").fetchone()[0] == 1

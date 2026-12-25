@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Mapping
 
+from . import company_info
 from .catalog_source import CatalogSource
 from .conversation import ConversationSettings
 from .health import WorkerStatus
@@ -112,7 +113,8 @@ class Worker:
             domain = mailbox.sender_address.rsplit("@", 1)[1]
             own = (mailbox.sender_address.lower(), mailbox.username.strip().lower())
         config = PipelineConfig(domain=domain, own_addresses=own, reply=ReplySettings(self.settings.get("company_name").strip()),
-                                send=AutoSendSettings.from_env(self.env), conversation=ConversationSettings())
+                                send=AutoSendSettings.from_env(self.env), conversation=ConversationSettings(),
+                                info=company_info.answerable(company_info.load(self.settings.get(company_info.SETTING_KEY))))
         pipeline = Pipeline(self.profile, self.templates, self.catalog, model,
                             conversations=SqliteConversationStore(self.conn), requests=SqliteRequestStore(self.conn),
                             outbox=Outbox(self.conn), limiter=RateLimiter(self.conn), config=config)

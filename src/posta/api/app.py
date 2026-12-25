@@ -19,6 +19,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Re
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from .. import company_info
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
@@ -43,6 +44,16 @@ from .auth import AdminAuth, AuthError, LockedOut, Principal, SetupError
 
 COOKIE = "posta_session"
 MAX_LIST = 500
+
+
+class InfoTopicBody(BaseModel):
+    id: str = Field(default="", max_length=30)
+    question: str = Field(max_length=company_info.MAX_QUESTION)
+    answer: str = Field(default="", max_length=company_info.MAX_ANSWER)
+
+
+class CompanyInfoBody(BaseModel):
+    topics: list[InfoTopicBody] = Field(max_length=company_info.MAX_TOPICS)
 
 
 class StatusBody(BaseModel):
@@ -689,6 +700,28 @@ def create_app(
             raise HTTPException(503, str(exc))
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+
+    def _info_view() -> dict:
+        topics = company_info.load(settings.get(company_info.SETTING_KEY))
+        hints = company_info.hints()
+        return {"topics": [{"id": t.id, "question": t.question, "answer": t.answer, "custom": t.custom,
+                            "hint": hints.get(t.id, "")} for t in topics],
+                "max_answer": company_info.MAX_ANSWER, "max_question": company_info.MAX_QUESTION}
+
+    @app.get("/api/company-info")
+    def get_company_info(_: str = Depends(current_user)) -> dict:
+        return _info_view()
+
+    @app.put("/api/company-info")
+    def put_company_info(body: CompanyInfoBody, user: str = Depends(admin_guard)) -> dict:
+        try:
+            topics = company_info.validate([t.model_dump() for t in body.topics])
+        except company_info.InfoError as exc:
+            raise HTTPException(422, str(exc))
+        before = len(company_info.answerable(company_info.load(settings.get(company_info.SETTING_KEY))))
+        settings.put(company_info.SETTING_KEY, company_info.dump(topics))
+        audit.add(clock(), user, "company_info.save", "", f"{before} cevap", f"{len(company_info.answerable(topics))} cevap")
+        return _info_view()
 
     @app.get("/api/settings")
     def get_settings(_: str = Depends(current_user)) -> dict:
