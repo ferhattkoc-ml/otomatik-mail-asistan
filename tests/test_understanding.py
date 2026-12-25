@@ -1,5 +1,4 @@
 import json
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -254,15 +253,14 @@ def test_output_feeds_query_items(profile):
 def test_profile_hints_reach_the_system_prompt(profile):
     prompt = build_system_prompt(profile)
     assert "M4x20" in prompt
-    cap_line = next(l for l in prompt.splitlines() if l.startswith('- "cap_mm"'))
-    boy_line = next(l for l in prompt.splitlines() if l.startswith('- "boy_mm"'))
+    cap_line = next(ln for ln in prompt.splitlines() if ln.startswith('- "cap_mm"'))
+    boy_line = next(ln for ln in prompt.splitlines() if ln.startswith('- "boy_mm"'))
     assert "İpucu:" in cap_line and "İpucu:" in boy_line
-    tur_line = next(l for l in prompt.splitlines() if l.startswith('- "tur"'))
+    tur_line = next(ln for ln in prompt.splitlines() if ln.startswith('- "tur"'))
     assert "İpucu" not in tur_line
 
 
 def test_blank_hint_rejected(tmp_path):
-    from posta.profile import ProfileError
     src = (ROOT / "profiles" / "vida.yaml").read_text(encoding="utf-8")
     bad = src.replace("    ipucu: 'M4x20 veya 4x20 gibi yazımlarda ilk sayı çaptır (\"M4\" ya da \"4\" olarak yaz).'", "    ipucu: '  '", 1)
     path = tmp_path / "p.yaml"

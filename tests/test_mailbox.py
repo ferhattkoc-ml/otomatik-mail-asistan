@@ -208,7 +208,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from posta.api.app import create_app  # noqa: E402
 from posta.api.auth import AdminAuth  # noqa: E402
 from posta.db import connect  # noqa: E402
-from posta.settings_store import SettingsStore, generate_master_key  # noqa: E402
+from posta.settings_store import generate_master_key  # noqa: E402
 
 T0 = datetime(2026, 12, 25, 10, 0, tzinfo=timezone.utc)
 PW = "uzun-ve-guclu-parola-1"

@@ -16,7 +16,6 @@ import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable
 from urllib.parse import urlparse
 
 from .db import epoch

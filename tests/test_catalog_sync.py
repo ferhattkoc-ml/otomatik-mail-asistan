@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from posta.api.app import create_app
 from posta.api.auth import AdminAuth
 from posta.catalog_manager import ManagedCatalog
-from posta.catalog_sync import (SourceFetcher, SyncError, due, json_to_csv, rows_to_csv, token_digest, validate_config,
+from posta.catalog_sync import (SourceFetcher, SyncError, due, json_to_csv, token_digest, validate_config,
                                 validate_fetch_url)
 from posta.db import connect
 from posta.notifications import Notifier

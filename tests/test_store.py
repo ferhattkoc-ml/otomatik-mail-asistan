@@ -106,7 +106,7 @@ def test_crash_loop_ends_in_failed(q):
 
 def test_fail_requeues_then_fails_after_max_attempts(q):
     q.enqueue(mail(), T0)
-    for i in range(2):
+    for _ in range(2):
         m = q.claim(T0)
         assert q.fail(m.id, T0, "sağlayıcı kapalı") is MailStatus.QUEUED
     m = q.claim(T0)

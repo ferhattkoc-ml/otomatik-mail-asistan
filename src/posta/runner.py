@@ -17,7 +17,7 @@ from .compose import compose_handoff, usable_name
 from .mail_io import MailSender, MailSource, build_outgoing
 from .mailbox import MailboxError
 from .mailqueue import MailQueue
-from .pipeline import Outcome, Pipeline, Result
+from .pipeline import Outcome, Pipeline
 from .policy import FailureAction, RetryPolicy, classify_failure
 from .stats import OutcomeLog
 

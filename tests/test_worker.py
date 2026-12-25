@@ -2,7 +2,6 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from posta.api.app import create_app
@@ -16,7 +15,7 @@ from posta.model_client import ModelResponse
 from posta.models import Email
 from posta.notifications import Notifier
 from posta.profile import load_profile
-from posta.settings_store import SettingsStore, generate_master_key
+from posta.settings_store import generate_master_key
 from posta.templates import load_templates
 from posta.worker import Worker
 

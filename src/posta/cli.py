@@ -102,7 +102,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     for m in mails:
         box.deliver(m)
     first = runner.run_once(now)
-    second = runner.run_once(now + timedelta(seconds=config.send.delay_seconds + 1))
+    runner.run_once(now + timedelta(seconds=config.send.delay_seconds + 1))
 
     entries = {e.conv_key: e for e in outbox.list()}
     print(f"Posta Asistan demo | {len(mails)} mail | profil: {Path(args.profil).stem}\n")

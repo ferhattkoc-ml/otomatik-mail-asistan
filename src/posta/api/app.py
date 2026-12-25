@@ -23,7 +23,7 @@ from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYT
 from ..catalog_sync import (KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
 from ..handoff import give_back, take_over
-from ..mailbox import MailboxConfig, check_mailbox
+from ..mailbox import check_mailbox
 from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
 from ..health import WorkerStatus
 from ..mailqueue import MailQueue

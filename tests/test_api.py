@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from posta.api.app import COOKIE, create_app
-from posta.api.auth import AdminAuth, AuthError, LockedOut, SetupError
+from posta.api.auth import AdminAuth, AuthError, SetupError
 from posta.db import connect
 from posta.mail_io import OutgoingMail
 from posta.outbox import Outbox
@@ -706,12 +706,11 @@ def test_admin_cannot_deactivate_own_account(env):
     _, _, client = env
     login(client)
     h = _csrf(client)
-    temp = _new_operator(client, "ikinci", "admin")
+    _new_operator(client, "ikinci", "admin")
     assert client.put("/api/users/yonetici", json={"active": False}, headers=h).status_code == 409
 
 
 def test_legacy_single_admin_is_migrated():
-    import sqlite3
 
     from posta.db import epoch
 

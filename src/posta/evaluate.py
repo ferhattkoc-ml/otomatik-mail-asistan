@@ -20,7 +20,7 @@ Model çağrısı sayısı ve token toplamı da raporlanır. Altın etiketlerin 
 from __future__ import annotations
 
 import json
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
