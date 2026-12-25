@@ -59,10 +59,12 @@ export default function CostPage() {
       <h2>Günlük döküm</h2>
       <Breakdown rows={u.by_day} cur={cur} />
 
-      <h2>Elle girilen fiyatlar</h2>
-      <p className="help" style={{ marginTop: -4 }}>Katalogdaki modeller için fiyat girmeniz gerekmez. Burası, listede olmayan bir model ya da özel anlaşmalı fiyat içindir (1 milyon token için girdi ve çıktı).</p>
-      {prices.length === 0 ? <Empty title="Elle girilmiş fiyat yok"><div style={{ marginTop: 12 }}><Link className="btn primary" href="/maliyet/fiyat">Fiyat ekle</Link></div></Empty> : (
+      {prices.length === 0 ? (
+        <p className="help" style={{ marginTop: 24 }}>Listede olmayan bir model mi kullanıyorsunuz? <Link href="/maliyet/fiyat">Fiyatını elle girin →</Link></p>
+      ) : (
         <>
+          <h2>Elle girilen fiyatlar</h2>
+          <p className="help" style={{ marginTop: -4 }}>Katalogdaki modeller için fiyat girmeniz gerekmez. Burası, listede olmayan modeller ya da özel anlaşmalı fiyatlar içindir (1 milyon token için girdi ve çıktı).</p>
           <Table><thead><tr><th>Model</th><th className="num">Girdi</th><th className="num">Çıktı</th><th>Birim</th><th></th></tr></thead>
             <tbody>{prices.map((p) => (
               <tr key={p.model}><td>{p.model}</td><td className="num">{p.input_per_mtok}</td><td className="num">{p.output_per_mtok}</td><td>{p.currency}</td>
