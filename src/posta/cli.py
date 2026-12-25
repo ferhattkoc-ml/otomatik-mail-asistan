@@ -152,6 +152,42 @@ def cmd_olc(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_admin(args: argparse.Namespace) -> int:
+    """Tek yönetici hesabını kurar. Parola komut satırı argümanı olmaz (kabuk geçmişine yazılmasın)."""
+    import getpass
+
+    from .api.auth import AdminAuth, SetupError
+
+    auth = AdminAuth(connect(args.veritabani))
+    password = os.environ.get("POSTA_YONETICI_PAROLA") or getpass.getpass("Parola (en az 12 karakter): ")
+    if not os.environ.get("POSTA_YONETICI_PAROLA") and getpass.getpass("Parola (tekrar): ") != password:
+        print("Parolalar eşleşmedi.", file=sys.stderr)
+        return 1
+    try:
+        auth.create_admin(args.kullanici, password, datetime.now(timezone.utc))
+    except SetupError as exc:
+        print(f"Hesap oluşturulamadı: {exc}", file=sys.stderr)
+        return 1
+    print(f"Yönetici hesabı oluşturuldu: {args.kullanici}")
+    return 0
+
+
+def cmd_server(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from .api.app import create_app
+
+    conn = connect(args.veritabani)
+    from .api.auth import AdminAuth
+
+    if not AdminAuth(conn).has_admin():
+        print("Yönetici hesabı yok. Önce: posta yonetici --kullanici ADI", file=sys.stderr)
+        return 1
+    app = create_app(conn, cookie_secure=not args.guvenli_cerez_kapat)
+    uvicorn.run(app, host=args.adres, port=args.port, log_level="info")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="posta", description="Katalog destekli e-posta asistanı")
     sub = parser.add_subparsers(dest="komut", required=True)
@@ -178,6 +214,17 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--tarih", default=DEMO_DATE)
     o.add_argument("--json", default="")
     o.set_defaults(func=cmd_olc)
+    y = sub.add_parser("yonetici", help="tek yönetici hesabını oluşturur (parola sorulur)")
+    y.add_argument("--veritabani", default="posta.db")
+    y.add_argument("--kullanici", required=True)
+    y.set_defaults(func=cmd_admin)
+    s = sub.add_parser("sunucu", help="panelin konuştuğu HTTP API'yi başlatır")
+    s.add_argument("--veritabani", default="posta.db")
+    s.add_argument("--adres", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--guvenli-cerez-kapat", action="store_true",
+                   help="yalnız yerel http denemesi için: çerezde Secure işaretini kaldırır")
+    s.set_defaults(func=cmd_server)
     args = parser.parse_args(argv)
     return int(args.func(args))
 

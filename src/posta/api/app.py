@@ -1,0 +1,113 @@
+"""HTTP API (9.1, salt okunur). Giriş dışındaki her uç oturum ister.
+
+Yollar ve alan adları İngilizcedir (API sözleşmesi); kullanıcıya dönük metinleri panel Türkçe kurar.
+Yazma uçları (taslak onayı, devralma, katalog) sonraki adımlarda eklenir.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timezone
+from typing import Callable
+
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+
+from ..mailqueue import MailQueue
+from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
+from ..request import RequestStatus
+from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
+from .auth import AdminAuth, AuthError, LockedOut
+
+COOKIE = "posta_session"
+MAX_LIST = 500
+
+
+class LoginBody(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+def _outbox_dict(e: OutboxEntry) -> dict[str, object]:
+    return {
+        "id": e.id, "kind": e.kind.value, "status": e.status.value, "to": e.mail.to, "subject": e.mail.subject,
+        "body": e.mail.body, "send_at": e.send_at, "reasons": e.reasons, "conversation": e.conv_key,
+        "attempts": e.attempts, "last_error": e.last_error,
+    }
+
+
+def create_app(
+    conn: sqlite3.Connection,
+    auth_conn: sqlite3.Connection | None = None,
+    *,
+    cookie_secure: bool = True,
+    clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+) -> FastAPI:
+    """`conn`: iş verisi; `auth_conn`: kimlik verisi (verilmezse aynı dosyada, ayrı tablolarda)."""
+    auth = AdminAuth(auth_conn or conn)
+    requests_store, convs, outbox, queue = (SqliteRequestStore(conn), SqliteConversationStore(conn),
+                                            Outbox(conn), MailQueue(conn))
+    app = FastAPI(title="Posta Asistan API", version="0.1.0", docs_url=None, redoc_url=None,
+                  openapi_url="/api/openapi.json")
+
+    def current_user(request: Request, token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
+        user = auth.username_for(token, clock())
+        if user is None:
+            raise HTTPException(401, "oturum yok veya süresi doldu")
+        return user
+
+    # --- kimlik ---------------------------------------------------------
+
+    @app.post("/api/login")
+    def login(body: LoginBody, request: Request, response: Response) -> dict[str, object]:
+        client = request.client.host if request.client else "unknown"
+        try:
+            session = auth.login(body.username, body.password, client, clock())
+        except LockedOut as exc:
+            raise HTTPException(429, "çok fazla başarısız deneme", headers={"Retry-After": str(exc.retry_after)})
+        except AuthError:
+            raise HTTPException(401, "kullanıcı adı veya parola hatalı")
+        response.set_cookie(COOKIE, session.token, httponly=True, secure=cookie_secure, samesite="strict",
+                            max_age=session.expires_at - int(clock().timestamp()), path="/")
+        return {"username": body.username.strip()}
+
+    @app.post("/api/logout", status_code=204)
+    def logout(response: Response, token: str | None = Cookie(default=None, alias=COOKIE)) -> None:
+        auth.logout(token)
+        response.delete_cookie(COOKIE, path="/")
+
+    @app.get("/api/me")
+    def me(user: str = Depends(current_user)) -> dict[str, str]:
+        return {"username": user}
+
+    # --- okuma uçları -----------------------------------------------------
+
+    @app.get("/api/requests")
+    def list_requests(status: RequestStatus | None = None, _: str = Depends(current_user)) -> list[dict]:
+        return requests_store.list(status)[:MAX_LIST]
+
+    @app.get("/api/requests/{key:path}")
+    def get_request(key: str, _: str = Depends(current_user)) -> dict:
+        found = requests_store.get(key)
+        if found is None:
+            raise HTTPException(404, "talep bulunamadı")
+        return found
+
+    @app.get("/api/conversations/{key:path}")
+    def get_conversation(key: str, _: str = Depends(current_user)) -> dict:
+        conv = convs.get(key)
+        if conv is None:
+            raise HTTPException(404, "görüşme bulunamadı")
+        return conversation_to_dict(conv)
+
+    @app.get("/api/outbox")
+    def list_outbox(status: OutboxStatus | None = None, kind: OutboxKind | None = None,
+                    _: str = Depends(current_user)) -> list[dict]:
+        rows = [e for e in outbox.list(status) if kind is None or e.kind is kind]
+        return [_outbox_dict(e) for e in rows[-MAX_LIST:]]
+
+    @app.get("/api/queue")
+    def queue_counts(_: str = Depends(current_user)) -> dict[str, int]:
+        return queue.counts()
+
+    return app

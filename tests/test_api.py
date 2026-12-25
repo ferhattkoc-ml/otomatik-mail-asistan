@@ -1,0 +1,158 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from posta.api.app import COOKIE, create_app
+from posta.api.auth import AdminAuth, AuthError, LockedOut, SetupError
+from posta.db import connect
+from posta.mail_io import OutgoingMail
+from posta.outbox import Outbox
+
+T0 = datetime(2026, 12, 25, 10, 0, tzinfo=timezone.utc)
+PASSWORD = "uzun-ve-guclu-parola-1"
+
+
+class Clock:
+    def __init__(self):
+        self.now = T0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def env():
+    conn, clock = connect(), Clock()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    app = create_app(conn, cookie_secure=False, clock=clock)
+    return conn, clock, TestClient(app)
+
+
+def login(client, password=PASSWORD, user="yonetici"):
+    return client.post("/api/login", json={"username": user, "password": password})
+
+
+# --- kurulum ---------------------------------------------------------------
+
+
+def test_admin_setup_rules():
+    auth = AdminAuth(connect())
+    with pytest.raises(SetupError):
+        auth.create_admin("ab", PASSWORD, T0)
+    with pytest.raises(SetupError):
+        auth.create_admin("yonetici", "kisa", T0)
+    with pytest.raises(SetupError):
+        auth.create_admin("yoneticiyoneticiyonetici", "yoneticiyoneticiyonetici", T0)
+    assert not auth.has_admin()
+    auth.create_admin("yonetici", PASSWORD, T0)
+    with pytest.raises(SetupError, match="zaten"):
+        auth.create_admin("baska", PASSWORD, T0)
+
+
+def test_password_is_hashed_not_plain():
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    stored = conn.execute("SELECT password_hash FROM auth_admin").fetchone()[0]
+    assert stored.startswith("$argon2id$") and PASSWORD not in stored
+
+
+def test_session_token_stored_only_as_digest(env):
+    conn, _, client = env
+    login(client)
+    token = client.cookies.get(COOKIE)
+    assert token and conn.execute("SELECT COUNT(*) FROM auth_session WHERE token_hash=?", (token,)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM auth_session").fetchone()[0] == 1
+
+
+# --- giriş ve oturum -------------------------------------------------------
+
+
+def test_endpoints_need_login(env):
+    _, _, client = env
+    for path in ("/api/me", "/api/requests", "/api/outbox", "/api/queue", "/api/requests/x", "/api/conversations/x"):
+        assert client.get(path).status_code == 401
+
+
+def test_login_sets_secure_flags_and_opens_access():
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    client = TestClient(create_app(conn, clock=Clock()), base_url="https://testserver")
+    r = login(client)
+    assert r.status_code == 200
+    header = r.headers["set-cookie"].lower()
+    assert "httponly" in header and "secure" in header and "samesite=strict" in header
+    assert client.get("/api/me").json() == {"username": "yonetici"}
+
+
+def test_wrong_password_and_unknown_user_look_the_same(env):
+    _, _, client = env
+    a, b = login(client, "yanlis-parola-123"), login(client, user="baskasi")
+    assert a.status_code == b.status_code == 401 and a.json() == b.json()
+    assert client.get("/api/me").status_code == 401
+
+
+def test_logout_closes_session(env):
+    _, _, client = env
+    login(client)
+    assert client.post("/api/logout").status_code == 204
+    assert client.get("/api/me").status_code == 401
+
+
+def test_session_expires(env):
+    _, clock, client = env
+    login(client)
+    clock.now = T0 + timedelta(hours=13)
+    assert client.get("/api/me").status_code == 401
+
+
+def test_login_rate_limit_locks_client_and_recovers(env):
+    _, clock, client = env
+    for _ in range(5):
+        assert login(client, "yanlis-parola-123").status_code == 401
+    locked = login(client, PASSWORD)  # doğru parola bile kilitliyken geçmez
+    assert locked.status_code == 429 and int(locked.headers["Retry-After"]) > 0
+    clock.now = T0 + timedelta(minutes=16)
+    assert login(client, PASSWORD).status_code == 200
+
+
+def test_change_password_closes_all_sessions():
+    conn = connect()
+    auth = AdminAuth(conn)
+    auth.create_admin("yonetici", PASSWORD, T0)
+    session = auth.login("yonetici", PASSWORD, "c", T0)
+    auth.change_password("tamamen-yeni-parola-9")
+    assert auth.username_for(session.token, T0) is None
+    with pytest.raises(AuthError):
+        auth.login("yonetici", PASSWORD, "c", T0)
+    assert auth.login("yonetici", "tamamen-yeni-parola-9", "c", T0)
+
+
+def test_auth_tables_separate_from_business_schema():
+    conn = connect()
+    biz = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    AdminAuth(conn)
+    after = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {t for t in after - biz} == {"auth_admin", "auth_session", "auth_failure"}
+
+
+# --- okuma uçları ----------------------------------------------------------
+
+
+def test_outbox_and_queue_endpoints(env):
+    conn, _, client = env
+    Outbox(conn).add_draft(OutgoingMail(to="a@x.com", subject="Konu", body="Merhaba", headers={}, message_id="<m@x>"),
+                           T0, ["neden"], conv_key="k1")
+    login(client)
+    rows = client.get("/api/outbox", params={"kind": "draft"}).json()
+    assert len(rows) == 1 and rows[0]["to"] == "a@x.com" and rows[0]["reasons"] == ["neden"]
+    assert client.get("/api/outbox", params={"kind": "auto"}).json() == []
+    assert client.get("/api/outbox", params={"status": "bozuk"}).status_code == 422
+    assert client.get("/api/queue").json()["queued"] == 0
+
+
+def test_missing_request_and_conversation_are_404(env):
+    _, _, client = env
+    login(client)
+    assert client.get("/api/requests/yok").status_code == 404
+    assert client.get("/api/conversations/yok").status_code == 404

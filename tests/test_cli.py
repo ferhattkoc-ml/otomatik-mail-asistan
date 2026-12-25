@@ -96,3 +96,19 @@ def test_second_profile_unknown_combination_is_not_invented(capsys):
     main(["demo", "--profil", str(ROOT / "profiles" / "hali_yikama.yaml")])
     out = capsys.readouterr().out
     assert "ipek halı) hizmetini şu an listemizde sunmuyoruz" in out or "ipek halı hizmetini şu an listemizde sunmuyoruz" in out
+
+
+# --- yönetici hesabı ---------------------------------------------------------
+
+
+def test_admin_command_creates_account_from_env(tmp_path, monkeypatch, capsys):
+    db = str(tmp_path / "p.db")
+    monkeypatch.setenv("POSTA_YONETICI_PAROLA", "uzun-ve-guclu-parola-1")
+    assert main(["yonetici", "--veritabani", db, "--kullanici", "yonetici"]) == 0
+    assert main(["yonetici", "--veritabani", db, "--kullanici", "baska"]) == 1  # ikinci hesap yok
+    assert "zaten var" in capsys.readouterr().err
+
+
+def test_server_refuses_without_admin(tmp_path, capsys):
+    assert main(["sunucu", "--veritabani", str(tmp_path / "p.db")]) == 1
+    assert "Yönetici hesabı yok" in capsys.readouterr().err
