@@ -270,3 +270,28 @@ def test_blank_hint_rejected(tmp_path):
     (tmp_path / "data" / "ornek").mkdir(parents=True)
     with pytest.raises(Exception, match="ipucu"):
         load_profile(path, base_dir=ROOT / "profiles")
+
+
+# --- binlik noktası ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("value,mail", [
+    ("1000", "1.000 adet lazım"), ("1.000", "1000 adet lazım"), ("10000", "10.000 tane"),
+    ("1000", "1 000 adet"), ("2500", "2.500 adet"),
+])
+def test_thousands_separator_is_grounded_both_ways(value, mail):
+    from posta.understanding import _canon, _grounded
+    assert _grounded(value, _canon(mail))
+
+
+@pytest.mark.parametrize("value,mail", [
+    ("1000", "100 adet"), ("1000", "10.000 adet"), ("16", "1,6 cm"), ("2000", "1.000 adet"),
+])
+def test_thousands_rule_does_not_invent_matches(value, mail):
+    from posta.understanding import _canon, _grounded
+    assert not _grounded(value, _canon(mail))
+
+
+def test_thousands_rule_ignores_embedded_numbers():
+    from posta.understanding import _canon, _grounded
+    assert not _grounded("1000", _canon("11.000 adet"))

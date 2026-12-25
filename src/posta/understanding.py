@@ -172,6 +172,28 @@ def _canon(text: str) -> str:
     return re.sub(r"\s+", "", _fold(text)).replace(",", ".")
 
 
+_PLAIN_INT = re.compile(r"\d{4,}")
+_DOTTED_INT = re.compile(r"\d{1,3}(?:\.\d{3})+")
+
+
+def _grounded(value: str, haystack: str) -> bool:
+    """Değer mailde geçiyor mu? Türkçe binlik noktası ("1.000" ile "1000") iki yönde de aynı sayılır;
+    model sayıyı mailde yazıldığından farklı biçimlediğinde doğru değer boşuna reddedilmesin."""
+    canon = _canon(value)
+    if canon in haystack:
+        return True
+    if _PLAIN_INT.fullmatch(canon):
+        return _standalone(f"{int(canon):,}".replace(",", "."), haystack)
+    if _DOTTED_INT.fullmatch(canon):
+        return _standalone(canon.replace(".", ""), haystack)
+    return False
+
+
+def _standalone(number: str, haystack: str) -> bool:
+    """Sayı başka bir sayının parçası değilse mailde geçiyor sayılır ("1.000", "11.000"in içinde sayılmaz)."""
+    return re.search(rf"(?<![\d.]){re.escape(number)}(?![\d])", haystack) is not None
+
+
 def _to_str(value: str | int | float | None) -> str | None:
     if value is None:
         return None
@@ -212,7 +234,7 @@ def _validate(profile: Profile, masked_text: str, raw_text: str) -> Understandin
                 continue
             if len(text) > MAX_VALUE_CHARS:
                 raise _Invalid("invalid_output", f"{n}. kalem, {name}: değer çok uzun")
-            if _canon(text) not in haystack:
+            if not _grounded(text, haystack):
                 raise _Invalid("ungrounded_value", f"{n}. kalem, {name}: değer mailde geçmiyor")
             values[name] = text
         items.append(Item(values, raw.asked_price))

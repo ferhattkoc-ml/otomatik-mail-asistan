@@ -122,6 +122,36 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_olc(args: argparse.Namespace) -> int:
+    from .evaluate import evaluate, format_report, gold_check, load_cases
+
+    profile = load_profile(Path(args.profil))
+    stem = Path(args.profil).stem
+    templates = load_templates(profile.template_path or ROOT / "templates" / "tr.yaml")
+    source = SqliteCatalog.from_profile(profile)
+    cases = load_cases(Path(args.veri or ROOT / "data" / "olcum" / f"{stem}.jsonl"), args.bolum)
+    problems = gold_check(profile, source, cases)
+    if problems:
+        raise SystemExit("etiket hatası:\n  " + "\n  ".join(problems))
+    key = os.environ.get(ENV_KEYS[args.saglayici], "")
+    if not key:
+        raise SystemExit(f"{ENV_KEYS[args.saglayici]} ortam değişkeni boş")
+    from .providers import available_providers
+    model = args.model or next(p.default_model for p in available_providers() if p.id == args.saglayici)
+    client = make_client(ProviderConfig(args.saglayici, model, key))
+    report = evaluate(client, profile, source, templates, cases, today=datetime.fromisoformat(args.tarih).date(),
+                      repeat=args.tekrar)
+    print(format_report(report, f"{stem} | {args.saglayici}/{model} | bölüm: {args.bolum} | tekrar: {args.tekrar}"))
+    if args.json:
+        import json
+        Path(args.json).write_text(json.dumps({"metrics": report.metrics, "by_category": report.by_category,
+                                               "failures": report.failures, "calls": report.calls,
+                                               "input_tokens": report.input_tokens,
+                                               "output_tokens": report.output_tokens}, ensure_ascii=False, indent=2),
+                                   encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="posta", description="Katalog destekli e-posta asistanı")
     sub = parser.add_subparsers(dest="komut", required=True)
@@ -138,6 +168,16 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--model", default="")
     d.add_argument("--kaydet", default="", help="canlı yanıtları bu JSONL dosyasına ekle")
     d.set_defaults(func=cmd_demo)
+    o = sub.add_parser("olc", help="etiketli maillerle anlama katmanını ölçer (gerçek sağlayıcı çağırır)")
+    o.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    o.add_argument("--veri", default="")
+    o.add_argument("--bolum", choices=["dev", "test", "hepsi"], default="dev")
+    o.add_argument("--saglayici", choices=sorted(ENV_KEYS), default="anthropic")
+    o.add_argument("--model", default="")
+    o.add_argument("--tekrar", type=int, default=1)
+    o.add_argument("--tarih", default=DEMO_DATE)
+    o.add_argument("--json", default="")
+    o.set_defaults(func=cmd_olc)
     args = parser.parse_args(argv)
     return int(args.func(args))
 
