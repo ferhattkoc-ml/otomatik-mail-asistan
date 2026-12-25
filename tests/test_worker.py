@@ -1,4 +1,5 @@
 import json
+import pytest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -194,3 +195,11 @@ def test_takeover_during_processing_is_not_overwritten_and_no_auto_reply():
     assert outcome.result is Result.SILENT and "devredildi" in outcome.reasons[0]
     assert SqliteConversationStore(conn).get("<c1@x>").owner is Owner.HUMAN
     assert runner.p.outbox.list() == []
+
+
+@pytest.mark.parametrize("value,ok", [("2026-12-25T20:00+03:00", True), ("2026-12-25T20:00", False), ("bugun 20", False), ("", True)])
+def test_not_before_env_is_validated_never_silently_ignored(value, ok):
+    worker, _ = make_worker(box=SimulatedMailbox(), model=Model())
+    worker.env["POSTA_SADECE_SONRASI"] = value
+    missing, _ = worker._missing()
+    assert (not any("POSTA_SADECE_SONRASI" in m for m in missing)) is ok

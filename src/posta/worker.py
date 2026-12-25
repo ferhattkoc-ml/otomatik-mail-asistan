@@ -63,6 +63,9 @@ class Worker:
     def _missing(self) -> tuple[list[str], MailboxConfig | None]:
         """Eksik ayarların adları ve (varsa) mail kutusu yapılandırması."""
         missing: list[str] = []
+        problem = self._not_before()[1]
+        if problem:
+            missing.append(problem)
         mailbox = None
         if self._source is None or self._sender is None:
             mailbox = self.settings.mailbox_config(oauth_transport=self.oauth_transport, clock=self.clock)
@@ -82,9 +85,22 @@ class Worker:
         raw = self.env.get("POSTA_SADECE_GONDEREN", "")
         return tuple(a.strip() for a in raw.split(",") if a.strip())
 
+    def _not_before(self) -> tuple[datetime | None, str]:
+        """Geçici deneme süzgeci (POSTA_SADECE_SONRASI=2026-12-25T20:00+03:00): bu andan önce kutuya düşen mailler işlenmez.
+        (Süzgeç, hata) döner; geçersiz değer sessizce yok sayılmaz, tur "ayar eksik" olur (yanlışlıkla eski postayı işlemesin)."""
+        raw = self.env.get("POSTA_SADECE_SONRASI", "").strip()
+        if not raw:
+            return None, ""
+        try:
+            value = datetime.fromisoformat(raw)
+        except ValueError:
+            return None, "POSTA_SADECE_SONRASI geçersiz (örnek: 2026-12-25T20:00+03:00)"
+        if value.tzinfo is None:
+            return None, "POSTA_SADECE_SONRASI saat dilimi içermeli (örnek: 2026-12-25T20:00+03:00)"
+        return value, ""
+
     def _imap(self, config: MailboxConfig) -> ImapSource:
-        if self._only_from():
-            config = replace(config, only_from=self._only_from())
+        config = replace(config, only_from=self._only_from(), not_before=self._not_before()[0])
         key = (config, self.settings.credentials_fingerprint())  # ayar/kimlik değişince yeni; değişmediyse "okundu" kuyruğu ve jeton korunur
         if self._imap_cache is None or self._imap_cache[0] != key:
             self._imap_cache = (key, ImapSource(config))

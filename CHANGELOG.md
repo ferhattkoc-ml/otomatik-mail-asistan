@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Deneme süzgeci (devam): `POSTA_SADECE_SONRASI=2026-12-25T20:00+03:00` ile bu andan önce kutuya düşen mailler atlanır ve okundu yapılmaz (INTERNALDATE). Geçersiz değer sessizce yok sayılmaz, tur "ayar eksik" olur.
+
 - Deneme süzgeci: çalıştırıcıya `POSTA_SADECE_GONDEREN=ad@alan.com` verilirse yalnız bu adreslerden gelen okunmamış mailler alınır (IMAP aramasında sunucu tarafında); kutudaki diğer maillere dokunulmaz, okundu yapılmaz. Değişken kaldırılınca normal çalışma.
 
 - CI: Python 3.11/3.13 testleri ve ruff, panel tür denetimi/derlemesi, tüm sektör profillerinin ve demonun denetimi; ayrı bir iş akışı Docker imajlarını derler. README'ye rozet, CONTRIBUTING'e denetim tablosu. Test içe aktarmaları için `pythonpath` ayarı.

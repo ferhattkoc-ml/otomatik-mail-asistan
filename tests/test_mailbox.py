@@ -562,3 +562,33 @@ def test_fetch_sends_the_filter_to_the_server():
     assert seen_args == [(None, "UNSEEN", "FROM", '"test@ornek.com"')]
     src.fetch()  # bir sonraki turda yalnız işlenen okundu olur
     assert fake.seen == [b"1"]
+
+
+def test_not_before_skips_older_mail_without_marking_it_seen():
+    """Saat süzgeci: önce gelen mail alınmaz ve okundu yapılmaz; sonra gelen alınır."""
+    from datetime import datetime, timedelta, timezone
+
+    from posta.mailbox import _search_criteria
+
+    tr = timezone(timedelta(hours=3))
+    limit = datetime(2026, 12, 25, 20, 0, tzinfo=tr)
+    assert _search_criteria((), limit) == ("UNSEEN", "SINCE", "24-Dec-2026")
+    assert _search_criteria(("a@x.com",), limit) == ("UNSEEN", "SINCE", "24-Dec-2026", "FROM", '"a@x.com"')
+
+    arrival = {b"1": "25-Dec-2026 16:59:59 +0000", b"2": "25-Dec-2026 17:00:00 +0000", b"3": "25-Dec-2026 21:30:00 +0300",
+               b"4": "25-Dec-2026 19:59:00 +0300"}
+
+    class Timed(FakeImap):
+        def uid(self, command, *args):
+            if command == "FETCH" and args[1] == "(INTERNALDATE)":
+                return "OK", [b'1 (UID %s INTERNALDATE "%s")' % (args[0], arrival[args[0]].encode())]
+            return super().uid(command, *args)
+
+    fake = Timed({u: raw_mail(msgid=f"<m{u.decode()}@x>") for u in arrival})
+    cfg = MailboxConfig("imap.x.com", "smtp.x.com", "destek@firma.com", "pw", not_before=limit)
+    src = ImapSource(cfg, factory=lambda *a: fake)
+    assert [e.message_id for e in src.fetch()] == ["<m2@x>", "<m3@x>"]
+    src.fetch()
+    assert sorted(fake.seen) == [b"2", b"3"]  # 1 ve 4 okunmamış kaldı
+    with pytest.raises(ValueError):
+        MailboxConfig("imap.x.com", "smtp.x.com", "u@x.com", "pw", not_before=datetime(2026, 12, 25, 20, 0))

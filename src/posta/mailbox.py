@@ -26,6 +26,7 @@ import smtplib
 import socket
 import ssl
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
 from email import policy
 from email.message import EmailMessage, Message
 from email.parser import BytesParser
@@ -41,6 +42,7 @@ MAX_RAW_BYTES = 5 * 1024 * 1024
 DEFAULT_TIMEOUT = 30.0
 _SIZE = re.compile(rb"RFC822\.SIZE\s+(\d+)")
 _UID = re.compile(rb"UID\s+(\d+)")
+_INTERNALDATE = re.compile(rb'INTERNALDATE "\s*(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d\d):(\d\d):(\d\d) ([+-]\d{4})"')
 _CONTROLLED_HEADERS = {"to", "from", "subject", "message-id", "date", "mime-version", "content-type",
                        "content-transfer-encoding", "cc", "bcc"}
 
@@ -66,6 +68,8 @@ class MailboxConfig:
     from_name: str = ""
     # Deneme süzgeci: doluysa yalnız bu adreslerden gelen okunmamış mailler alınır; kutudaki diğer maillere dokunulmaz.
     only_from: tuple[str, ...] = ()
+    # Deneme süzgeci: doluysa kutuya bu andan önce düşen mailler atlanır (okundu da yapılmaz).
+    not_before: datetime | None = None
     # OAuth (XOAUTH2): doluysa parola yerine her oturumda bu çağrıdan taze erişim jetonu alınır
     token_provider: Callable[[], str] | None = field(default=None, repr=False, compare=False)
 
@@ -79,6 +83,8 @@ class MailboxConfig:
                 raise ValueError("port 1-65535 olmalı")
         if "@" not in self.sender_address or re.search(r"[\r\n<>,;\s]", self.sender_address):
             raise ValueError("gönderen adresi geçersiz")
+        if self.not_before is not None and self.not_before.tzinfo is None:
+            raise ValueError("not_before saat dilimi içermeli")
         for addr in self.only_from:
             if not re.fullmatch(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", addr):
                 raise ValueError(f"deneme süzgecindeki adres geçersiz: {addr!r}")
@@ -198,16 +204,26 @@ def _imap_error(exc: Exception) -> MailboxError:
     return MailboxError(f"IMAP bağlantı hatası ({type(exc).__name__})", retryable=True)
 
 
-def _search_criteria(only_from: tuple[str, ...]) -> tuple[str, ...]:
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _imap_date(day: date) -> str:
+    return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
+
+
+def _search_criteria(only_from: tuple[str, ...], not_before: datetime | None = None) -> tuple[str, ...]:
     """IMAP SEARCH ölçütü: okunmamış; deneme süzgeci varsa yalnız o gönderenler (sunucu tarafında, diğer maile dokunulmaz).
     Birden çok gönderen öneki OR ile birleşir: OR FROM "a" OR FROM "b" FROM "c"."""
+    since: tuple[str, ...] = ()
+    if not_before is not None:  # IMAP SINCE yalnız tarih bilir (sunucu saat dilimi belirsiz): bir gün önce, kesin saat sonra denetlenir
+        since = ("SINCE", _imap_date((not_before - timedelta(days=1)).date()))
     if not only_from:
-        return ("UNSEEN",)
+        return ("UNSEEN", *since)
     tokens: list[str] = []
     for addr in only_from[:-1]:
         tokens += ["OR", "FROM", f'"{addr}"']
     tokens += ["FROM", f'"{only_from[-1]}"']
-    return ("UNSEEN", *tokens)
+    return ("UNSEEN", *since, *tokens)
 
 
 class ImapSource:
@@ -245,11 +261,13 @@ class ImapSource:
         try:
             self._mark_seen(conn, self._unacked)
             self._unacked = []
-            typ, data = conn.uid("SEARCH", None, *_search_criteria(self.config.only_from))
+            typ, data = conn.uid("SEARCH", None, *_search_criteria(self.config.only_from, self.config.not_before))
             uids = data[0].split()[:limit] if typ == "OK" and data and data[0] else []
             emails: list[Email] = []
             own = self.config.sender_address.lower()
             for uid in uids:
+                if not self._arrived_after(conn, uid):
+                    continue  # süzgeç öncesi mail: ne alınır ne okundu yapılır
                 email = self._fetch_one(conn, uid)
                 self._unacked.append(uid)  # başarılı veya atlanan; bir sonraki turda okundu olur
                 if email is None:
@@ -266,6 +284,21 @@ class ImapSource:
                 conn.logout()
             except Exception:  # noqa: BLE001 - kapanış hatası sonucu değiştirmez
                 pass
+
+    def _arrived_after(self, conn: imaplib.IMAP4, uid: bytes) -> bool:
+        """Deneme süzgeci `not_before`: mailin kutuya düştüğü an (INTERNALDATE) bu andan sonra mı? Süzgeç yoksa hep evet."""
+        if self.config.not_before is None:
+            return True
+        typ, data = conn.uid("FETCH", uid, "(INTERNALDATE)")
+        raw = b" ".join(d for d in (data or []) if isinstance(d, bytes))
+        match = _INTERNALDATE.search(raw) if typ == "OK" else None
+        if match is None or match.group(2).decode().title() not in _MONTHS:
+            return False  # saatini bilemediğimiz maili işlemeyiz
+        day, mon, year, hh, mm, ss, zone = (g.decode() for g in match.groups())
+        offset = timedelta(hours=int(zone[:3]), minutes=int(zone[0] + zone[3:5]))
+        arrived = datetime(int(year), _MONTHS.index(mon.title()) + 1, int(day), int(hh), int(mm), int(ss),
+                           tzinfo=timezone(offset))
+        return arrived >= self.config.not_before
 
     def _fetch_one(self, conn: imaplib.IMAP4, uid: bytes) -> Email | None:
         typ, data = conn.uid("FETCH", uid, "(RFC822.SIZE)")
