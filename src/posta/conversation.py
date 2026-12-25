@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from enum import IntEnum
+from enum import Enum, IntEnum
 
 from .cleaning import CleanedMail, clean_email
 from .compose import usable_name
@@ -51,6 +51,12 @@ class ConversationSettings:
     phone_required: bool = False  # telefon zorunluysa istenir, değilse e-posta yeter
 
 
+class Owner(str, Enum):
+    ASSISTANT = "asistan"      # asistan cevap verir
+    HUMAN = "insan"            # ekip devraldı: asistan susar, mailler yalnız panele düşer
+    HANDED_OFF = "devirde"     # sınır aşıldı, devir cevabı gitti: asistan susar
+
+
 @dataclass
 class Conversation:
     key: str
@@ -58,7 +64,11 @@ class Conversation:
     stage: Stage = Stage.QUESTION
     quote_intent: bool = False  # adet/teklif niyeti en az bir kez belirdi
     message_ids: list[str] = field(default_factory=list)  # işlenen mailler (yinelenen işlemi önlemek için 6.1)
-    auto_replies: int = 0  # gönderilen otomatik cevap sayısı (döngü koruması 5.3'te kullanır)
+    auto_replies: int = 0  # gönderilen otomatik cevap sayısı (döngü koruması)
+    contact_requests: int = 0  # iletişim bilgisi istenip cevapsız kalan tur sayısı
+    offtopic_streak: int = 0   # arka arkaya konu dışı ("diger") mail sayısı
+    owner: Owner = Owner.ASSISTANT
+    owner_reason: str = ""     # insana/devire neden geçti (panelde gösterilir)
 
 
 # ---------------------------------------------------------------------------
@@ -178,8 +188,11 @@ def advance(
         conv.auto_replies += 1
     if intent is Intent.QUANTITY_OR_QUOTE:
         conv.quote_intent = True
+    conv.offtopic_streak = conv.offtopic_streak + 1 if intent is Intent.OTHER else 0
 
     complete = not missing_contact_fields(conv.contact, settings)
+    if conv.quote_intent and not complete and replied:
+        conv.contact_requests += 1
     if conv.quote_intent and complete:
         stage = Stage.REQUEST_READY if has_items else Stage.CONTACT_RECEIVED
     elif conv.quote_intent:
