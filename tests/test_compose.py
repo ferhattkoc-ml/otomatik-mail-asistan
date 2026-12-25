@@ -276,7 +276,7 @@ def test_stale_catalog_states_no_stock_or_price(profile, tpl, source):
     assert "güncel stok ve fiyat bilgisini çözüm uzmanlarımız iletecektir" in r.text and EXPERT in r.text
     for forbidden in ("stokumuzda", "Birim fiyat", "1,20", "V-0316", DISCLAIMER):
         assert forbidden not in r.text
-    assert r.facts == {"codes": [], "quantities": [], "stocks": [], "prices": []}
+    assert r.facts == {"codes": [], "quantities": [], "stocks": [], "prices": [], "totals": []}
 
 
 def test_stale_catalog_does_not_claim_not_found(profile, tpl, source):

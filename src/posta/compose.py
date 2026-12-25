@@ -34,12 +34,13 @@ from datetime import date
 from enum import Enum
 from typing import Sequence
 
-from .catalog import Item
+from .catalog import Item, Price
 from .catalog_source import CatalogSource
 from .formatting import fmt_number, fmt_price, join_or
 from .profile import Profile
 from .query import ItemResult, ItemStatus, QueryResult, Question
 from .templates import Templates
+from .totals import grand_total, line_total
 
 
 class PriceMode(str, Enum):
@@ -71,7 +72,7 @@ class Reply:
     mode: ReplyMode
     reasons: list[str] = field(default_factory=list)
     facts: dict[str, list[str]] = field(
-        default_factory=lambda: {"codes": [], "quantities": [], "stocks": [], "prices": []}
+        default_factory=lambda: {"codes": [], "quantities": [], "stocks": [], "prices": [], "totals": []}
     )
 
 
@@ -118,7 +119,7 @@ def _describe_request(profile: Profile, result: ItemResult) -> str:
 
 
 def _empty_facts() -> dict[str, list[str]]:
-    return {"codes": [], "quantities": [], "stocks": [], "prices": []}
+    return {"codes": [], "quantities": [], "stocks": [], "prices": [], "totals": []}
 
 
 class _Builder:
@@ -129,6 +130,7 @@ class _Builder:
         self.expert = False  # uzmana aktarılan bir kısım var mı
         self.states_fact = False  # stok veya fiyat bilgisi verildi mi (ibare için)
         self.stale = False
+        self.last_total: Price | None = None  # son işlenen kalemin toplamı
 
     def _add(self, kind: str, value: str) -> None:
         if value not in self.facts[kind]:
@@ -141,6 +143,7 @@ class _Builder:
 
     def item_lines(self, result: ItemResult, asked_price: bool) -> list[str]:
         lines: list[str] = []
+        self.last_total = None
         if result.status is ItemStatus.NEEDS_INFO:
             return [self.question_line(q) for q in result.questions]
 
@@ -206,6 +209,13 @@ class _Builder:
                 lines.append(self.t.render("fiyat", fiyat=text))
                 self._add("prices", text)
                 self.states_fact = True
+                total = line_total(item.price, qty)
+                if total is not None:
+                    total_text = fmt_price(total)
+                    lines.append(self.t.render("toplam", miktar=fmt_number(qty), toplam=total_text))
+                    self._add("quantities", fmt_number(qty))
+                    self._add("totals", total_text)
+                    self.last_total = total
             else:
                 lines.append(self.t.render("fiyat_uzmana", aciklama=desc))
                 self.expert = True
@@ -251,9 +261,11 @@ def compose_reply(
 
     multi = len(result.items) > 1
     blocks: list[str] = []
+    item_totals: list[Price | None] = []
     for index, item_result in enumerate(result.items):
         asked = bool(asked_price[index]) if index < len(asked_price) else False
         lines = b.item_lines(item_result, asked)
+        item_totals.append(b.last_total)
         if multi:
             desc = (
                 _describe_item(profile, item_result.match)
@@ -263,6 +275,11 @@ def compose_reply(
             lines.insert(0, templates.render("kalem_baslik", sira=index + 1, aciklama=desc))
         blocks.append("\n".join(lines))
 
+    overall = grand_total(item_totals) if multi else None
+    if overall is not None:
+        overall_text = fmt_price(overall)
+        blocks.append(templates.render("genel_toplam", toplam=overall_text))
+        b._add("totals", overall_text)
     if b.expert:
         blocks.append(expert_line)
     if b.states_fact and settings.disclaimer:

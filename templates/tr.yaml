@@ -1,6 +1,6 @@
 # Cevap şablonları (Türkçe). Her şablon kendi yer tutucularının HEPSİNİ kullanmalı.
 # Yer tutucular: {ad} {firma_adi} {sira} {aciklama} {kod} {miktar} {stok} {fiyat} {soru}
-#                {secenekler} {devir}
+#                {secenekler} {devir} {toplam}
 # Metni değiştirebilirsiniz; yer tutucu eklemek/çıkarmak yükleme hatası verir.
 dil: tr
 sablonlar:
@@ -16,6 +16,8 @@ sablonlar:
   kalem_stok_yetersiz: "{aciklama} ({kod}) için stokumuzda {stok} adet bulunuyor, {miktar} adetlik talebinizin tamamı şu an karşılanamıyor."
   kalem_stok_yok: "{aciklama} ({kod}) şu an stokumuzda bulunmuyor."
   fiyat: "Birim fiyat: {fiyat}."
+  toplam: "{miktar} adet için toplam: {toplam}."
+  genel_toplam: "Genel toplam: {toplam}."
 
   kalem_bulunamadi: "{aciklama} katalogumuzda bulunmuyor."
   kalem_uzmana: "{aciklama} için en uygun seçeneği çözüm uzmanlarımız belirleyecektir."
