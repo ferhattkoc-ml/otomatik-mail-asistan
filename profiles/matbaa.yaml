@@ -1,0 +1,61 @@
+# Sektör profili: matbaa (basılı ürün, kâğıt, boyut; fiyat adet başına)
+ad: Matbaa
+katalog: ../data/ornek/matbaa/katalog.csv   # profil dosyasının klasörüne göre
+alanlar:
+  - ad: urun
+    etiket: Ürün
+    soru: "Ne basılacak (kartvizit, broşür, afiş, katalog)?"
+    tip: metin
+    zorunlu: true
+    esanlamlilar:
+      kartvizit: [kartvizitler, visit card, business card]
+      broşür: [brosur, broşürler, brosurler, flyer]
+      afiş: [afis, afişler, afisler, poster]
+      katalog: [kataloglar, dergi]
+  - ad: boyut
+    etiket: Boyut
+    soru: "Hangi boyut (A4, A5, A3, 9x5)?"
+    tip: metin
+    zorunlu: false
+    esanlamlilar:
+      a2: [a 2]
+      a3: [a 3]
+      a4: [a 4]
+      a5: [a 5]
+      9x5: [9 x 5, 9*5, standart]
+  - ad: kagit
+    etiket: Kâğıt
+    soru: "Hangi kâğıt (kuşe, bristol, kraft)?"
+    tip: metin
+    zorunlu: false
+    esanlamlilar:
+      kuşe: [kuse, kuşe kağıt, kuse kagit, parlak]
+      bristol: [karton]
+      kraft: [kraft kağıt, kraft kagit, geri dönüşümlü]
+  - ad: adet
+    soru: "Kaç adet basılacak?"
+    tip: sayi
+    zorunlu: false
+    tamsayi: true
+    birim_grubu: sayim
+    varsayilan_birim: adet
+    katalogda: false   # yalnız müşteriden sorulur
+
+birim_gruplari:
+  sayim:              # temel birim: adet
+    adet: 1
+    tane: 1
+    pcs: 1
+
+miktar_alani: adet
+kod_alani: kod
+fiyat_alani: birim_fiyat           # adet başına fiyat
+para_birimi_alani: para_birimi
+kdv_durumu_alani: kdv_durumu
+kdv_orani_alani: kdv_orani
+guncelleme_alani: guncelleme
+katalog_azami_yas_gun: 30
+
+devir:
+  varsayilan: "ekibimize iletildi"
+  kisiler: {}

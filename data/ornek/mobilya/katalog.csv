@@ -1,0 +1,7 @@
+kod,urun,renk,genislik_cm,stok,birim_fiyat,para_birimi,kdv_durumu,kdv_orani,guncelleme
+MBL-YMS-180-CVZ,yemek masası,ceviz,180,6,"12.900,00",TL,dahil,20,2026-12-20
+MBL-YMS-160-BYZ,yemek masası,beyaz,160,4,"10.500,00",TL,dahil,20,2026-12-20
+MBL-SND-045-GRI,sandalye,gri,45,48,"1.450,00",TL,dahil,20,2026-12-20
+MBL-SND-045-CVZ,sandalye,ceviz,45,0,"1.350,00",TL,dahil,20,2026-12-20
+MBL-KLT-220-ANT,koltuk,antrasit,220,3,"28.750,00",TL,dahil,20,2026-12-20
+MBL-DLP-200-BYZ,dolap,beyaz,200,5,"17.400,00",TL,dahil,20,2026-12-20

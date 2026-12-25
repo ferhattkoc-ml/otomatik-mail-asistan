@@ -1,0 +1,9 @@
+kod,urun,boyut,kagit,birim_fiyat,para_birimi,kdv_durumu,kdv_orani,guncelleme
+MTB-KRT-95-BRS,kartvizit,9x5,bristol,"1,20",TL,haric,20,2026-12-20
+MTB-KRT-95-KSE,kartvizit,9x5,kuşe,"0,95",TL,haric,20,2026-12-20
+MTB-BRS-A5-KSE,broşür,a5,kuşe,"1,60",TL,haric,20,2026-12-20
+MTB-BRS-A4-KSE,broşür,a4,kuşe,"2,80",TL,haric,20,2026-12-20
+MTB-AFS-A3-KSE,afiş,a3,kuşe,"6,50",TL,haric,20,2026-12-20
+MTB-AFS-A2-KSE,afiş,a2,kuşe,"11,00",TL,haric,20,2026-12-20
+MTB-KTL-A4-KSE,katalog,a4,kuşe,"48,00",TL,haric,20,2026-12-20
+MTB-TOR-A3-KRF,afiş,a3,kraft,"7,40",TL,haric,20,2026-12-20

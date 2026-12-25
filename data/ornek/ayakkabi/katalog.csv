@@ -1,0 +1,9 @@
+kod,tur,numara,renk,stok,birim_fiyat,para_birimi,kdv_durumu,kdv_orani,guncelleme
+AYK-SPR-40-SYH,spor ayakkabı,40,siyah,14,"2.490,00",TL,dahil,20,2026-12-20
+AYK-SPR-41-SYH,spor ayakkabı,41,siyah,9,"2.490,00",TL,dahil,20,2026-12-20
+AYK-SPR-42-BYZ,spor ayakkabı,42,beyaz,0,"2.490,00",TL,dahil,20,2026-12-20
+AYK-SPR-43-LCV,spor ayakkabı,43,lacivert,6,"2.590,00",TL,dahil,20,2026-12-20
+AYK-BOT-42-KHV,bot,42,kahverengi,11,"3.250,00",TL,dahil,20,2026-12-20
+AYK-BOT-44-SYH,bot,44,siyah,5,"3.250,00",TL,dahil,20,2026-12-20
+AYK-SND-39-KHV,sandalet,39,kahverengi,20,"890,00",TL,dahil,20,2026-12-20
+AYK-TRL-41-SYH,terlik,41,siyah,35,"340,00",TL,dahil,20,2026-12-20

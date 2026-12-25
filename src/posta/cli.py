@@ -14,6 +14,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .catalog import load_catalog_data
 from .catalog_source import SqliteCatalog
 from .compose import ReplySettings
 from .db import connect
@@ -44,6 +45,31 @@ def _load_mails(directory: Path) -> list[Email]:
     return [Email.model_validate_json(f.read_text(encoding="utf-8")) for f in files]
 
 
+def _profile_path(value: str) -> Path:
+    """`--profil` bir dosya yolu ya da `profiles/` altındaki kısa ad olabilir (örn. `oto_yedek_parca`)."""
+    path = Path(value)
+    if path.exists():
+        return path
+    short = ROOT / "profiles" / f"{value}.yaml"
+    if short.exists():
+        return short
+    names = ", ".join(sorted(p.stem for p in (ROOT / "profiles").glob("*.yaml")))
+    raise SystemExit(f"profil bulunamadı: {value!r}. Hazır sektörler: {names} (liste için: posta profiller)")
+
+
+def cmd_profiles(args: argparse.Namespace) -> int:
+    for path in sorted((ROOT / "profiles").glob("*.yaml")):
+        try:
+            profile = load_profile(path)
+            count = len(load_catalog_data(profile, profile.catalog_path.read_bytes()).catalog.items)  # type: ignore[union-attr]
+            asked = ", ".join(f.name for f in profile.fields)
+            print(f"{path.stem:<18} {profile.name:<24} {count:>3} örnek ürün | sorulan alanlar: {asked}")
+        except Exception as exc:  # noqa: BLE001 - bozuk profil listeyi durdurmasın
+            print(f"{path.stem:<18} OKUNAMADI: {str(exc).splitlines()[0][:80]}")
+    print("\nKullanım: posta sunucu --profil <ad>   (ör. posta sunucu --profil oto_yedek_parca)")
+    return 0
+
+
 def _sample_dir(stem: str) -> Path:
     """Örnek veri klasörü: vida ilk örnek olduğu için düz klasörde, diğerleri kendi alt klasöründe."""
     return ROOT / "data" / "ornek" if stem == "vida" else ROOT / "data" / "ornek" / stem
@@ -69,8 +95,8 @@ def _indent(text: str) -> str:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
-    profile = load_profile(Path(args.profil))
-    stem = Path(args.profil).stem
+    profile = load_profile(_profile_path(args.profil))
+    stem = _profile_path(args.profil).stem
     base = _sample_dir(stem)
     templates = load_templates(Path(args.sablon) if args.sablon else (profile.template_path or ROOT / "templates" / "tr.yaml"))
     mails = _load_mails(Path(args.postalar) if args.postalar else base / "postalar")
@@ -105,7 +131,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     runner.run_once(now + timedelta(seconds=config.send.delay_seconds + 1))
 
     entries = {e.conv_key: e for e in outbox.list()}
-    print(f"Posta Asistan demo | {len(mails)} mail | profil: {Path(args.profil).stem}\n")
+    print(f"Posta Asistan demo | {len(mails)} mail | profil: {_profile_path(args.profil).stem}\n")
     for m in mails:
         print("=" * 72)
         print(f"GELEN  {m.sender_name or m.sender}: {m.subject}")
@@ -134,8 +160,8 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_olc(args: argparse.Namespace) -> int:
     from .evaluate import evaluate, format_report, gold_check, load_cases
 
-    profile = load_profile(Path(args.profil))
-    stem = Path(args.profil).stem
+    profile = load_profile(_profile_path(args.profil))
+    stem = _profile_path(args.profil).stem
     templates = load_templates(profile.template_path or ROOT / "templates" / "tr.yaml")
     source = SqliteCatalog.from_profile(profile)
     cases = load_cases(Path(args.veri or ROOT / "data" / "olcum" / f"{stem}.jsonl"), args.bolum)
@@ -202,7 +228,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     from .worker import Worker
 
     conn = connect(args.veritabani)
-    profile = load_profile(Path(args.profil))
+    profile = load_profile(_profile_path(args.profil))
     templates = load_templates(Path(args.sablon) if args.sablon else (profile.template_path or ROOT / "templates" / "tr.yaml"))
     worker = Worker(conn, profile, templates, ManagedCatalog(profile, conn))
     if args.bir_tur:
@@ -279,7 +305,7 @@ def cmd_server(args: argparse.Namespace) -> int:
         return 1
     from .catalog_manager import ManagedCatalog
 
-    catalog = ManagedCatalog(load_profile(args.profil), conn)
+    catalog = ManagedCatalog(load_profile(_profile_path(args.profil)), conn)
     app = create_app(conn, catalog=catalog, cookie_secure=not args.guvenli_cerez_kapat)
     uvicorn.run(app, host=args.adres, port=args.port, log_level="info")
     return 0
@@ -289,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="posta", description="Katalog destekli e-posta asistanı")
     sub = parser.add_subparsers(dest="komut", required=True)
     d = sub.add_parser("demo", help="simülatör gelen kutusuyla örnek mailleri baştan sona işler")
-    d.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    d.add_argument("--profil", default=os.environ.get("POSTA_PROFIL") or str(ROOT / "profiles" / "vida.yaml"))
     d.add_argument("--sablon", default="", help="boşsa profildeki `sablon`, o da yoksa genel Türkçe şablonlar")
     d.add_argument("--postalar", default="", help="boşsa profile ait örnek mailler")
     d.add_argument("--kayit", default="", help="oynatılacak kayıtlı model yanıtları (boşsa profile ait kayıt)")
@@ -303,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--kaydet", default="", help="canlı yanıtları bu JSONL dosyasına ekle")
     d.set_defaults(func=cmd_demo)
     o = sub.add_parser("olc", help="etiketli maillerle anlama katmanını ölçer (gerçek sağlayıcı çağırır)")
-    o.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    o.add_argument("--profil", default=os.environ.get("POSTA_PROFIL") or str(ROOT / "profiles" / "vida.yaml"))
     o.add_argument("--veri", default="")
     o.add_argument("--bolum", choices=["dev", "test", "hepsi"], default="dev")
     o.add_argument("--saglayici", choices=sorted(ENV_KEYS), default="anthropic")
@@ -320,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
     y.set_defaults(func=cmd_admin)
     c = sub.add_parser("calistir", help="posta kutusunu sürekli işler (ayarlar panelden okunur)")
     c.add_argument("--veritabani", default="posta.db")
-    c.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    c.add_argument("--profil", default=os.environ.get("POSTA_PROFIL") or str(ROOT / "profiles" / "vida.yaml"))
     c.add_argument("--sablon", help="şablon dosyası (varsayılan: profildeki veya templates/tr.yaml)")
     c.add_argument("--aralik", type=float, default=30.0, help="tur aralığı, saniye")
     c.add_argument("--bir-tur", action="store_true", help="tek tur çalış ve çık (zamanlayıcı/deneme için)")
@@ -338,12 +364,14 @@ def main(argv: list[str] | None = None) -> int:
     n.set_defaults(func=cmd_notify)
     s = sub.add_parser("sunucu", help="panelin konuştuğu HTTP API'yi başlatır")
     s.add_argument("--veritabani", default="posta.db")
-    s.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
+    s.add_argument("--profil", default=os.environ.get("POSTA_PROFIL") or str(ROOT / "profiles" / "vida.yaml"))
     s.add_argument("--adres", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--guvenli-cerez-kapat", action="store_true",
                    help="yalnız yerel http denemesi için: çerezde Secure işaretini kaldırır")
     s.set_defaults(func=cmd_server)
+    pr = sub.add_parser("profiller", help="hazır sektör profillerini listeler")
+    pr.set_defaults(func=cmd_profiles)
     args = parser.parse_args(argv)
     return int(args.func(args))
 

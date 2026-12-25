@@ -11,8 +11,11 @@ if [ "$1" = "posta" ] && [ "$2" = "sunucu" ] && [ ! -f "$DB" ]; then
   fi
   posta yonetici --veritabani "$DB" --kullanici "${POSTA_YONETICI:-yonetici}"
   if [ "$POSTA_DEMO" = "1" ]; then
-    posta demo --veritabani "$DB" >/dev/null
-    echo "Demo verisi yüklendi (sentetik örnek mailler ve katalog)."
+    if posta demo --veritabani "$DB" >/dev/null 2>&1; then
+      echo "Demo verisi yüklendi (sentetik örnek mailler ve katalog)."
+    else
+      echo "Bu sektör profili için örnek mail yok; demo verisi atlandı (örnek katalog yine de yüklüdür)." >&2
+    fi
   fi
 fi
 exec "$@"

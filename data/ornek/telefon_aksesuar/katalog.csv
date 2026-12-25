@@ -1,0 +1,9 @@
+kod,marka,model,tur,stok,birim_fiyat,para_birimi,kdv_durumu,kdv_orani,guncelleme
+TA-APL-15-KLF,apple,15,kılıf,40,"390,00",TL,dahil,20,2026-12-20
+TA-APL-15-EKR,apple,15,ekran koruyucu,75,"190,00",TL,dahil,20,2026-12-20
+TA-APL-14-KLF,apple,14,kılıf,22,"350,00",TL,dahil,20,2026-12-20
+TA-SAM-S24-KLF,samsung,s24,kılıf,18,"360,00",TL,dahil,20,2026-12-20
+TA-SAM-S24-EKR,samsung,s24,ekran koruyucu,0,"180,00",TL,dahil,20,2026-12-20
+TA-XIA-N13-KLF,xiaomi,note 13,kılıf,30,"210,00",TL,dahil,20,2026-12-20
+TA-GEN-SRJ-20W,apple,15,şarj aleti,60,"690,00",TL,dahil,20,2026-12-20
+TA-GEN-KLK-BT,samsung,s24,kulaklık,12,"1.250,00",TL,dahil,20,2026-12-20

@@ -20,6 +20,11 @@ Panel: http://127.0.0.1:3000 · `yonetici` ve `.env`'deki parola ile girin. `POS
 - `docker-compose.yml` yerel `http` için çerezdeki `Secure` işaretini kapatır (`--guvenli-cerez-kapat`). **Gerçek kullanımda HTTPS'li bir ters vekil kullanın ve bu bayrağı kaldırın.**
 - Ters vekil arkasında istemci adresi doğru görünmeyebilir (giriş denemesi sınırı adres başınadır); bilinen sınırdır, README'de listelidir.
 
+### Sektör seçimi
+
+Sektör bir profil dosyasıdır (`profiles/*.yaml`). `.env`'de `POSTA_PROFIL` ile kısa adını yazın (varsayılan `vida`); elle kurulumda `posta sunucu --profil oto_yedek_parca` gibi. Hazır olanları görmek için `posta profiller`.
+Katalog, panelde "Ürün ekle" formu ve müşteriye sorulacak sorular seçilen profile göre kurulur. Demo verisi (`POSTA_DEMO=1`) yalnız örnek mailleri olan profillerde (vida, halı yıkama) yüklenir; diğerlerinde örnek katalog yine de gelir.
+
 ### Gerçek posta kutusu
 
 1. Panel > Ayarlar: model sağlayıcısı + API anahtarı, mail kutusu (IMAP/SMTP veya Google/Microsoft OAuth), firma adı.
