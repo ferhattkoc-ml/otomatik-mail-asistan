@@ -32,7 +32,8 @@ from .templates import load_templates
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO_DATE = "2026-12-20"
-COMPANY = "Örnek Bağlantı Elemanları A.Ş."
+COMPANIES = {"vida": "Örnek Bağlantı Elemanları A.Ş.", "hali_yikama": "Örnek Halı Yıkama"}
+DEFAULT_COMPANY = "Örnek Firma"
 ENV_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
 
 
@@ -41,6 +42,11 @@ def _load_mails(directory: Path) -> list[Email]:
     if not files:
         raise SystemExit(f"{directory}: örnek mail bulunamadı")
     return [Email.model_validate_json(f.read_text(encoding="utf-8")) for f in files]
+
+
+def _sample_dir(stem: str) -> Path:
+    """Örnek veri klasörü: vida ilk örnek olduğu için düz klasörde, diğerleri kendi alt klasöründe."""
+    return ROOT / "data" / "ornek" if stem == "vida" else ROOT / "data" / "ornek" / stem
 
 
 def _client(args: argparse.Namespace) -> ModelClient:
@@ -64,8 +70,11 @@ def _indent(text: str) -> str:
 
 def cmd_demo(args: argparse.Namespace) -> int:
     profile = load_profile(Path(args.profil))
-    templates = load_templates(Path(args.sablon))
-    mails = _load_mails(Path(args.postalar))
+    stem = Path(args.profil).stem
+    base = _sample_dir(stem)
+    templates = load_templates(Path(args.sablon) if args.sablon else (profile.template_path or ROOT / "templates" / "tr.yaml"))
+    mails = _load_mails(Path(args.postalar) if args.postalar else base / "postalar")
+    args.kayit = args.kayit or str(base / "model_yanitlari.jsonl")
     try:
         now = datetime.fromisoformat(args.tarih).replace(hour=12, tzinfo=timezone.utc)
     except ValueError:
@@ -75,7 +84,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     box = SimulatedMailbox()
     outbox = Outbox(conn)
     config = PipelineConfig(domain="ornek-firma.com", own_addresses=("destek@ornek-firma.com",),
-                            reply=ReplySettings(COMPANY), polish=not args.cilasiz)
+                            reply=ReplySettings(args.firma or COMPANIES.get(stem, DEFAULT_COMPANY)), polish=not args.cilasiz)
     pipeline = Pipeline(profile, templates, SqliteCatalog.from_profile(profile), _client(args),
                         conversations=SqliteConversationStore(conn), requests=SqliteRequestStore(conn),
                         outbox=outbox, limiter=RateLimiter(conn), config=config)
@@ -118,10 +127,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="komut", required=True)
     d = sub.add_parser("demo", help="simülatör gelen kutusuyla örnek mailleri baştan sona işler")
     d.add_argument("--profil", default=str(ROOT / "profiles" / "vida.yaml"))
-    d.add_argument("--sablon", default=str(ROOT / "templates" / "tr.yaml"))
-    d.add_argument("--postalar", default=str(ROOT / "data" / "ornek" / "postalar"))
-    d.add_argument("--kayit", default=str(ROOT / "data" / "ornek" / "model_yanitlari.jsonl"),
-                   help="oynatılacak kayıtlı model yanıtları")
+    d.add_argument("--sablon", default="", help="boşsa profildeki `sablon`, o da yoksa genel Türkçe şablonlar")
+    d.add_argument("--postalar", default="", help="boşsa profile ait örnek mailler")
+    d.add_argument("--kayit", default="", help="oynatılacak kayıtlı model yanıtları (boşsa profile ait kayıt)")
+    d.add_argument("--firma", default="", help="cevap imzasındaki firma adı")
     d.add_argument("--tarih", default=DEMO_DATE, help="demo saati (örnek katalog bu tarihe göre güncel)")
     d.add_argument("--cilasiz", action="store_true", help="üslup cilasını kapat (yalnız şablonlu cevap)")
     d.add_argument("--canli", action="store_true", help="gerçek sağlayıcıyı çağır (anahtar ortam değişkeninden)")

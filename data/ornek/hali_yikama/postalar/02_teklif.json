@@ -1,0 +1,13 @@
+{
+  "message_id": "<02_teklif@ornek.test>",
+  "sender": "deniz.koc@musteri-b.com",
+  "sender_name": "Deniz Koç",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Halı yıkama",
+  "text": "Merhaba,\n12 metrekare yün halımı yıkatmak istiyorum. Toplam fiyatı yazar mısınız, teklif rica ederim.\n\nSaygılarımla,\nDeniz Koç\n0533 987 65 43",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

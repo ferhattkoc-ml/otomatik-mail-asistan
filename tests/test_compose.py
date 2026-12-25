@@ -70,7 +70,7 @@ ITEM = {"tur": "vida", "cap_mm": "M3", "boy_mm": "16"}
 def test_match_without_quantity_says_in_stock(profile, tpl, source):
     r = run(profile, tpl, source, [ITEM])
     assert r.mode is ReplyMode.AUTO_ELIGIBLE and r.reasons == []
-    assert "vida 3 mm x 16 mm paslanmaz (V-0316) stokumuzda mevcuttur." in r.text
+    assert "Vida 3 mm x 16 mm paslanmaz (V-0316) stokumuzda mevcuttur." in r.text
     assert "Birim fiyat" not in r.text  # sorulmadı, otomatik modda yazılmaz
     assert DISCLAIMER in r.text
     assert r.facts["codes"] == ["V-0316"] and r.facts["prices"] == []
@@ -106,7 +106,7 @@ def test_unknown_stock_never_claims_availability(profile, tpl, tmp_path):
 
 def test_nut_description_has_no_missing_length(profile, tpl, source):
     r = run(profile, tpl, source, [{"tur": "somun", "cap_mm": "M6"}])
-    assert "somun 6 mm çelik (S-0006)" in r.text and " x " not in r.text
+    assert "Somun 6 mm çelik (S-0006)" in r.text and " x " not in r.text
 
 
 # --- fiyat --------------------------------------------------------------
@@ -198,7 +198,7 @@ def test_choose_question_for_distinguishing_field(profile, tpl, tmp_path):
 def test_not_found_is_sent_with_expert_referral_and_no_near_options_by_default(profile, tpl, source):
     r = run(profile, tpl, source, [{"tur": "vida", "cap_mm": "7", "boy_mm": "20"}])
     assert r.mode is ReplyMode.HANDOFF and r.reasons == ["katalogda eşleşme yok"]
-    assert "vida 7 mm x 20 mm katalogumuzda bulunmuyor." in r.text and EXPERT in r.text
+    assert "Vida 7 mm x 20 mm katalogumuzda bulunmuyor." in r.text and EXPERT in r.text
     assert "Yakın seçenekler" not in r.text and r.facts["codes"] == []
     assert_clean(r)
 
@@ -214,12 +214,12 @@ def test_near_options_only_when_enabled(profile, tpl, source):
 def test_not_found_far_from_anything(profile, tpl, source):
     r = run(profile, tpl, source, [{"tur": "vida", "cap_mm": "50", "boy_mm": "500"}])
     assert r.mode is ReplyMode.HANDOFF and r.reasons == ["katalogda eşleşme yok"]
-    assert "vida 50 mm x 500 mm katalogumuzda bulunmuyor." in r.text and EXPERT in r.text
+    assert "Vida 50 mm x 500 mm katalogumuzda bulunmuyor." in r.text and EXPERT in r.text
 
 
 def test_inch_request_described_in_mm(profile, tpl, source):
     r = run(profile, tpl, source, [{"tur": "vida", "cap_mm": "M3", "boy_mm": "1/2 inç"}])
-    assert "vida 3 mm x 12,7 mm katalogumuzda bulunmuyor." in r.text
+    assert "Vida 3 mm x 12,7 mm katalogumuzda bulunmuyor." in r.text
 
 
 # --- devir --------------------------------------------------------------
@@ -231,7 +231,7 @@ def test_identical_rows_hand_off(profile, tpl, tmp_path):
                  'A-2,vida,3,10,çelik,5,"1,00",TL,haric,20,2026-12-01')
     r = run(profile, tpl, src, [{"tur": "vida", "cap_mm": "3", "boy_mm": "10"}])
     assert r.mode is ReplyMode.HANDOFF and EXPERT in r.text
-    assert "vida 3 mm x 10 mm için en uygun seçeneği çözüm uzmanlarımız belirleyecektir." in r.text
+    assert "Vida 3 mm x 10 mm için en uygun seçeneği çözüm uzmanlarımız belirleyecektir." in r.text
     assert "V-" not in r.text  # özdeş kayıtlardan biri seçilip söylenmez
 
 
@@ -379,3 +379,11 @@ def test_gosterim_must_have_exactly_one_slot(tmp_path, bad):
     p.write_text(f'ad: T\nkatalog: k.csv\nalanlar:\n  - {{ad: a, soru: s, tip: metin, gosterim: {bad}}}\n', encoding="utf-8")
     with pytest.raises(ProfileError, match="gosterim"):
         load_profile(p)
+
+
+# --- cümle başı büyük harf ----------------------------------------------
+
+
+def test_sentence_case_turkish_rules():
+    from posta.compose import sentence_case
+    assert sentence_case("ışık var\nistek tamam\n1. kalem\nV-0316 hazır") == "Işık var\nİstek tamam\n1. kalem\nV-0316 hazır"

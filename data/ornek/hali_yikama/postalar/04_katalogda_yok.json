@@ -1,0 +1,13 @@
+{
+  "message_id": "<04_katalogda_yok@ornek.test>",
+  "sender": "hande.er@musteri-d.com",
+  "sender_name": "Hande Er",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Antibakteriyel",
+  "text": "Merhaba, ipek halımı antibakteriyel yıkama yaptırmak istiyorum, mümkün mü?",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

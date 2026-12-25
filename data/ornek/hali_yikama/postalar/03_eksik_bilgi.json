@@ -1,0 +1,13 @@
+{
+  "message_id": "<03_eksik_bilgi@ornek.test>",
+  "sender": "murat.tan@musteri-c.com",
+  "sender_name": "Murat Tan",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Halım",
+  "text": "Merhaba, halımı yıkatmak istiyorum.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

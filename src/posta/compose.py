@@ -232,8 +232,22 @@ def _greeting(t: Templates, name: str | None) -> str:
     return t.render("selam_adli", ad=clean) if clean else t.render("selam_adsiz")
 
 
+_UPPER = str.maketrans({"i": "İ", "ı": "I"})
+
+
+def sentence_case(text: str) -> str:
+    """Her satırın ilk harfini Türkçe kurallarıyla büyütür (i -> İ, ı -> I). Açıklama şablonların
+    başına gelince cümle küçük harfle başlamasın diye; kodlar ve sayılar etkilenmez."""
+    out = []
+    for line in text.split("\n"):
+        if line and line[0].isalpha() and line[0].islower():
+            line = line[0].translate(_UPPER).upper() + line[1:]
+        out.append(line)
+    return "\n".join(out)
+
+
 def _assemble(greeting: str, blocks: list[str], closing: str) -> str:
-    return "\n\n".join([greeting, *[b for b in blocks if b], closing])
+    return "\n\n".join([greeting, *[sentence_case(b) for b in blocks if b], closing])
 
 
 def compose_reply(

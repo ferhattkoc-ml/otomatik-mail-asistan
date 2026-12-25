@@ -1,0 +1,9 @@
+kod,hizmet,malzeme,birim_fiyat,para_birimi,kdv_durumu,kdv_orani,guncelleme
+H-YIK-YUN,yıkama,yün,"85,00",TL,haric,20,2026-12-01
+H-YIK-SEN,yıkama,sentetik,"55,00",TL,haric,20,2026-12-01
+H-YIK-IPE,yıkama,ipek,"150,00",TL,haric,20,2026-12-01
+H-YIK-PAM,yıkama,pamuk,"60,00",TL,haric,20,2026-12-01
+H-KUR-YUN,kuru temizleme,yün,"110,00",TL,haric,20,2026-12-01
+H-KUR-IPE,kuru temizleme,ipek,"190,00",TL,haric,20,2026-12-01
+H-ANT-SEN,antibakteriyel yıkama,sentetik,"70,00",TL,haric,20,2026-12-01
+H-ANT-YUN,antibakteriyel yıkama,yün,"100,00",TL,haric,20,2026-12-01

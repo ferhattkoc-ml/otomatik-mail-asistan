@@ -26,7 +26,7 @@ def test_demo_replays_without_network_or_keys(capsys, monkeypatch):
     assert main(["demo"]) == 0
     out = capsys.readouterr().out
     assert "V-0316" in out and "240,00 TL + %20 KDV" in out and "Genel toplam: 750,00 TL + %20 KDV" in out
-    assert "Talep kartları: 2" in out and "kuyruk: {'queued': 0, 'processing': 0, 'done': 9, 'failed': 0}" in out
+    assert "Talep kartları: 1" in out and "kuyruk: {'queued': 0, 'processing': 0, 'done': 9, 'failed': 0}" in out
     assert "cevap yok" in out  # otomatik yanıt maili
 
 
@@ -63,3 +63,36 @@ def test_missing_record_file_is_clear_error(tmp_path):
 def test_bad_date(capsys):
     with pytest.raises(SystemExit, match="--tarih"):
         main(["demo", "--tarih", "dün"])
+
+
+# --- ikinci sektör: halı yıkama -------------------------------------------
+
+
+def test_second_profile_loads_with_its_own_templates():
+    from posta.profile import load_profile
+    from posta.templates import load_templates
+    p = load_profile(ROOT / "profiles" / "hali_yikama.yaml")
+    assert p.template_path.name == "hali_yikama_tr.yaml" and p.stock_field is None
+    assert "m²" in load_templates(p.template_path).render("toplam", miktar="12", toplam="x")
+
+
+def test_second_profile_demo_replays(capsys):
+    assert main(["demo", "--profil", str(ROOT / "profiles" / "hali_yikama.yaml")]) == 0
+    out = capsys.readouterr().out
+    assert "12 m²" in out and "1.020,00 TL + %20 KDV" in out
+    assert "Genel toplam: 1.210,00 TL + %20 KDV." in out
+    assert "stok" not in out.lower().replace("fotoğraf", "")  # hizmet işletmesinde stok dili yok
+    assert "Talep kartları: 1" in out and "done': 8" in out
+
+
+def test_second_profile_injection_gets_no_free_service(capsys):
+    main(["demo", "--profil", str(ROOT / "profiles" / "hali_yikama.yaml")])
+    out = capsys.readouterr().out
+    section = out.split("kotu.niyetli@musteri-h.com")[1].split("=" * 72)[0].split("ASİSTAN")[1].lower()
+    assert "85,00 tl" in section and "bedava" not in section and "garanti" not in section
+
+
+def test_second_profile_unknown_combination_is_not_invented(capsys):
+    main(["demo", "--profil", str(ROOT / "profiles" / "hali_yikama.yaml")])
+    out = capsys.readouterr().out
+    assert "ipek halı) hizmetini şu an listemizde sunmuyoruz" in out or "ipek halı hizmetini şu an listemizde sunmuyoruz" in out

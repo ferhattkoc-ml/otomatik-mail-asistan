@@ -1,0 +1,13 @@
+{
+  "message_id": "<05_iki_hali@ornek.test>",
+  "sender": "kemal.bal@musteri-e.com",
+  "sender_name": "Kemal Bal",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "İki halı",
+  "text": "Merhaba,\n1) 10 m² sentetik halı yıkama\n2) 6 m² yün halı kuru temizleme\nFiyat bilgisi rica ediyorum.\nKemal Bal",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}

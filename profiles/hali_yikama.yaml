@@ -1,0 +1,52 @@
+# Sektör profili: halı yıkama (hizmet işletmesi: stok yok, fiyat metrekare başına)
+ad: Halı yıkama
+katalog: ../data/ornek/hali_yikama/katalog.csv   # profil dosyasının klasörüne göre
+sablon: ../templates/hali_yikama_tr.yaml          # bu sektöre özel cevap cümleleri
+alanlar:
+  - ad: hizmet
+    soru: "Hangi hizmeti istiyorsunuz (yıkama, kuru temizleme, antibakteriyel yıkama)?"
+    tip: metin
+    zorunlu: true
+    esanlamlilar:
+      yıkama: [yikama, halı yıkama, hali yikama, yıkatma, yıkatmak, yıkanması]
+      kuru temizleme: [kuru yıkama, kuru yikama, kuru temizlik]
+      antibakteriyel yıkama: [antibakteriyel, hijyenik yıkama, bakteri yıkama]
+  - ad: malzeme
+    soru: "Halınız hangi malzemeden (yün, sentetik, ipek, pamuk)?"
+    tip: metin
+    zorunlu: true
+    gosterim: "{} halı"
+    esanlamlilar:
+      yün: [yun, yünlü, wool]
+      sentetik: [akrilik, polyester, polipropilen, makine halısı, makine halisi]
+      ipek: [ipekli, silk]
+      pamuk: [pamuklu, cotton]
+  - ad: alan_m2
+    soru: "Halınız kaç metrekare?"
+    ipucu: 'Yalnızca metrekare açıkça yazılmışsa yaz. "3x4" gibi ölçülerde çarpma yapma, bu alanı boş bırak.'
+    tip: sayi
+    zorunlu: false
+    birim_grubu: alan
+    varsayilan_birim: m2
+    gosterim: "{} m²"
+    katalogda: false   # yalnız müşteriden sorulur
+
+birim_gruplari:
+  alan:              # temel birim: m²
+    m2: 1          # "m²" da buna eşlenir (harf duyarsız karşılaştırma)
+    metrekare: 1
+    metre kare: 1
+    mt2: 1
+
+miktar_alani: alan_m2
+kod_alani: kod
+fiyat_alani: birim_fiyat           # metrekare fiyatı
+para_birimi_alani: para_birimi
+kdv_durumu_alani: kdv_durumu
+kdv_orani_alani: kdv_orani
+guncelleme_alani: guncelleme
+katalog_azami_yas_gun: 30
+
+devir:
+  varsayilan: "ekibimize iletildi"
+  kisiler: {}

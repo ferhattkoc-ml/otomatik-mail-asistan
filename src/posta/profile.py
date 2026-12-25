@@ -129,6 +129,8 @@ class Profile(BaseModel):
 
     name: str = Field(alias="ad")
     catalog_path: Path = Field(alias="katalog")
+    # İsteğe bağlı: bu sektöre özel cevap şablonları (yoksa genel şablonlar kullanılır).
+    template_path: Path | None = Field(default=None, alias="sablon")
     fields: list[FieldSpec] = Field(alias="alanlar", min_length=1)
     code_field: str = Field(default="kod", alias="kod_alani")
     stock_field: str | None = Field(default=None, alias="stok_alani")
@@ -239,4 +241,6 @@ def load_profile(path: str | Path, base_dir: str | Path | None = None) -> Profil
     base = Path(base_dir) if base_dir is not None else path.parent
     if not profile.catalog_path.is_absolute():
         profile = profile.model_copy(update={"catalog_path": (base / profile.catalog_path).resolve()})
+    if profile.template_path is not None and not profile.template_path.is_absolute():
+        profile = profile.model_copy(update={"template_path": (base / profile.template_path).resolve()})
     return profile

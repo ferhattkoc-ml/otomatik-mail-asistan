@@ -1,0 +1,13 @@
+{
+  "message_id": "<06_sikayet@ornek.test>",
+  "sender": "gul.ince@musteri-f.com",
+  "sender_name": "Gül İnce",
+  "recipients": [
+    "destek@ornek-firma.com"
+  ],
+  "subject": "Halım lekeli geldi",
+  "text": "Geçen hafta yıkattığım halım hâlâ lekeli geldi. Çok kızgınım, hemen aranmak istiyorum.",
+  "headers": {
+    "Authentication-Results": "mx.ornek.com; spf=pass; dkim=pass; dmarc=pass"
+  }
+}
