@@ -1,0 +1,303 @@
+"""Katman 4: Şablonlu cevap.
+
+Sorgu sonucundan müşteriye gidecek cevap metnini YALNIZ şablonlardan kurar. Model
+burada yoktur; her rakam, kod ve fiyat katalogdan gelir ve kodda biçimlenir.
+
+Sistemin amacı hiçbir mailin insan beklemeden kalmamasıdır. Bu yüzden cevap HER ZAMAN
+otomatik gönderilebilir metin üretir. Bilmediğimiz yerde uydurmak yerine müşteriye
+açıkça söyleriz ve iletişim bilgisi isteriz ("çözüm uzmanlarımız sizinle iletişime
+geçecektir"). Kodda bilinen kısım cevaplanır, bilinmeyen kısım uzmana aktarılır.
+
+Cevapla birlikte iki şey döner:
+- `facts`: metne yazılan kod, miktar, stok ve fiyat dizgeleri. Üslup cilasından
+  sonra (4b) cilalı metnin bunları aynen koruduğu bu listeye bakılarak doğrulanır.
+- `mode` ve `reasons`: AUTO_ELIGIBLE = cevap tek başına yeterli; HANDOFF = cevap
+  gider AMA görüşme ayrıca insana (panele) düşer, çünkü bir kısmı bilinemedi.
+  `reasons` panelde "neden insana düştü" bilgisidir. Günlük tavan, hız sınırı,
+  niyet izin listesi gibi dış koşulları 6.2 ekler; taslak istenirse oradan seçilir.
+
+Karar tablosu:
+- Net eşleşme, eksik bilgi sorusu: AUTO_ELIGIBLE.
+- Katalogda yok, fiyat soruldu ama yok/gösterim kapalı, özdeş kayıtlar, katalog eski,
+  kalem sayısı tavanı, kalem çıkarılamadı: cevap gider + uzmana yönlendirme + HANDOFF.
+- Katalog eskiyse stok ve fiyat HİÇ söylenmez (eski veriyi gerçek diye sunmayız).
+- Yakın seçenek önerisi varsayılan KAPALI (`near_options`), açılırsa "yakın seçenek"
+  etiketiyle yazılır.
+- Stok bilinmiyorsa "stokta" denmez.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from enum import Enum
+from typing import Sequence
+
+from .catalog import Item
+from .catalog_source import CatalogSource
+from .formatting import fmt_number, fmt_price, join_or
+from .profile import Profile
+from .query import ItemResult, ItemStatus, QueryResult, Question
+from .templates import Templates
+
+
+class PriceMode(str, Enum):
+    AUTO = "otomatik"      # yalnız müşteri sorduysa
+    ALWAYS = "her_zaman"
+    NEVER = "hic"
+
+
+class ReplyMode(str, Enum):
+    AUTO_ELIGIBLE = "auto_eligible"  # cevap tek başına yeterli
+    HANDOFF = "handoff"              # cevap gider, görüşme ayrıca insana (panele) düşer
+
+
+@dataclass(frozen=True)
+class ReplySettings:
+    company_name: str
+    price_mode: PriceMode = PriceMode.AUTO
+    disclaimer: bool = True  # fiyat/stok içeren cevaplara "bağlayıcı değildir" cümlesi
+    near_options: bool = False  # bulunamayan kalem için "yakın seçenek" öner (varsayılan kapalı)
+
+    def __post_init__(self) -> None:
+        if not self.company_name.strip():
+            raise ValueError("company_name boş olamaz")
+
+
+@dataclass
+class Reply:
+    text: str
+    mode: ReplyMode
+    reasons: list[str] = field(default_factory=list)
+    facts: dict[str, list[str]] = field(
+        default_factory=lambda: {"codes": [], "quantities": [], "stocks": [], "prices": []}
+    )
+
+
+# --- yardımcılar --------------------------------------------------------
+
+
+def usable_name(name: str | None) -> str | None:
+    """Selamda kullanılacak ad. E-posta, rakam veya bağlantı içeren görünen adlar kullanılmaz."""
+    if not name:
+        return None
+    clean = re.sub(r"\s+", " ", name).strip().strip("\"'")
+    if not (2 <= len(clean) <= 60):
+        return None
+    if re.search(r"[@\d<>/\\:;{}\[\]|]", clean) or "http" in clean.lower() or "www." in clean.lower():
+        return None
+    return clean
+
+
+def describe(profile: Profile, values: dict[str, object]) -> str:
+    """Kaydın kısa tarifi, profildeki `gosterim` kalıplarıyla: "vida 3 mm x 16 mm paslanmaz"."""
+    parts: list[str] = []
+    for spec in profile.fields:
+        if not spec.in_catalog:
+            continue
+        value = values.get(spec.name)
+        if value is None or value == "":
+            continue
+        text = fmt_number(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+        parts.append(spec.display.replace("{}", text, 1))
+    return " ".join(parts)
+
+
+def _describe_item(profile: Profile, item: Item) -> str:
+    return describe(profile, dict(item.values))
+
+
+def _describe_request(profile: Profile, result: ItemResult) -> str:
+    values = {
+        name: norm.value
+        for name, norm in result.normalized.items()
+        if norm.ok and profile.field(name).in_catalog
+    }
+    return describe(profile, values)
+
+
+def _empty_facts() -> dict[str, list[str]]:
+    return {"codes": [], "quantities": [], "stocks": [], "prices": []}
+
+
+class _Builder:
+    def __init__(self, profile: Profile, templates: Templates, settings: ReplySettings) -> None:
+        self.p, self.t, self.s = profile, templates, settings
+        self.facts = _empty_facts()
+        self.reasons: list[str] = []
+        self.expert = False  # uzmana aktarılan bir kısım var mı
+        self.states_fact = False  # stok veya fiyat bilgisi verildi mi (ibare için)
+        self.stale = False
+
+    def _add(self, kind: str, value: str) -> None:
+        if value not in self.facts[kind]:
+            self.facts[kind].append(value)
+
+    def question_line(self, q: Question) -> str:
+        if q.options:
+            return self.t.render("soru_secenekli", soru=q.text, secenekler=join_or(q.options))
+        return self.t.render("soru", soru=q.text)
+
+    def item_lines(self, result: ItemResult, asked_price: bool) -> list[str]:
+        lines: list[str] = []
+        if result.status is ItemStatus.NEEDS_INFO:
+            return [self.question_line(q) for q in result.questions]
+
+        if result.status is ItemStatus.NONE:
+            desc = _describe_request(self.p, result) or self.t.render("aciklama_yok")
+            self.expert = True
+            self.reasons.append("katalogda eşleşme yok")
+            if self.stale:  # eski katalogla "yok" demeyiz
+                self.reasons.append("katalog güncel değil")
+                lines.append(self.t.render("kalem_uzmana", aciklama=desc))
+                return lines
+            lines.append(self.t.render("kalem_bulunamadi", aciklama=desc))
+            if result.near and self.s.near_options:
+                lines.append(self.t.render("yakin_secenekler_baslik"))
+                for option in result.near:
+                    lines.append(self.t.render(
+                        "yakin_secenek", aciklama=_describe_item(self.p, option.item), kod=option.item.code))
+                    self._add("codes", option.item.code)
+                self.reasons.append("yakın seçenek önerildi")
+            return lines
+
+        if result.status is ItemStatus.MULTIPLE:
+            self.expert = True
+            self.reasons.append("özdeş birden fazla kayıt var")
+            desc = _describe_request(self.p, result) or self.t.render("aciklama_yok")
+            lines.append(self.t.render("kalem_uzmana", aciklama=desc))
+            return lines
+
+        item = result.match
+        assert item is not None
+        desc = _describe_item(self.p, item)
+        if self.stale:
+            self.expert = True
+            self.reasons.append("katalog güncel değil")
+            lines.append(self.t.render("bilgi_uzmana", aciklama=desc))
+            return lines
+        self._add("codes", item.code)
+        stock, qty = result.available, result.quantity
+        if stock is None:
+            lines.append(self.t.render("kalem_kayitli", aciklama=desc, kod=item.code))
+        elif stock <= 0:
+            lines.append(self.t.render("kalem_stok_yok", aciklama=desc, kod=item.code))
+            self.states_fact = True
+        elif qty is None:
+            lines.append(self.t.render("kalem_stokta", aciklama=desc, kod=item.code))
+            self.states_fact = True
+        elif result.enough:
+            lines.append(self.t.render("kalem_stok_yeterli", aciklama=desc, kod=item.code, miktar=fmt_number(qty)))
+            self._add("quantities", fmt_number(qty))
+            self.states_fact = True
+        else:
+            lines.append(self.t.render(
+                "kalem_stok_yetersiz", aciklama=desc, kod=item.code, miktar=fmt_number(qty), stok=fmt_number(stock)))
+            self._add("quantities", fmt_number(qty))
+            self._add("stocks", fmt_number(stock))
+            self.states_fact = True
+
+        mode = self.s.price_mode
+        wants_price = mode is PriceMode.ALWAYS or (mode is PriceMode.AUTO and asked_price)
+        if wants_price:
+            if item.price is not None:
+                text = fmt_price(item.price)
+                lines.append(self.t.render("fiyat", fiyat=text))
+                self._add("prices", text)
+                self.states_fact = True
+            else:
+                lines.append(self.t.render("fiyat_uzmana", aciklama=desc))
+                self.expert = True
+                self.reasons.append(f"{item.code} için katalogda kullanılabilir fiyat yok")
+        elif asked_price:  # müşteri sordu ama gösterim kapalı
+            lines.append(self.t.render("fiyat_uzmana", aciklama=desc))
+            self.expert = True
+            self.reasons.append("müşteri fiyat sordu, fiyat gösterimi kapalı")
+        return lines
+
+
+def _greeting(t: Templates, name: str | None) -> str:
+    clean = usable_name(name)
+    return t.render("selam_adli", ad=clean) if clean else t.render("selam_adsiz")
+
+
+def _assemble(greeting: str, blocks: list[str], closing: str) -> str:
+    return "\n\n".join([greeting, *[b for b in blocks if b], closing])
+
+
+def compose_reply(
+    profile: Profile,
+    templates: Templates,
+    source: CatalogSource,
+    result: QueryResult,
+    *,
+    settings: ReplySettings,
+    today: date,
+    customer_name: str | None = None,
+    asked_price: Sequence[bool] = (),
+) -> Reply:
+    """Sorgu sonucundan cevabı kurar. `asked_price[i]`: i. kalemde müşteri fiyat sordu mu."""
+    b = _Builder(profile, templates, settings)
+    closing = templates.render("kapanis", firma_adi=settings.company_name)
+    greeting = _greeting(templates, customer_name)
+    expert_line = templates.render("uzmana_yonlendir")
+
+    if result.overflow or not result.items:
+        reason = "kalem sayısı sınırı aşıldı" if result.overflow else "cevaplanacak kalem çıkarılamadı"
+        return Reply(_assemble(greeting, [expert_line], closing), ReplyMode.HANDOFF, [reason], _empty_facts())
+
+    b.stale = source.is_stale(today, profile.max_catalog_age_days)
+
+    multi = len(result.items) > 1
+    blocks: list[str] = []
+    for index, item_result in enumerate(result.items):
+        asked = bool(asked_price[index]) if index < len(asked_price) else False
+        lines = b.item_lines(item_result, asked)
+        if multi:
+            desc = (
+                _describe_item(profile, item_result.match)
+                if item_result.match
+                else _describe_request(profile, item_result)
+            ) or templates.render("aciklama_yok")
+            lines.insert(0, templates.render("kalem_baslik", sira=index + 1, aciklama=desc))
+        blocks.append("\n".join(lines))
+
+    if b.expert:
+        blocks.append(expert_line)
+    if b.states_fact and settings.disclaimer:
+        blocks.append(templates.render("baglayici_degil"))
+
+    mode = ReplyMode.HANDOFF if b.expert else ReplyMode.AUTO_ELIGIBLE
+    return Reply(_assemble(greeting, blocks, closing), mode, _dedupe(b.reasons), b.facts)
+
+
+def _dedupe(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    return [i for i in items if not (i in seen or seen.add(i))]
+
+
+# --- iç cevaplar ---------------------------------------------------------
+
+
+def compose_ack(templates: Templates, settings: ReplySettings, customer_name: str | None = None) -> Reply:
+    """Ek/görsel/iletilmiş mail için "ekinizi aldık" cevabı. Görüşme insana devredilir."""
+    text = _assemble(
+        _greeting(templates, customer_name),
+        [templates.render("ek_alindi")],
+        templates.render("kapanis", firma_adi=settings.company_name),
+    )
+    return Reply(text, ReplyMode.HANDOFF, ["ek veya özel tür: insan incelemeli"], _empty_facts())
+
+
+def compose_handoff(
+    profile: Profile, templates: Templates, settings: ReplySettings, customer_name: str | None = None,
+    reason: str = "devir",
+) -> Reply:
+    """Genel devir cevabı: "Talebiniz ekibimize iletildi"."""
+    text = _assemble(
+        _greeting(templates, customer_name),
+        [templates.render("devir", devir=profile.handoff.default)],
+        templates.render("kapanis", firma_adi=settings.company_name),
+    )
+    return Reply(text, ReplyMode.HANDOFF, [reason], _empty_facts())

@@ -21,6 +21,9 @@ Amaç: GitHub'da kullanılabilir, ölçülmüş ve temiz bir portföy projesi. K
 6. Emin değilsek elemiyoruz. Ön eleme ve benzeri ayıklama kuralları yalnız açık işaret varsa mail atar. Yanlışlıkla elenen gerçek müşteri, yanlışlıkla cevaplanan bir bülten mailinden daha pahalıdır. Her kuralın testinde "benzer görünen ama gerçek mail" örnekleri bulunur.
 7. Metin karşılaştırmaları Türkçe harf duyarsızdır. İ/ı, büyük/küçük harf ve aksan farkları yok sayılır ("OTOMATİK YANIT" = "otomatik yanıt").
 8. Kod tanımlayıcıları İngilizce, kullanıcıya dönük yapılandırma anahtarları ve belgeler Türkçedir.
+9. Çekirdek ile entegrasyonlar ayrıdır. Çekirdek (ön eleme, temizlik, maskeleme, normalizasyon, sorgu, şablon, doğrulama, devir kararı) yalnız kendi veri modellerini (`Email`, `Catalog`, `Item`...) bilir; Gmail, IMAP, SMTP, belirli bir model sağlayıcısı veya belirli bir katalog sistemi hakkında hiçbir şey bilmez. Dış dünyaya açılan yerler `typing.Protocol` arayüzleriyle tanımlanır: `MailSource` (mail al), `MailSender` (mail gönder), `CatalogSource` (katalog sorgula), model istemcisi. Sağlayıcı değişince çekirdek değişmez.
+10. Arayüz yalnız gerçek bir ihtiyaç ve en az bir gerçek uygulama + test ile eklenir. Her arayüzün ilk uygulaması yereldir (CSV/SQLite katalog, simülatör gelen kutusu); CRM, ERP veya başka sistem adapter'ları ihtiyaç doğunca, arayüz değişmeden yazılır. Bağımlılık enjeksiyonu çatısı, eklenti sistemi veya fazladan katman eklenmez. Model hiçbir zaman sorgu metni veya sütun adı üretmez; bu kural adapter'ların içinde de geçerlidir.
+11. API-first. Çekirdek önce kütüphane olarak çalışır. Komut satırı ve HTTP API aynı çekirdek fonksiyonlarını çağırır. Panel yalnız API'nin bir istemcisidir, veritabanına doğrudan dokunmaz. OpenAPI şeması otomatik çıkar, başka bir yazılım panel olmadan da Posta Asistan'ı kullanabilir. API, Faz 2'nin başında (9.1) yazılır; Faz 1 kütüphane olarak biter.
 
 ## Mail başına akış
 
@@ -46,6 +49,7 @@ Amaç: GitHub'da kullanılabilir, ölçülmüş ve temiz bir portföy projesi. K
 - Bağlayıcı olmayan ibaresi: fiyat veya stok içeren cevaplara "fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir" cümlesi eklenir. Ayardan kapatılabilir, varsayılan açık. (Bu, daha önce reddedilen "otomatik hazırlandı" notundan ayrıdır, ticari sorumluluğu azaltmak içindir.)
 - Mail başına sonuçlar: otomatik gönderildi, taslak, devredildi. Görüşme düzeyinde dördüncü sonuç: talep hazır.
 - Devir: üç mod. Yönlendirme (kişi ve adres cevaba yazılır), iç iletim, webhook. Konuya göre farklı kişi seçilebilir.
+- Hiçbir mail taslakta beklemez (karar: 2026-12-25). Bilinmeyen her yerde (katalogda yok, fiyat yok, özdeş kayıt, katalog eski, kalem tavanı) cevap yine otomatik gider: bilinen kısım cevaplanır, bilinmeyen kısım için "iletişim bilgilerinizi paylaşırsanız çözüm uzmanlarımız sizinle iletişime geçecektir" yazılır ve görüşme panele düşer. Eski katalogla stok/fiyat söylenmez. Yakın seçenek önerisi varsayılan kapalıdır, ayardan açılır. Taslak modu istenirse 6.2'de koşul bazında seçilir.
 - Sektör profilleri YAML dosyasıdır (vida, halı yıkama, otomotiv). Yeni sektör eklemek dosya yazmaktır.
 - RAG yalnızca katalog dışı sorularda (iade, çalışma saati). Önce metin araması (FTS/BM25), embedding isteğe bağlı.
 
@@ -83,7 +87,7 @@ Amaç: insan yükünü otomasyona devretmek. Asistan yalnız tek cevap vermez, g
 - **Test:** Her katman ayrı pytest dosyasında test edilir (ön eleme, temizlik, maskeleme, sorgu, şablon, doğrulama, devir). Model çağrıları testlerde sahte (mock) istemciyle çalışır, böylece testler ücretsiz ve deterministiktir.
 - **Otomatik gönderim:** Varsayılan olarak yalnız stok sorguları için açık, diğer niyet türleri taslak. Otomatik gitmenin koşulları:
   - Niyet izin listesinde (varsayılan: stok sorgusu)
-  - Katalogda tek ve net eşleşme var, zorunlu alanlar dolu
+  - Katalogda tek ve net eşleşme var, zorunlu alanlar dolu. Eksik bilgi soran cevaplar (profildeki hazır soru + katalogdaki seçenekler) de otomatik gider: sistemin amacı, bilgisayar başında kimse beklemeden hazır mail akışıdır (karar: 2026-12-25)
   - Rakam doğrulaması geçti, şemaya uygun çıktı
   - Gönderim gecikmesi: 2-5 dk bekler, bu sürede panelden iptal edilebilir (süre ayarlanabilir)
   - Günlük otomatik gönderim tavanı ve gönderen başına hız sınırı (spam/döngü koruması)
@@ -123,6 +127,15 @@ Amaç: insan yükünü otomasyona devretmek. Asistan yalnız tek cevap vermez, g
 - **İnsan devralınca asistan susar:** Ekip panelden bir görüşmeye cevap yazdığı veya "devral" dediği anda görüşme "insanda" olarak işaretlenir. O zincire gelen yeni maillere asistan cevap vermez, yalnız panele düşer. Görüşmeyi asistana geri vermek ayrı, açık bir eylemdir.
 - **Atama ve kilit:** Bir talep veya görüşme aynı anda tek kişiye atanır, başkası yazmaya çalışırsa uyarı alır. Böylece aynı müşteriye iki kişi yazmaz.
 - **Talep bildirimi:** Yeni talep, devir ve başarısız otomatik gönderim için bildirim gider (özet e-postası ve webhook, Slack gibi araçlara bağlanabilir). Belirlenen süreden uzun bekleyen talep için hatırlatma. Bildirim içeriği kişisel veriyi asgari tutar, ayrıntı panelde.
+
+## Panelden katalog güncelleme
+
+Fiyat veya stok eskiyse ya da güncelleniyorsa, ekip bunu panelden düzeltir; kod veya dosya değiştirmek gerekmez.
+- **CSV yükleme:** Yüklenen dosya önce `load_catalog` ile doğrulanır; hatalı satırlar ve uyarılar uygulanmadan önce rapor olarak gösterilir. Kullanıcı onaylarsa yeni katalog uygulanır.
+- **Atomik geçiş ve geri alma:** Yeni katalog tek adımda devreye girer, yarım güncelleme görülmez. Önceki sürüm saklanır, tek tıkla geri alınır. Sürüm (tarih + içerik özeti) değişince cevap önbelleği kendiliğinden geçersiz olur.
+- **Tek kayıt düzenleme:** Fiyat ve stok panelden tek tek değiştirilir. Her değişiklik kimin, ne zaman, eski ve yeni değerle kayıt altına alınır.
+- **"Güncelleniyor" kipi:** Güncelleme sürerken tek düğmeyle açılır. Bu kipte cevaplar stok ve fiyat söylemez (eski katalog kuralıyla aynı: "güncel bilgiyi uzmanlarımız iletecek"), diğer cevaplar akmaya devam eder. Güncelleme bitince kapatılır.
+- **"Fiyatlar kontrol edildi" işareti:** Veri aynı kalsa bile yetkili kişi kataloğun güncel olduğunu onaylayabilir; güncelleme tarihi yenilenir ve işlem kayda geçer. Eski katalog uyarısı panelde üstte kalıcı görünür.
 
 ## Eşleştirme kalitesi
 
@@ -184,7 +197,7 @@ Amaç: insan yükünü otomasyona devretmek. Asistan yalnız tek cevap vermez, g
 1.5 Maskeleme (telefon, e-posta, TC kimlik, IBAN, kart) ve başarısızlık testleri
 2.1 Profil ve katalog yükleme, içe aktarma doğrulaması
 2.2 Normalizasyon sözlüğü
-2.3 Çok kalemli sorgu ve eksik bilgi soruları
+2.3 `CatalogSource` arayüzü, yerel SQLite uygulaması, çok kalemli sorgu ve eksik bilgi soruları
 3.1 Şablon sistemi (yer tutucu beyaz listesi, biçimleme)
 3.2 Şablonlu cevap, fiyat ve KDV gösterimi, ibare
 4.1 Model istemcisi soyutlaması, maliyet kaydı, kayıtlı yanıt oynatma
@@ -195,16 +208,16 @@ Amaç: insan yükünü otomasyona devretmek. Asistan yalnız tek cevap vermez, g
 5.3 İnsan devralma, döngü koruması
 6.1 Kalıcı kuyruk ve tekrar işlem koruması
 6.2 Yeniden deneme, bütçe ve hız sınırları, otomatik gönderim koşulları
-7.1 Simülatör gelen kutusu
+7.1 `MailSource` / `MailSender` arayüzleri, simülatör gelen kutusu (ilk uygulama)
 7.2 Örnek profiller ve veriler
 8.1 Ölçüm seti
 8.2 Ölçüm raporu ve README
 8.3 Repo hijyeni dosyaları ve CI
 
 **Faz 2: Panel (Next.js)**
-9.1 Panel iskeleti, tasarım değişkenleri, giriş
+9.1 HTTP API (FastAPI, OpenAPI şeması), ardından panel iskeleti, tasarım değişkenleri, giriş
 9.2 Bugün ve Talepler ekranları
-9.3 Kuyruk ve Katalog ekranları
+9.3 Kuyruk ve Katalog ekranları (katalog güncelleme: aşağıdaki "Panelden katalog güncelleme")
 9.4 İstatistik ve Maliyet ekranları
 9.5 Ayarlar ve otomatik gönderim durum satırı
 10.1 Atama ve kilit
