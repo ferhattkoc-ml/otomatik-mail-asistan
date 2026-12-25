@@ -128,6 +128,10 @@ Amaç: insan yükünü otomasyona devretmek. Asistan yalnız tek cevap vermez, g
 - **Atama ve kilit:** Bir talep veya görüşme aynı anda tek kişiye atanır, başkası yazmaya çalışırsa uyarı alır. Böylece aynı müşteriye iki kişi yazmaz.
 - **Talep bildirimi:** Yeni talep, devir ve başarısız otomatik gönderim için bildirim gider (özet e-postası ve webhook, Slack gibi araçlara bağlanabilir). Belirlenen süreden uzun bekleyen talep için hatırlatma. Bildirim içeriği kişisel veriyi asgari tutar, ayrıntı panelde.
 
+## Model sağlayıcısı ve API anahtarı (panelden)
+
+Hangi sağlayıcının (Anthropic, OpenAI, Gemini), hangi modelin ve hangi API anahtarının kullanılacağı panelin Ayarlar ekranından seçilir, koda veya ortam değişkenine yazılmaz. Panel `available_providers()` ile seçenekleri listeler, `ProviderConfig` olarak kaydeder, "Bağlantıyı dene" düğmesi `check_connection` çağırır. Anahtar panelin veritabanında şifreli saklanır, ekranda yalnız son 4 hanesi görünür, hata mesajına ve loga girmez. Sağlayıcı değişince çekirdek değişmez (ilke 9). Fiyat tablosu da panelden girilir; fiyatı girilmemiş model maliyette "fiyatsız çağrı" olarak ayrı sayılır.
+
 ## Panelden katalog güncelleme
 
 Fiyat veya stok eskiyse ya da güncelleniyorsa, ekip bunu panelden düzeltir; kod veya dosya değiştirmek gerekmez.
@@ -203,6 +207,7 @@ Fiyat veya stok eskiyse ya da güncelleniyorsa, ekip bunu panelden düzeltir; ko
 4.1 Model istemcisi soyutlaması, maliyet kaydı, kayıtlı yanıt oynatma
 4.2 Anlama çağrısı (niyet ve kalem çıkarma, şema doğrulama)
 4.3 Üslup cilası ve rakam doğrulaması
+4.4 Sağlayıcı bağlayıcıları (Anthropic, OpenAI, Gemini), `ProviderConfig` ile seçim
 5.1 Görüşme durumu ve iletişim bilgisi çıkarma
 5.2 Toplam hesaplama, talep verisi
 5.3 İnsan devralma, döngü koruması
@@ -219,7 +224,7 @@ Fiyat veya stok eskiyse ya da güncelleniyorsa, ekip bunu panelden düzeltir; ko
 9.2 Bugün ve Talepler ekranları
 9.3 Kuyruk ve Katalog ekranları (katalog güncelleme: aşağıdaki "Panelden katalog güncelleme")
 9.4 İstatistik ve Maliyet ekranları
-9.5 Ayarlar ve otomatik gönderim durum satırı
+9.5 Ayarlar ve otomatik gönderim durum satırı (model sağlayıcısı, model adı ve API anahtarı seçimi, "Bağlantıyı dene")
 10.1 Atama ve kilit
 10.2 Bildirimler
 

@@ -1,0 +1,212 @@
+"""Model sağlayıcı bağlayıcıları: Anthropic (Claude), OpenAI, Google (Gemini).
+
+Çekirdek bir sağlayıcıyı tanımaz (`ModelClient` arayüzü, bkz. `model_client`). Hangi
+sağlayıcının, hangi modelin ve hangi API anahtarının kullanılacağı bir `ProviderConfig` ile
+gelir; panel bu ayarı kaydeder (adım 9.x), burası yalnız onu istemciye çevirir:
+
+    client = make_client(ProviderConfig("anthropic", "claude-haiku-5-5", api_key))
+
+Ortam değişkeni okumaz, anahtarı dosyaya yazmaz. Anahtar hiçbir hata mesajına, log'a veya
+`repr`'e girmez. Bağımlılık eklememek için HTTP standart kütüphaneyle yapılır; ağ, test için
+`transport` parametresiyle değiştirilebilir.
+
+Sağlayıcı hatası `ProviderError` olarak çıkar; `retryable` ağ/kota/sunucu hatalarını (yeniden
+denenebilir) kullanıcı hatalarından (yanlış anahtar, yanlış model) ayırır. Yeniden deneme
+mantığı bu dosyada değil, kuyruk katmanındadır (6.x).
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Callable
+
+from .model_client import ModelClient, ModelRequest, ModelResponse
+
+Transport = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
+
+
+class ProviderError(Exception):
+    def __init__(self, message: str, *, status: int | None = None, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.status = status
+        self.retryable = retryable
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    provider: str  # "anthropic" | "openai" | "gemini"
+    model: str
+    api_key: str = field(repr=False)  # repr'e girmez
+    base_url: str | None = None  # vekil sunucu / uyumlu uç için, boşsa sağlayıcının kendi adresi
+    timeout: float = 60.0
+
+    def __post_init__(self) -> None:
+        if not self.model.strip():
+            raise ValueError("model boş olamaz")
+        if not self.api_key.strip():
+            raise ValueError("API anahtarı boş olamaz")
+
+
+def _urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes]:
+    request = urllib.request.Request(url, body, headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - https adresleri
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ProviderError(f"ağ hatası: {type(exc).__name__}", retryable=True) from None
+
+
+def _error_message(status: int, raw: bytes) -> str:
+    """Sağlayıcının hata metninden yalnız kısa mesajı alır (anahtar içermez, istek gövdesi içermez)."""
+    try:
+        data = json.loads(raw)
+        err = data.get("error", data)
+        message = err.get("message") if isinstance(err, dict) else str(err)
+    except (ValueError, AttributeError):
+        message = None
+    return f"HTTP {status}: {(message or 'ayrıntı yok')[:200]}"
+
+
+class _BaseClient:
+    def __init__(self, config: ProviderConfig, transport: Transport | None = None) -> None:
+        self._config = config
+        self._transport = transport or _urllib_transport
+
+    def _post(self, url: str, headers: dict[str, str], payload: dict) -> dict:
+        status, raw = self._transport(
+            url, {"content-type": "application/json", **headers}, json.dumps(payload).encode("utf-8"),
+            self._config.timeout,
+        )
+        if status >= 400:
+            raise ProviderError(
+                _error_message(status, raw).replace(self._config.api_key, "***"), status=status, retryable=status in (408, 409, 429) or status >= 500
+            )
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise ProviderError("sağlayıcı yanıtı JSON değil") from None
+
+    def _response(self, text: str, input_tokens: int, output_tokens: int, cached: int = 0) -> ModelResponse:
+        # Fiyat tablosu ayarlanan model adıyla eşleşsin diye yapılandırmadaki ad yazılır.
+        return ModelResponse(text, self._config.model, int(input_tokens), int(output_tokens), int(cached))
+
+
+class AnthropicClient(_BaseClient):
+    DEFAULT_URL = "https://api.anthropic.com"
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        base = (self._config.base_url or self.DEFAULT_URL).rstrip("/")
+        data = self._post(
+            f"{base}/v1/messages",
+            {"x-api-key": self._config.api_key, "anthropic-version": "2023-06-01"},
+            {
+                "model": self._config.model,
+                "max_tokens": request.max_output_tokens,
+                # Sabit sistem talimatı önbelleğe alınır (maliyet önlemi).
+                "system": [{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}],
+                "messages": [{"role": "user", "content": request.user}],
+            },
+        )
+        try:
+            text = "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
+            u = data["usage"]
+            cached = u.get("cache_read_input_tokens", 0) or 0
+            created = u.get("cache_creation_input_tokens", 0) or 0
+            # Anthropic `input_tokens`'a önbellek okuma/yazmayı katmaz; bizde toplam girdi.
+            return self._response(text, u["input_tokens"] + cached + created, u["output_tokens"], cached)
+        except (KeyError, TypeError):
+            raise ProviderError("Anthropic yanıtı beklenen biçimde değil") from None
+
+
+class OpenAIClient(_BaseClient):
+    DEFAULT_URL = "https://api.openai.com"
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        base = (self._config.base_url or self.DEFAULT_URL).rstrip("/")
+        data = self._post(
+            f"{base}/v1/chat/completions",
+            {"authorization": f"Bearer {self._config.api_key}"},
+            {
+                "model": self._config.model,
+                "max_completion_tokens": request.max_output_tokens,
+                "messages": [
+                    {"role": "system", "content": request.system},
+                    {"role": "user", "content": request.user},
+                ],
+            },
+        )
+        try:
+            text = data["choices"][0]["message"].get("content") or ""
+            u = data["usage"]
+            cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0
+            return self._response(text, u["prompt_tokens"], u["completion_tokens"], cached)
+        except (KeyError, IndexError, TypeError):
+            raise ProviderError("OpenAI yanıtı beklenen biçimde değil") from None
+
+
+class GeminiClient(_BaseClient):
+    DEFAULT_URL = "https://generativelanguage.googleapis.com"
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        base = (self._config.base_url or self.DEFAULT_URL).rstrip("/")
+        data = self._post(
+            f"{base}/v1beta/models/{self._config.model}:generateContent",
+            {"x-goog-api-key": self._config.api_key},
+            {
+                "systemInstruction": {"parts": [{"text": request.system}]},
+                "contents": [{"role": "user", "parts": [{"text": request.user}]}],
+                "generationConfig": {"maxOutputTokens": request.max_output_tokens},
+            },
+        )
+        try:
+            parts = (data["candidates"][0].get("content") or {}).get("parts") or []
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            u = data["usageMetadata"]
+            # Düşünme token'ları çıktı gibi faturalanır.
+            output = (u.get("candidatesTokenCount", 0) or 0) + (u.get("thoughtsTokenCount", 0) or 0)
+            return self._response(text, u["promptTokenCount"], output, u.get("cachedContentTokenCount", 0) or 0)
+        except (KeyError, IndexError, TypeError):
+            raise ProviderError("Gemini yanıtı beklenen biçimde değil") from None
+
+
+@dataclass(frozen=True)
+class ProviderInfo:
+    id: str
+    label: str
+    default_model: str  # panelde ön dolu gelir, kullanıcı değiştirebilir
+    factory: Callable[..., ModelClient] = field(repr=False)
+
+
+_REGISTRY: dict[str, ProviderInfo] = {
+    "anthropic": ProviderInfo("anthropic", "Anthropic (Claude)", "claude-haiku-5-5", AnthropicClient),
+    "openai": ProviderInfo("openai", "OpenAI", "gpt-4.1-mini", OpenAIClient),
+    "gemini": ProviderInfo("gemini", "Google (Gemini)", "gemini-2.5-flash", GeminiClient),
+}
+
+
+def available_providers() -> list[ProviderInfo]:
+    """Panelin sağlayıcı seçim listesi."""
+    return list(_REGISTRY.values())
+
+
+def make_client(config: ProviderConfig, transport: Transport | None = None) -> ModelClient:
+    try:
+        info = _REGISTRY[config.provider]
+    except KeyError:
+        known = ", ".join(_REGISTRY)
+        raise ValueError(f"bilinmeyen sağlayıcı: {config.provider!r} (seçenekler: {known})") from None
+    return info.factory(config, transport)
+
+
+def check_connection(client: ModelClient) -> tuple[bool, str]:
+    """Panelin "Bağlantıyı dene" düğmesi: çok küçük bir istek atar, anahtar ve model çalışıyor mu."""
+    try:
+        client.complete(ModelRequest("baglanti_testi", "Yalnızca OK yaz.", "test", max_output_tokens=16))
+    except ProviderError as exc:
+        return False, str(exc)
+    return True, "Bağlantı çalışıyor."

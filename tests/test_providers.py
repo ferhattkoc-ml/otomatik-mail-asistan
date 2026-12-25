@@ -1,0 +1,235 @@
+import json
+
+import pytest
+
+from posta.model_client import ModelRequest
+from posta.providers import (
+    AnthropicClient,
+    GeminiClient,
+    OpenAIClient,
+    ProviderConfig,
+    ProviderError,
+    available_providers,
+    check_connection,
+    make_client,
+)
+
+KEY = "sk-GIZLI-ANAHTAR-123"
+REQ = ModelRequest("anlama", "sistem talimatı", "kullanıcı metni", max_output_tokens=321)
+
+
+class Fake:
+    """Ağ yerine geçer: gelen isteği saklar, hazır yanıt döner."""
+
+    def __init__(self, status=200, body=None, raw=None):
+        self.status, self.body, self.raw = status, body, raw
+        self.calls = []
+
+    def __call__(self, url, headers, body, timeout):
+        self.calls.append((url, headers, json.loads(body), timeout))
+        raw = self.raw if self.raw is not None else json.dumps(self.body).encode()
+        return self.status, raw
+
+
+def cfg(provider, model="m1", **kw):
+    return ProviderConfig(provider, model, KEY, **kw)
+
+
+ANTHROPIC_OK = {
+    "content": [{"type": "text", "text": '{"a": 1}'}],
+    "usage": {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 600, "cache_creation_input_tokens": 50},
+}
+OPENAI_OK = {
+    "choices": [{"message": {"content": "merhaba"}}],
+    "usage": {"prompt_tokens": 700, "completion_tokens": 30, "prompt_tokens_details": {"cached_tokens": 512}},
+}
+GEMINI_OK = {
+    "candidates": [{"content": {"parts": [{"text": "iyi"}, {"text": "gün"}]}}],
+    "usageMetadata": {"promptTokenCount": 400, "candidatesTokenCount": 10, "thoughtsTokenCount": 90,
+                      "cachedContentTokenCount": 128},
+}
+
+
+# --- Anthropic ---------------------------------------------------------------
+
+
+def test_anthropic_request_shape():
+    fake = Fake(body=ANTHROPIC_OK)
+    AnthropicClient(cfg("anthropic", timeout=7), fake).complete(REQ)
+    url, headers, body, timeout = fake.calls[0]
+    assert url == "https://api.anthropic.com/v1/messages"
+    assert headers["x-api-key"] == KEY and headers["anthropic-version"] == "2023-06-01"
+    assert body["model"] == "m1" and body["max_tokens"] == 321
+    assert body["system"][0]["text"] == "sistem talimatı"
+    assert body["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert body["messages"] == [{"role": "user", "content": "kullanıcı metni"}]
+    assert timeout == 7
+
+
+def test_anthropic_response_and_tokens():
+    r = AnthropicClient(cfg("anthropic"), Fake(body=ANTHROPIC_OK)).complete(REQ)
+    assert r.text == '{"a": 1}' and r.model == "m1"
+    assert r.input_tokens == 100 + 600 + 50  # toplam girdi
+    assert r.cached_input_tokens == 600 and r.output_tokens == 20
+
+
+def test_anthropic_ignores_non_text_blocks():
+    body = {"content": [{"type": "thinking", "thinking": "..."}, {"type": "text", "text": "x"}],
+            "usage": {"input_tokens": 1, "output_tokens": 1}}
+    assert AnthropicClient(cfg("anthropic"), Fake(body=body)).complete(REQ).text == "x"
+
+
+def test_base_url_override():
+    fake = Fake(body=ANTHROPIC_OK)
+    AnthropicClient(cfg("anthropic", base_url="https://vekil.example/"), fake).complete(REQ)
+    assert fake.calls[0][0] == "https://vekil.example/v1/messages"
+
+
+# --- OpenAI ------------------------------------------------------------------
+
+
+def test_openai_request_and_response():
+    fake = Fake(body=OPENAI_OK)
+    r = OpenAIClient(cfg("openai"), fake).complete(REQ)
+    url, headers, body, _ = fake.calls[0]
+    assert url == "https://api.openai.com/v1/chat/completions"
+    assert headers["authorization"] == f"Bearer {KEY}"
+    assert body["max_completion_tokens"] == 321
+    assert body["messages"][0] == {"role": "system", "content": "sistem talimatı"}
+    assert (r.text, r.input_tokens, r.output_tokens, r.cached_input_tokens) == ("merhaba", 700, 30, 512)
+
+
+def test_openai_null_content_becomes_empty_text():
+    body = {"choices": [{"message": {"content": None}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+    assert OpenAIClient(cfg("openai"), Fake(body=body)).complete(REQ).text == ""
+
+
+# --- Gemini ------------------------------------------------------------------
+
+
+def test_gemini_request_and_response():
+    fake = Fake(body=GEMINI_OK)
+    r = GeminiClient(cfg("gemini", "gemini-x"), fake).complete(REQ)
+    url, headers, body, _ = fake.calls[0]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent"
+    assert headers["x-goog-api-key"] == KEY and KEY not in url  # anahtar adreste değil
+    assert body["systemInstruction"]["parts"][0]["text"] == "sistem talimatı"
+    assert body["generationConfig"]["maxOutputTokens"] == 321
+    assert r.text == "iyigün"
+    assert r.output_tokens == 100  # aday + düşünme token'ları
+    assert r.input_tokens == 400 and r.cached_input_tokens == 128
+
+
+def test_gemini_skips_thought_parts():
+    body = {"candidates": [{"content": {"parts": [{"text": "düşünce", "thought": True}, {"text": "cevap"}]}}],
+            "usageMetadata": {"promptTokenCount": 1}}
+    assert GeminiClient(cfg("gemini"), Fake(body=body)).complete(REQ).text == "cevap"
+
+
+def test_gemini_blocked_response_is_provider_error():
+    body = {"promptFeedback": {"blockReason": "SAFETY"}, "usageMetadata": {"promptTokenCount": 1}}
+    with pytest.raises(ProviderError):
+        GeminiClient(cfg("gemini"), Fake(body=body)).complete(REQ)
+
+
+# --- hatalar -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status,retryable", [(400, False), (401, False), (403, False), (404, False),
+                                              (408, True), (429, True), (500, True), (503, True), (529, True)])
+@pytest.mark.parametrize("cls,name", [(AnthropicClient, "anthropic"), (OpenAIClient, "openai"), (GeminiClient, "gemini")])
+def test_http_errors_are_classified(cls, name, status, retryable):
+    fake = Fake(status=status, body={"error": {"message": "bir sorun var"}})
+    with pytest.raises(ProviderError) as exc:
+        cls(cfg(name), fake).complete(REQ)
+    assert exc.value.status == status and exc.value.retryable is retryable
+    assert "bir sorun var" in str(exc.value)
+
+
+def test_error_message_never_contains_key_even_if_provider_echoes_it():
+    fake = Fake(status=401, body={"error": {"message": f"Incorrect API key provided: {KEY}"}})
+    with pytest.raises(ProviderError) as exc:
+        OpenAIClient(cfg("openai"), fake).complete(REQ)
+    assert KEY not in str(exc.value)
+
+
+def test_non_json_error_body():
+    with pytest.raises(ProviderError) as exc:
+        AnthropicClient(cfg("anthropic"), Fake(status=502, raw=b"<html>bad gateway</html>")).complete(REQ)
+    assert exc.value.retryable and "502" in str(exc.value)
+
+
+def test_non_json_success_body():
+    with pytest.raises(ProviderError):
+        AnthropicClient(cfg("anthropic"), Fake(raw=b"ok")).complete(REQ)
+
+
+@pytest.mark.parametrize("cls,name", [(AnthropicClient, "anthropic"), (OpenAIClient, "openai"), (GeminiClient, "gemini")])
+def test_unexpected_shape_is_provider_error(cls, name):
+    with pytest.raises(ProviderError):
+        cls(cfg(name), Fake(body={"beklenmeyen": 1})).complete(REQ)
+
+
+def test_network_error_from_transport_is_retryable():
+    def boom(*a):
+        raise ProviderError("ağ hatası: URLError", retryable=True)
+
+    with pytest.raises(ProviderError) as exc:
+        AnthropicClient(cfg("anthropic"), boom).complete(REQ)
+    assert exc.value.retryable
+
+
+# --- yapılandırma ve kayıt -----------------------------------------------------
+
+
+def test_key_never_in_repr():
+    c = cfg("anthropic")
+    assert KEY not in repr(c) and KEY not in str(c)
+
+
+def test_empty_key_or_model_rejected():
+    with pytest.raises(ValueError):
+        ProviderConfig("openai", "m", "  ")
+    with pytest.raises(ValueError):
+        ProviderConfig("openai", " ", "k")
+
+
+def test_make_client_by_provider():
+    assert isinstance(make_client(cfg("anthropic")), AnthropicClient)
+    assert isinstance(make_client(cfg("openai")), OpenAIClient)
+    assert isinstance(make_client(cfg("gemini")), GeminiClient)
+
+
+def test_unknown_provider_rejected():
+    with pytest.raises(ValueError, match="bilinmeyen sağlayıcı"):
+        make_client(cfg("baska"))
+
+
+def test_available_providers_for_panel():
+    ids = [p.id for p in available_providers()]
+    assert ids == ["anthropic", "openai", "gemini"]
+    assert all(p.label and p.default_model for p in available_providers())
+
+
+def test_client_satisfies_pipeline_via_make_client_and_metering():
+    from decimal import Decimal
+    from posta.model_client import MeteredClient, Pricing, UsageLog
+
+    log = UsageLog()
+    client = MeteredClient(make_client(cfg("anthropic"), Fake(body=ANTHROPIC_OK)), log, {"m1": Pricing(Decimal(1), Decimal(5))})
+    client.complete(REQ)
+    assert log.totals().unpriced_calls == 0  # yanıttaki model adı yapılandırmadakiyle aynı
+
+
+# --- bağlantı testi --------------------------------------------------------------
+
+
+def test_check_connection_ok():
+    ok, msg = check_connection(make_client(cfg("anthropic"), Fake(body=ANTHROPIC_OK)))
+    assert ok
+
+
+def test_check_connection_bad_key():
+    fake = Fake(status=401, body={"error": {"message": "invalid x-api-key"}})
+    ok, msg = check_connection(make_client(cfg("anthropic"), fake))
+    assert not ok and "401" in msg and KEY not in msg
