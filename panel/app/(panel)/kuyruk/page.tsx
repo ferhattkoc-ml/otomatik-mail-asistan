@@ -12,6 +12,7 @@ const ACTION_LABEL: Record<string, string> = {
   "claim.assign": "Sorumlu değişti", "conversation.takeover": "Görüşme devralındı", "conversation.giveback": "Görüşme asistana verildi",
   "user.create": "Kullanıcı eklendi", "user.role": "Rol değişti", "user.active": "Kullanıcı durumu değişti",
   "user.reset": "Parola sıfırlandı", "user.password": "Parola değiştirildi",
+  "privacy.retention": "Saklama süresi değişti", "privacy.purge": "Süresi dolanlar temizlendi", "privacy.forget": "Gönderici verisi silindi",
   "settings.oauth": "OAuth ayarı değişti", "settings.oauth_connect": "OAuth bağlantısı",
   "settings.mailbox": "Mail kutusu değişti", "settings.mailbox_test": "Mail kutusu denendi",
   "settings.webhook": "Webhook değişti", "settings.webhook_test": "Webhook denendi",

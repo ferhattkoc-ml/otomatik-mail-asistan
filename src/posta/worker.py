@@ -31,6 +31,7 @@ from .limits import RateLimiter
 from .runner import RunSummary, Runner
 from .settings_store import SecretsUnavailable, SettingsStore
 from .compose import ReplySettings
+from .retention import DEFAULT_DAYS, Retention
 from .stats import OutcomeLog, SqliteUsageLog
 from .store import SqliteConversationStore, SqliteRequestStore
 from .templates import Templates
@@ -47,6 +48,7 @@ class Worker:
         self.settings = SettingsStore(conn, master_key)
         self.status = WorkerStatus(conn)
         self.notifier = Notifier(conn)
+        self.retention = Retention(conn)
         self.provider_transport, self.oauth_transport = provider_transport, oauth_transport
         self._source, self._sender, self._model, self.clock = source, sender, model, clock
         self._imap_cache: tuple[tuple[MailboxConfig, str], ImapSource] | None = None
@@ -129,7 +131,17 @@ class Worker:
         self.status.beat(now, "calisiyor", "", ran=True, mail=summary.fetched > 0, processed=summary.processed,
                          fetch_error=summary.fetch_error)
         self._notify(now)
+        self._purge_daily(now)
         return summary
+
+    def _purge_daily(self, now: datetime) -> None:
+        """Günde bir kez saklama süresi dolan kayıtları temizler (ayar yoksa 30 gün)."""
+        if self.settings.get("last_purge_day") == now.date().isoformat():
+            return
+        raw = self.settings.get("retention_days", "")
+        self.retention.purge_expired(now, int(raw) if raw.isdigit() else DEFAULT_DAYS)
+        self.settings.put("last_purge_day", now.date().isoformat())
+        self.settings.put("last_purge", now.isoformat(timespec="minutes"))
 
     def _notify(self, now: datetime) -> None:
         try:

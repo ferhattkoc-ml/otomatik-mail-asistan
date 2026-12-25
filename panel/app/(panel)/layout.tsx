@@ -16,6 +16,7 @@ const NAV = [
   { href: "/istatistik", label: "İstatistik", admin: false },
   { href: "/maliyet", label: "Maliyet", admin: true },
   { href: "/kullanicilar", label: "Kullanıcılar", admin: true },
+  { href: "/gizlilik", label: "Gizlilik", admin: true },
   { href: "/ayarlar", label: "Ayarlar", admin: true },
 ];
 

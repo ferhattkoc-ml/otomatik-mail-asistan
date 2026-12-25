@@ -215,6 +215,35 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_privacy(args: argparse.Namespace) -> int:
+    """Saklama süresi dolanı temizler veya bir adresin tüm verisini siler; silme kayıtlarını yedek için dışa/içe aktarır."""
+    from .retention import DEFAULT_DAYS, Retention
+    from .settings_store import SettingsStore
+
+    conn = connect(args.veritabani)
+    retention, now = Retention(conn), datetime.now(timezone.utc)
+    if args.adres:
+        try:
+            counts = retention.forget_sender(args.adres, now)
+        except ValueError as exc:
+            print(f"Silinemedi: {exc}", file=sys.stderr)
+            return 1
+        print(f"Silindi: {counts.as_dict()} (adres kayda yazılmadı; yalnız tuzlu özeti silme kaydında)")
+    elif args.disa_aktar:
+        Path(args.disa_aktar).write_text("\n".join(retention.export_tombstones()) + "\n", encoding="utf-8")
+        print(f"{len(retention.export_tombstones())} silme kaydı yazıldı: {args.disa_aktar}")
+    elif args.ice_aktar:
+        lines = Path(args.ice_aktar).read_text(encoding="utf-8").split()
+        print(f"{retention.import_tombstones(lines, now)} silme kaydı alındı")
+    elif args.yeniden_uygula:
+        print(f"Silme kayıtları yeniden uygulandı: {retention.apply_tombstones().as_dict()}")
+    else:
+        days = SettingsStore(conn).get("retention_days", "")
+        counts = retention.purge_expired(now, args.gun or (int(days) if days.isdigit() else DEFAULT_DAYS))
+        print(f"Süresi dolanlar temizlendi: {counts.as_dict()}")
+    return 0
+
+
 def cmd_notify(args: argparse.Namespace) -> int:
     """Bildirilmemiş maddeleri webhook'a yollar. Zamanlayıcıdan (cron) düzenli çalıştırılır; işçi ileride aynısını çağırır."""
     from .notifications import Notifier
@@ -296,6 +325,14 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--aralik", type=float, default=30.0, help="tur aralığı, saniye")
     c.add_argument("--bir-tur", action="store_true", help="tek tur çalış ve çık (zamanlayıcı/deneme için)")
     c.set_defaults(func=cmd_run)
+    g = sub.add_parser("gizlilik", help="saklama süresi dolanı temizler; --adres ile bir göndericinin tüm verisini siler")
+    g.add_argument("--veritabani", default="posta.db")
+    g.add_argument("--gun", type=int, help="saklama süresi (boşsa panel ayarı, o da yoksa 30)")
+    g.add_argument("--adres", help="bu e-posta adresine ait her kaydı sil")
+    g.add_argument("--disa-aktar", metavar="DOSYA", help="silme kayıtlarını (tuzlu özet) dosyaya yaz; yedekle birlikte saklanmaz")
+    g.add_argument("--ice-aktar", metavar="DOSYA", help="dosyadaki silme kayıtlarını al")
+    g.add_argument("--yeniden-uygula", action="store_true", help="yedekten geri yükleme sonrası silinenleri yeniden sil")
+    g.set_defaults(func=cmd_privacy)
     n = sub.add_parser("bildir", help="bildirilmemiş maddeleri webhook'a yollar (zamanlayıcıdan düzenli çalıştırılır)")
     n.add_argument("--veritabani", default="posta.db")
     n.set_defaults(func=cmd_notify)

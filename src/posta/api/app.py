@@ -25,6 +25,7 @@ from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_
 from ..health import WorkerStatus
 from ..mailqueue import MailQueue
 from ..notifications import Notifier, validate_webhook_url
+from ..retention import DEFAULT_DAYS, Retention, validate_days
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..policy import AutoSendSettings
 from ..providers import ProviderError, Transport, available_providers, check_connection, make_client
@@ -114,6 +115,14 @@ class OAuthBody(BaseModel):
     public_url: str = Field(max_length=300)
     username: str = Field(max_length=254)                    # bağlanacak posta kutusunun adresi
     company_name: str = Field(default="", max_length=100)
+
+
+class RetentionBody(BaseModel):
+    days: int = Field(ge=1, le=3650)
+
+
+class ForgetBody(BaseModel):
+    email: str = Field(max_length=254)
 
 
 class WebhookBody(BaseModel):
@@ -482,6 +491,43 @@ def create_app(
             raise HTTPException(404, "bu model için fiyat yok")
         audit.add(clock(), user, "pricing.remove", model)
         return {"model": model}
+
+    # --- gizlilik: saklama süresi ve silme (13.1) -------------------------------
+
+    retention = Retention(conn)
+
+    def _retention_days() -> int:
+        raw = settings.get("retention_days", "")
+        return int(raw) if raw.isdigit() else DEFAULT_DAYS
+
+    @app.get("/api/privacy")
+    def privacy(_: str = Depends(admin_read)) -> dict:
+        return {"retention_days": _retention_days(), "last_purge": settings.get("last_purge", ""),
+                "tombstones": len(retention.export_tombstones())}
+
+    @app.put("/api/privacy/retention")
+    def set_retention(body: RetentionBody, user: str = Depends(admin_guard)) -> dict:
+        old = _retention_days()
+        settings.put("retention_days", str(validate_days(body.days)))
+        audit.add(clock(), user, "privacy.retention", "", str(old), str(body.days))
+        return {"retention_days": body.days}
+
+    @app.post("/api/privacy/purge")
+    def purge_now(user: str = Depends(admin_guard)) -> dict:
+        counts = retention.purge_expired(clock(), _retention_days())
+        settings.put("last_purge", clock().isoformat(timespec="minutes"))
+        audit.add(clock(), user, "privacy.purge", "", "", str(counts.total()))
+        return counts.as_dict()
+
+    @app.post("/api/privacy/forget")
+    def forget(body: ForgetBody, user: str = Depends(admin_guard)) -> dict:
+        """Bir adrese ait tüm kayıtları siler. Denetim kaydına adres yazılmaz (yalnız silinen kayıt sayısı)."""
+        try:
+            counts = retention.forget_sender(body.email, clock())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), user, "privacy.forget", "", "", str(counts.total()))
+        return counts.as_dict()
 
     # --- sağlık ---------------------------------------------------------------
 
