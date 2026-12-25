@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Panel, Giden mailler: gitmeyi bekleyen ve gönderilemeyen cevaplarda da içerik görünür; her satırda "Gelen maili ve cevabı göster" açılır, müşterinin yazdığı mail (gönderen, konu, metin, ekler) ile asistanın cevabı yan yana okunur. Gelen mail, saklama süresi dolmuşsa "bulunamadı" denir.
+
 - Düzeltme: `POSTA_OTOMATIK_GONDERIM` yalnız çalıştırıcı konteynerine verildiği için `.env`'de 0 yapınca panel "Otomatik gönderim: açık" göstermeye devam ediyordu; API konteynerine de verildi.
 
 - Deneme süzgeci (devam): `POSTA_SADECE_SONRASI=2026-12-25T20:00+03:00` ile bu andan önce kutuya düşen mailler atlanır ve okundu yapılmaz (INTERNALDATE). Geçersiz değer sessizce yok sayılmaz, tur "ayar eksik" olur.

@@ -44,6 +44,7 @@ from .auth import AdminAuth, AuthError, LockedOut, Principal, SetupError
 
 COOKIE = "posta_session"
 MAX_LIST = 500
+INCOMING_PREVIEW_CHARS = 4000  # panelde gösterilen gelen mail metni üst sınırı
 
 
 class InfoTopicBody(BaseModel):
@@ -474,7 +475,15 @@ def create_app(
     def list_outbox(status: OutboxStatus | None = None, kind: OutboxKind | None = None,
                     _: str = Depends(current_user)) -> list[dict]:
         rows = [e for e in outbox.list(status) if kind is None or e.kind is kind]
-        return [_outbox_dict(e) for e in rows[-MAX_LIST:]]
+        out = []
+        for e in rows[-MAX_LIST:]:
+            d = _outbox_dict(e)
+            mail_in = queue.incoming(e.mail.headers.get("In-Reply-To", "")) if e.mail.headers.get("In-Reply-To") else None
+            d["incoming"] = ({"sender": mail_in.sender, "name": mail_in.sender_name, "subject": mail_in.subject,
+                              "text": mail_in.text[:INCOMING_PREVIEW_CHARS], "attachments": [x.filename for x in mail_in.attachments]}
+                             if mail_in else None)
+            out.append(d)
+        return out
 
     @app.get("/api/queue")
     def queue_counts(_: str = Depends(current_user)) -> dict[str, int]:

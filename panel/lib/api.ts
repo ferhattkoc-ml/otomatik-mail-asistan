@@ -39,6 +39,7 @@ export type OutboxRow = {
   reasons: string[];
   attempts: number;
   last_error: string;
+  incoming: { sender: string; name: string; subject: string; text: string; attachments: string[] } | null;
 };
 
 export type AuditRow = { id: number; at: number; actor: string; action: string; target: string; old: string; new: string };

@@ -27,6 +27,20 @@ export default function OutboxPage() {
   }
 
   if (!state) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
+  const detail = (e: OutboxRow) => (
+    <details>
+      <summary>Gelen maili ve cevabı göster</summary>
+      {e.incoming ? (
+        <>
+          <div className="hint">Müşterinin yazdığı — {e.incoming.name ? `${e.incoming.name} <${e.incoming.sender}>` : e.incoming.sender}: {e.incoming.subject}</div>
+          <pre className="mailbody">{e.incoming.text}</pre>
+          {e.incoming.attachments.length > 0 && <div className="hint">Ekler: {e.incoming.attachments.join(", ")}</div>}
+        </>
+      ) : <div className="hint">Gelen mailin metni bulunamadı (saklama süresi dolmuş olabilir).</div>}
+      <div className="hint">Asistanın cevabı</div>
+      <pre className="mailbody">{e.body}</pre>
+    </details>
+  );
   const drafts = state.pending.filter((e) => e.kind === "draft");
   const scheduled = state.pending.filter((e) => e.kind === "auto");
   return (
@@ -45,7 +59,7 @@ export default function OutboxPage() {
         <div className="card" key={e.id}>
           <div><strong>{e.to}</strong> — {e.subject}</div>
           <div className="hint">{e.reasons.length ? `Neden size bıraktı: ${e.reasons.join("; ")}` : "Onay bekliyor"}</div>
-          <details><summary>Cevabın metnini göster</summary><pre className="mailbody">{e.body}</pre></details>
+          {detail(e)}
           <div className="actions">
             <button className="primary" disabled={busy === e.id} onClick={() => act(e.id, "approve")}>Onayla ve gönder</button>
             <button className="danger" disabled={busy === e.id} onClick={() => confirm("Bu cevap silinsin mi? Müşteriye gönderilmez.") && act(e.id, "discard")}>Sil</button>
@@ -57,9 +71,9 @@ export default function OutboxPage() {
       <p className="help" style={{ marginTop: -4 }}>Asistan bunları emin olduğu için hazırladı ve belirtilen saatte kendiliğinden gönderecek. Göndermesini istemiyorsanız iptal edin.</p>
       {scheduled.length === 0 ? <Empty title="Bekleyen otomatik cevap yok" /> : (
         <Table>
-          <thead><tr><th>Kime</th><th>Konu</th><th>Ne zaman gidecek</th><th></th></tr></thead>
+          <thead><tr><th>Kime</th><th>Konu ve içerik</th><th>Ne zaman gidecek</th><th></th></tr></thead>
           <tbody>{scheduled.map((e) => (
-            <tr key={e.id}><td>{e.to}</td><td>{e.subject}</td><td>{new Date(e.send_at * 1000).toLocaleString("tr-TR")}</td>
+            <tr key={e.id}><td>{e.to}</td><td>{e.subject}{detail(e)}</td><td>{new Date(e.send_at * 1000).toLocaleString("tr-TR")}</td>
               <td className="num"><button className="small" disabled={busy === e.id} onClick={() => act(e.id, "cancel")}>Göndermeyi iptal et</button></td></tr>
           ))}</tbody>
         </Table>
@@ -68,8 +82,8 @@ export default function OutboxPage() {
       <h2>Gönderilemeyenler</h2>
       {state.failed.length === 0 ? <Empty title="Gönderilemeyen cevap yok" /> : (
         <Table>
-          <thead><tr><th>Kime</th><th>Konu</th><th className="num">Deneme</th><th>Neden</th></tr></thead>
-          <tbody>{state.failed.map((e) => <tr key={e.id}><td>{e.to}</td><td>{e.subject}</td><td className="num">{e.attempts}</td><td>{e.last_error}</td></tr>)}</tbody>
+          <thead><tr><th>Kime</th><th>Konu ve içerik</th><th className="num">Deneme</th><th>Neden</th></tr></thead>
+          <tbody>{state.failed.map((e) => <tr key={e.id}><td>{e.to}</td><td>{e.subject}{detail(e)}</td><td className="num">{e.attempts}</td><td>{e.last_error}</td></tr>)}</tbody>
         </Table>
       )}
     </>

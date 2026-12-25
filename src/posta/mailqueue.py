@@ -135,6 +135,14 @@ class MailQueue:
             if not cur.rowcount:
                 raise KeyError(mail_id)
 
+    def incoming(self, message_id: str) -> Email | None:
+        """Bir cevabın yanıtladığı gelen mail (panelde "müşteri ne yazdı" için). İçerik saklama süresiyle silinmişse None."""
+        bare = (message_id or "").strip().lower()
+        keys = {"id:" + bare, "id:" + bare.strip("<>"), "id:<" + bare.strip("<>") + ">"}
+        row = self.conn.execute(
+            f"SELECT email_json FROM mails WHERE dedupe_key IN ({','.join('?' * len(keys))}) AND email_json IS NOT NULL", tuple(keys)).fetchone()
+        return Email.model_validate(json.loads(row["email_json"])) if row else None
+
     def counts(self) -> dict[str, int]:
         out = {s.value: 0 for s in MailStatus}
         for row in self.conn.execute("SELECT status, COUNT(*) n FROM mails GROUP BY status"):

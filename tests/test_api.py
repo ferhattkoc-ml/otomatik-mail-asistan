@@ -966,3 +966,21 @@ def test_company_info_api_roundtrip(env):
     bad = client.put("/api/company-info", json={"topics": [{"question": "", "answer": "x"}]}, headers=_csrf(client))
     assert bad.status_code == 422
     assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action='company_info.save'").fetchone()[0] == 1
+
+
+def test_outbox_rows_carry_the_incoming_mail_they_answer(env):
+    from posta.mailqueue import MailQueue
+    from posta.models import Email
+
+    conn, _, client = env
+    MailQueue(conn).enqueue(Email(message_id="<g1@musteri.com>", sender="ali@musteri.com", sender_name="Ali", subject="Fiyat",
+                                  text="10 mm vida fiyatı nedir?"), T0)
+    Outbox(conn).add_draft(OutgoingMail(to="ali@musteri.com", subject="Re: Fiyat", body="Cevap",
+                                        headers={"In-Reply-To": "<g1@musteri.com>"}, message_id="<o1@x>"), T0, ["deneme"])
+    Outbox(conn).add_draft(OutgoingMail(to="b@x.com", subject="Re: Yok", body="Cevap", headers={}, message_id="<o2@x>"),
+                           T0, ["deneme"])
+    login(client)
+    rows = {r["to"]: r for r in client.get("/api/outbox").json()}
+    assert rows["ali@musteri.com"]["incoming"]["text"] == "10 mm vida fiyatı nedir?"
+    assert rows["ali@musteri.com"]["incoming"]["sender"] == "ali@musteri.com"
+    assert rows["b@x.com"]["incoming"] is None
