@@ -63,7 +63,7 @@ def test_stale_layer_says_will_confirm_and_gives_no_number(parts):
     r = reply(overlay(parts), asked=True)
     assert "güncel stok bilgisini teyit edip size dönüş yapacağız" in r.text
     assert "150" not in r.text and "5000" not in r.text and "stokumuzda" not in r.text
-    assert "stok bilgisi güncel değil" in r.reasons
+    assert "stok bilgisi güncel değil" in r.reasons and r.mode is ReplyMode.HANDOFF
     assert r.facts["stocks"] == []
     assert "Birim fiyat" in r.text        # fiyat katalogdan gelir, stok eskimesi fiyatı engellemez
 

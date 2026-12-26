@@ -257,6 +257,75 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_options(pairs: list[str]) -> dict[str, str]:
+    options: dict[str, str] = {}
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep or not key.strip():
+            raise ValueError(f"seçenek ad=değer biçiminde olmalı: {key or pair!r}")
+        options[key.strip()] = value
+    return options
+
+
+def cmd_connector(args: argparse.Namespace) -> int:
+    """Bağlayıcıları listeler, dener (yalnız okur, kaydetmez), ayarlar veya kapatır."""
+    import csv
+    import io
+    import json
+
+    from .catalog_manager import ManagedCatalog
+    from .catalog_sync import CatalogSync
+    from .connector import (ConnectorConfig, ConnectorError, ConnectorService, list_connectors, load_connector,
+                            read_products, read_stock, supports_products, supports_stock)
+    from .settings_store import SettingsStore
+    from .stock_layer import StockStore
+
+    directory = Path(os.environ.get("POSTA_BAGLAYICILAR") or ROOT / "connectors")
+    if args.islem == "liste":
+        names = list_connectors(directory)
+        print("\n".join(names) if names else f"bağlayıcı yok ({directory})")
+        return 0
+    conn = connect(args.veritabani)
+    profile = load_profile(_profile_path(args.profil))
+    settings = SettingsStore(conn)
+    service = ConnectorService(settings, CatalogSync(ManagedCatalog(profile, conn)), StockStore(conn), directory,
+                               list(profile.catalog_columns()))
+    if args.islem == "kapat":
+        service.set_config(None)
+        print("bağlayıcı kapatıldı; stok yine katalogdaki sütundan gelir.")
+        return 0
+    if args.islem == "durum":
+        config = service.config()
+        print(f"bağlayıcı: {config.name}" if config else "bağlayıcı ayarlanmamış")
+        if config:
+            print(json.dumps(service.state(), ensure_ascii=False, indent=2))
+        return 0
+    try:
+        options = _parse_options(args.secenek)
+        if not args.ad:
+            raise ValueError("--ad gerekli")
+        config = ConnectorConfig.parse({
+            "name": args.ad, "options": options, "products_every": args.urun_aralik, "stock_every": args.stok_aralik,
+            "stock_max_age": args.stok_omru, "auto_apply": args.otomatik})
+        connector = load_connector(directory, config.name, config.options)
+        if args.islem == "dene":
+            if supports_products(connector):
+                data = read_products(connector, list(profile.catalog_columns()))
+                rows = max(0, len(list(csv.reader(io.StringIO(data.decode("utf-8"))))) - 1)
+                print(f"ürün: {rows} satır okundu")
+            if supports_stock(connector):
+                levels = read_stock(connector)
+                print(f"stok: {len(levels)} ürün, {sum(1 for q in levels.values() if q > 0)} tanesi stokta")
+            print("hiçbir şey kaydedilmedi.")
+            return 0
+    except (ValueError, ConnectorError) as exc:
+        print(f"hata: {exc}", file=sys.stderr)
+        return 1
+    service.set_config(config)  # islem == "ayarla"
+    print(f"bağlayıcı ayarlandı: {config.name}. Çalıştırıcı (posta calistir) zamanı gelince çeker.")
+    return 0
+
+
 def cmd_privacy(args: argparse.Namespace) -> int:
     """Saklama süresi dolanı temizler veya bir adresin tüm verisini siler; silme kayıtlarını yedek için dışa/içe aktarır."""
     from .retention import DEFAULT_DAYS, Retention
@@ -386,6 +455,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--guvenli-cerez-kapat", action="store_true",
                    help="yalnız yerel http denemesi için: çerezde Secure işaretini kaldırır")
     s.set_defaults(func=cmd_server)
+    b = sub.add_parser("baglayici", help="firmanın stok/ürün programından okuyan bağlayıcıları listeler, dener, ayarlar")
+    b.add_argument("islem", choices=["liste", "dene", "ayarla", "durum", "kapat"])
+    b.add_argument("--veritabani", default="posta.db")
+    b.add_argument("--profil", default=os.environ.get("POSTA_PROFIL") or str(ROOT / "profiles" / "vida.yaml"))
+    b.add_argument("--ad", help="bağlayıcı adı (connectors/<ad>.py)")
+    b.add_argument("--secenek", action="append", default=[], metavar="AD=DEĞER", help="bağlayıcıya verilen seçenek (birden çok kez)")
+    b.add_argument("--urun-aralik", type=int, default=60, help="ürün çekme aralığı, dakika (en az 15)")
+    b.add_argument("--stok-aralik", type=int, default=5, help="stok çekme aralığı, dakika (en az 1)")
+    b.add_argument("--stok-omru", type=int, default=15, help="stok bu kadar dakikadan eskiyse söylenmez")
+    b.add_argument("--otomatik", action="store_true", help="hatasız ürün güncellemesini onaysız uygula")
+    b.set_defaults(func=cmd_connector)
     pr = sub.add_parser("profiller", help="hazır sektör profillerini listeler")
     pr.set_defaults(func=cmd_profiles)
     args = parser.parse_args(argv)

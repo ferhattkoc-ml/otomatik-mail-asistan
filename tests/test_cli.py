@@ -158,3 +158,51 @@ def test_demo_with_database_seeds_sample_company_info(tmp_path):
     assert main(["demo", "--profil", "mobilya", "--veritabani", str(db)]) == 0
     topics = company_info.load(SettingsStore(connect(str(db))).get(company_info.SETTING_KEY))
     assert set(company_info.answerable(topics)) == {i for i, _, _ in company_info.DEFAULTS}
+
+
+# --- baglayici -------------------------------------------------------------------------------------
+
+def _stok_programi(tmp_path):
+    import importlib.util
+    from pathlib import Path as _P
+
+    root = _P(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("sahte", root / "scripts" / "sahte_stok_programi.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    path = tmp_path / "sahte.db"
+    module.olustur(path)
+    return path
+
+
+def test_baglayici_liste_dene_ayarla_kapat(tmp_path, capsys, monkeypatch):
+    from posta.cli import main
+
+    monkeypatch.delenv("POSTA_BAGLAYICILAR", raising=False)
+    db = str(tmp_path / "posta.db")
+    program = _stok_programi(tmp_path)
+    assert main(["baglayici", "liste"]) == 0
+    assert "ornek_stok" in capsys.readouterr().out
+    assert main(["baglayici", "dene", "--ad", "ornek_stok", "--secenek", f"veritabani={program}"]) == 0
+    out = capsys.readouterr().out
+    assert "ürün: 9 satır" in out and "stok: 9 ürün" in out and "kaydedilmedi" in out
+    assert main(["baglayici", "durum", "--veritabani", db]) == 0
+    assert "ayarlanmamış" in capsys.readouterr().out
+    assert main(["baglayici", "ayarla", "--veritabani", db, "--ad", "ornek_stok", "--secenek", f"veritabani={program}"]) == 0
+    assert main(["baglayici", "durum", "--veritabani", db]) == 0
+    assert "bağlayıcı: ornek_stok" in capsys.readouterr().out
+    assert main(["baglayici", "kapat", "--veritabani", db]) == 0
+    assert main(["baglayici", "durum", "--veritabani", db]) == 0
+    assert "ayarlanmamış" in capsys.readouterr().out
+
+
+def test_baglayici_hatalar_cikis_kodu_1(tmp_path, capsys):
+    from posta.cli import main
+
+    db = str(tmp_path / "posta.db")
+    assert main(["baglayici", "ayarla", "--veritabani", db]) == 1                      # --ad yok
+    assert main(["baglayici", "ayarla", "--veritabani", db, "--ad", "../x"]) == 1      # geçersiz ad
+    assert main(["baglayici", "dene", "--ad", "ornek_stok", "--secenek", "bozuk"]) == 1
+    assert main(["baglayici", "dene", "--ad", "ornek_stok", "--secenek", f"veritabani={tmp_path / 'yok.db'}"]) == 1
+    err = capsys.readouterr().err
+    assert "hata:" in err

@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- `posta baglayici liste|dene|ayarla|durum|kapat`: bağlayıcıları listeler; `dene` yalnız okur ve sayar, kaydetmez. Rehber: `docs/BAGLAYICI.md` (sözleşme, güvenlik modeli, en küçük örnek, stok güncel değilse ne olur).
+
 - Stok bağlantısı çalıştırıcıya bağlandı: `connector` ayarı varsa çalıştırıcı her turda ürünü ve stoğu zamanı gelince bağlayıcıdan çeker (hata mail akışını durdurmaz, durum `connector_state` ayarında). Müşteriye giden cevaplar stoku stok katmanından alır; katman eskiyse (varsayılan 15 dakika) ya da hiç senkron olmadıysa cevapta stok sayısı yoktur, "güncel stok bilgisini teyit edip size dönüş yapacağız" yazılır ve görüşme insana düşer (yeni şablon anahtarı `stok_teyit`; özel şablon kullananlar eklemeli). Bağlayıcı ayarı yoksa davranış öncekiyle aynıdır (stok katalogdaki sütundan). Docker: `connectors/` klasörü imaja kopyalanır, compose'ta çalıştırıcıya salt okunur bağlanır; başka klasör için `POSTA_BAGLAYICILAR`.
 
 - Takılabilir bağlayıcılar (`connector.py`): sunucudaki `connectors/` klasöründeki tek bir Python dosyası (`create(options)` → `products()` ve/veya `stock()`) ürünü ve stoğu firmanın programından okur. Ürünler mevcut katalog kapısından geçer (doğrulama, onay, sürüm); stok ayrı katmana yazılır ve ayrı zamanlanır (1 dakikadan itibaren). Bağlayıcı yalnız okur; her çağrı zaman aşımına bağlıdır; hata mesajı kullanıcıya iletilmez (bağlantı bilgisi sızmasın diye yalnız hata türü). Panelden kod yüklenemez. Örnek: `connectors/ornek_stok.py` + `scripts/sahte_stok_programi.py` (uydurma stok programı; "satılabilir stok" = eldeki - rezerve). Henüz çalıştırıcıya ve panele bağlı değil.
