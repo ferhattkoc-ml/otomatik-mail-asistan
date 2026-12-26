@@ -13,20 +13,7 @@ Her adım bunlara uymak zorundadır; uymayan özellik eklenmez.
 5. **Güvenli varsayılan.** Dış sisteme bağlanan her özellik yalnız okur, adres ve zaman aşımı denetler, sır panelde şifreli durur, sohbete ve loga yazılmaz.
 6. **Küçük adım.** Her adım: test, yeşil CI, CHANGELOG satırı, belge, ayrı commit.
 
-## Aşama 0: İlk sürüm (v0.1)
-
-Amaç: depo, kendini ilk kez gören biri için anlaşılır ve dürüst olsun.
-
-- [ ] README yeniden yazılır: ne olduğu ilk ekranda, ekran görüntüleri, 60 saniyelik demo, mimari şeması, sınırlar. (Mevcut sürümde neyin zayıf olduğu bakımcıdan öğrenilecek.)
-- [ ] `docs/PROFIL.md`: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
-- [ ] `docker compose up` sıfırdan denenir, `docs/KURULUM.md` buna göre düzeltilir.
-- [ ] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi).
-- [ ] Yeni sektörlerin (ayakkabı, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır.
-- [ ] Sürüm etiketi `v0.1.0`.
-
-**Bitti:** temiz bir makinede README'deki komutlarla demo çalışır; CI yeşil; sınırlar bölümü gerçek durumu söyler.
-
-## Aşama 1: Stok ve ürün bağlantısı (v0.2)
+## Aşama 1: Stok ve ürün bağlantısı (v0.1'in ana özelliği)
 
 Amaç: ürün ve stok, firmanın kendi programından otomatik gelsin; elle CSV yüklemek zorunlu olmasın.
 
@@ -55,6 +42,19 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 - Cevap anında canlı sorgu bu aşamada yok; ilk sürüm senkron tabanlıdır.
 
 **Bitti:** örnek veritabanından ürün ve stok panelden bağlanıp çekilir; stok eskiyince asistan sayı söylemez (testli); bağlayıcı yazma rehberi sıfırdan izlenip çalışır.
+
+## Aşama 0: Yayına hazırlık ve ilk sürüm (v0.1)
+
+Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan sonra yazılır; böylece README yeni özelliği bir kez anlatır. Amaç: depo, kendini ilk kez gören biri için anlaşılır ve dürüst olsun.
+
+- [ ] README yeniden yazılır: ne olduğu ilk ekranda, ekran görüntüleri, 60 saniyelik demo, mimari şeması, sınırlar. (Mevcut sürümde neyin zayıf olduğu bakımcıdan öğrenilecek.)
+- [ ] `docs/PROFIL.md`: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
+- [ ] `docker compose up` sıfırdan denenir, `docs/KURULUM.md` buna göre düzeltilir.
+- [ ] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi).
+- [ ] Yeni sektörlerin (ayakkabı, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır.
+- [ ] Sürüm etiketi `v0.1.0` (Aşama 1 ve bu aşamanın maddeleri bitince).
+
+**Bitti:** temiz bir makinede README'deki komutlarla demo çalışır; CI yeşil; sınırlar bölümü gerçek durumu söyler.
 
 ## Aşama 2: Ölçüm ve güven
 
