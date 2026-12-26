@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Takılabilir bağlayıcılar (`connector.py`): sunucudaki `connectors/` klasöründeki tek bir Python dosyası (`create(options)` → `products()` ve/veya `stock()`) ürünü ve stoğu firmanın programından okur. Ürünler mevcut katalog kapısından geçer (doğrulama, onay, sürüm); stok ayrı katmana yazılır ve ayrı zamanlanır (1 dakikadan itibaren). Bağlayıcı yalnız okur; her çağrı zaman aşımına bağlıdır; hata mesajı kullanıcıya iletilmez (bağlantı bilgisi sızmasın diye yalnız hata türü). Panelden kod yüklenemez. Örnek: `connectors/ornek_stok.py` + `scripts/sahte_stok_programi.py` (uydurma stok programı; "satılabilir stok" = eldeki - rezerve). Henüz çalıştırıcıya ve panele bağlı değil.
+
 - Stok katmanı (`stock_layer.py`): stok, ürün kataloğundan ayrı, sürümsüz bir tabloda tutulur; her senkronun saati kayıtlıdır. Son başarılı senkron eşikten (varsayılan 15 dakika) eskiyse veya hiç olmadıysa ürünün stoku bilinmiyor sayılır, eski sayı söylenmez. Negatif/sayı olmayan miktar ve stoklu ürün sayısındaki ani düşüş reddedilir, önceki stok korunur. Henüz hiçbir yere bağlı değil (bağlayıcı ve panel sonraki adımlar).
 
 - Depo yönetimi: `.github/CODEOWNERS` eklendi (her PR'a bakımcı incelemeci atanır); CONTRIBUTING'e birleştirme ve güvenlik bildirimi notu.
