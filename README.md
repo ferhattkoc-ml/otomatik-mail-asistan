@@ -60,4 +60,4 @@ Panel ve Docker: [docs/KURULUM.md](docs/KURULUM.md).
 
 ## Katkı ve lisans
 
-[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) · MIT lisansı ([LICENSE](LICENSE)).
+[ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) · MIT lisansı ([LICENSE](LICENSE)).
