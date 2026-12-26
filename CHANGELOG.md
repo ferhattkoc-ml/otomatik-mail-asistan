@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Stok katmanı (`stock_layer.py`): stok, ürün kataloğundan ayrı, sürümsüz bir tabloda tutulur; her senkronun saati kayıtlıdır. Son başarılı senkron eşikten (varsayılan 15 dakika) eskiyse veya hiç olmadıysa ürünün stoku bilinmiyor sayılır, eski sayı söylenmez. Negatif/sayı olmayan miktar ve stoklu ürün sayısındaki ani düşüş reddedilir, önceki stok korunur. Henüz hiçbir yere bağlı değil (bağlayıcı ve panel sonraki adımlar).
+
 - Depo yönetimi: `.github/CODEOWNERS` eklendi (her PR'a bakımcı incelemeci atanır); CONTRIBUTING'e birleştirme ve güvenlik bildirimi notu.
 
 - Düzeltme: mailde yazıyla yazılmış miktar ("bin adet", "iki yüz elli") artık doğrulayıcıda kabul edilir. Eskiden model 1000 dediğinde "değer mailde geçmiyor" diye tüm mail insana devrediliyordu.
