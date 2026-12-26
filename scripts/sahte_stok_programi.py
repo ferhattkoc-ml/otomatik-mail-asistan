@@ -2,6 +2,7 @@
 
     python scripts/sahte_stok_programi.py /tmp/sahte_stok.db
     python scripts/sahte_stok_programi.py --postgres-sql scripts/sahte_stok_postgres/init/01-veri.sql
+    python scripts/sahte_stok_programi.py --mysql-sql scripts/sahte_stok_mysql/init/01-veri.sql
 
 Gerçek bir programın şemasını taklit etmez; yalnız "ürün tablosu + depo stok tablosu (eldeki, rezerve)" biçimini
 gösterir. Ürünler `data/ornek/vida_katalog.csv` dosyasından alınır. Veriler uydurmadır.
@@ -62,8 +63,21 @@ CREATE TABLE depo_stok (
 """
 
 
+MYSQL_SCHEMA = """
+CREATE TABLE urun (
+    kod VARCHAR(64) PRIMARY KEY, tur VARCHAR(64), cap_mm DECIMAL(10,3), boy_mm DECIMAL(10,3), malzeme VARCHAR(64), fiyat DECIMAL(12,4) NOT NULL, aktif BOOLEAN NOT NULL DEFAULT TRUE
+) DEFAULT CHARSET=utf8mb4;
+CREATE TABLE depo_stok (
+    kod VARCHAR(64) NOT NULL, depo VARCHAR(64) NOT NULL, eldeki DECIMAL(14,3) NOT NULL, rezerve DECIMAL(14,3) NOT NULL DEFAULT 0, PRIMARY KEY (kod, depo),
+    FOREIGN KEY (kod) REFERENCES urun (kod)
+) DEFAULT CHARSET=utf8mb4;
+"""
+
+
 def _sql_metin(value: str | None) -> str:
-    return "NULL" if value is None else "'" + value.replace("'", "''") + "'"
+    if value is None:
+        return "NULL"
+    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"  # MySQL ters eğik çizgiyi de kaçış sayar; PostgreSQL'de de zararsızdır
 
 
 def _sql_sayi(value: float | None) -> str:
@@ -72,7 +86,16 @@ def _sql_sayi(value: float | None) -> str:
 
 def postgres_sql(katalog: str | Path = ROOT / "data" / "ornek" / "vida_katalog.csv") -> str:
     """Aynı sahte veriyi PostgreSQL için SQL metni olarak üretir (docker-entrypoint-initdb.d içinde çalışır)."""
-    lines = [PG_SCHEMA.strip()]
+    return _sql_uret(PG_SCHEMA, katalog)
+
+
+def mysql_sql(katalog: str | Path = ROOT / "data" / "ornek" / "vida_katalog.csv") -> str:
+    """Aynı sahte veriyi MySQL için SQL metni olarak üretir."""
+    return _sql_uret(MYSQL_SCHEMA, katalog)
+
+
+def _sql_uret(schema: str, katalog: str | Path) -> str:
+    lines = [schema.strip()]
     with open(katalog, newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             fiyat = float(row["birim_fiyat"].replace(",", "."))
@@ -88,12 +111,12 @@ def postgres_sql(katalog: str | Path = ROOT / "data" / "ornek" / "vida_katalog.c
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--postgres-sql":
+    if len(sys.argv) == 3 and sys.argv[1] in ("--postgres-sql", "--mysql-sql"):
         Path(sys.argv[2]).parent.mkdir(parents=True, exist_ok=True)
-        Path(sys.argv[2]).write_text(postgres_sql(), encoding="utf-8")
+        Path(sys.argv[2]).write_text(postgres_sql() if sys.argv[1] == "--postgres-sql" else mysql_sql(), encoding="utf-8")
         print(f"yazıldı: {sys.argv[2]}")
     elif len(sys.argv) == 2:
         olustur(sys.argv[1])
         print(f"yazıldı: {sys.argv[1]}")
     else:
-        raise SystemExit("kullanım: python scripts/sahte_stok_programi.py <dosya.db> | --postgres-sql <dosya.sql>")
+        raise SystemExit("kullanım: python scripts/sahte_stok_programi.py <dosya.db> | --postgres-sql <dosya.sql> | --mysql-sql <dosya.sql>")

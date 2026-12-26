@@ -1,0 +1,19 @@
+# Bağlayıcı denemesi için SAHTE MySQL stok veritabanı (gerçek veri yok).
+#   export STOK_DB_YONETICI_PAROLA=...  STOK_DB_OKUR_PAROLA=...   # yalnız bu deneme için, istediğiniz bir değer
+#   python scripts/sahte_stok_programi.py --mysql-sql scripts/sahte_stok_mysql/init/01-veri.sql
+#   docker compose -f scripts/sahte_stok_mysql/docker-compose.yml up -d
+# Port yalnız bu bilgisayara açılır (127.0.0.1:3307). Bağlayıcı `stok_okur` kullanıcısıyla bağlanır; bu kullanıcı yalnız SELECT yapabilir.
+services:
+  stok-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${STOK_DB_YONETICI_PAROLA:?STOK_DB_YONETICI_PAROLA gerekli}
+      MYSQL_DATABASE: stok
+      STOK_DB_OKUR_PAROLA: ${STOK_DB_OKUR_PAROLA:?STOK_DB_OKUR_PAROLA gerekli}
+    ports: ["127.0.0.1:3307:3306"]
+    volumes: ["./init:/docker-entrypoint-initdb.d:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20

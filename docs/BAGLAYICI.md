@@ -116,6 +116,21 @@ posta baglayici dene --ad postgres \
 - Sorgu tek bir SELECT olmalı; ayar değeri en çok 500 karakterdir.
 - Denemek için gerçek program gerekmez: `scripts/sahte_stok_postgres/` Docker'da sahte bir PostgreSQL stok veritabanı kurar.
 
+## Hazır bağlayıcı: MySQL
+
+`connectors/mysql.py` PostgreSQL bağlayıcısıyla aynı mantıkla çalışır (MySQL 5.7.8 ve sonrası; MariaDB desteklenmez):
+
+```bash
+pip install "posta-asistan[mysql]"           # Docker'da: docker build --build-arg EKLER=api,mysql ...
+posta baglayici dene --ad mysql \
+  --secenek host=db.sirket.ic --secenek veritabani=stok --secenek kullanici=posta_okur \
+  --secenek parola_ortam=STOK_DB_PAROLA --secenek sslmode=verify-full --secenek ssl_ca=/etc/ssl/ca.pem \
+  --secenek "stok_sorgusu=SELECT kod, SUM(eldeki - rezerve) FROM depo_stok GROUP BY kod"
+```
+
+Farklar: `sslmode` değerleri `disable | require | verify-ca | verify-full` (`prefer` yok); `verify-ca` ve `verify-full` için `ssl_ca` gerekir;
+`INTO OUTFILE/DUMPFILE` reddedilir; oturum `READ ONLY` açılır ve sorgu 30 saniyede kesilir. Denemek için `scripts/sahte_stok_mysql/`.
+
 ## Stok güncel değilse ne olur?
 
 Her başarılı stok çekiminin saati kaydedilir. Son başarılı çekim `--stok-omru` dakikadan (varsayılan 15) eskiyse, ya da hiç çekim olmadıysa:
@@ -131,5 +146,5 @@ Bağlayıcı ayarı yoksa hiçbir şey değişmez: stok, katalogdaki `stok_alani
 ## Henüz yok
 
 - Panelden bağlantı kurma ekranı (şimdilik `posta baglayici` komutu).
-- MySQL için hazır bağlayıcı (PostgreSQL için var, aşağıya bakın; MySQL'de örneği kopyalayıp kendi sürücünüzle yazabilirsiniz).
+- SQL Server ve diğer veritabanları için hazır bağlayıcı (PostgreSQL ve MySQL var, yukarıya bakın; diğerleri için örneği kopyalayıp kendi sürücünüzle yazabilirsiniz).
 - Müşteri sorarken anlık (canlı) stok sorgusu; stok, dakikalar içinde senkronlanan değerdir.
