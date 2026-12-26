@@ -1,0 +1,20 @@
+# Bağlayıcı denemesi için SAHTE PostgreSQL stok veritabanı (gerçek veri yok).
+#   export STOK_DB_YONETICI_PAROLA=...  STOK_DB_OKUR_PAROLA=...   # yalnız bu deneme için, istediğiniz bir değer
+#   python scripts/sahte_stok_programi.py --postgres-sql scripts/sahte_stok_postgres/init/01-veri.sql
+#   docker compose -f scripts/sahte_stok_postgres/docker-compose.yml up -d
+# Port yalnız bu bilgisayara açılır (127.0.0.1:5433). Bağlayıcı `stok_okur` kullanıcısıyla bağlanır; bu kullanıcı yalnız SELECT yapabilir.
+services:
+  stok-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stok
+      POSTGRES_USER: stok_yonetici
+      POSTGRES_PASSWORD: ${STOK_DB_YONETICI_PAROLA:?STOK_DB_YONETICI_PAROLA gerekli}
+      STOK_DB_OKUR_PAROLA: ${STOK_DB_OKUR_PAROLA:?STOK_DB_OKUR_PAROLA gerekli}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["./init:/docker-entrypoint-initdb.d:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stok_yonetici -d stok"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
