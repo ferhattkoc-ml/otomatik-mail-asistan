@@ -31,6 +31,7 @@ from typing import Callable, Iterable, Mapping, Protocol, TypeVar
 
 from .catalog_sync import MAX_DB_ROWS, CatalogSync, SyncResult, rows_to_csv
 from .db import epoch
+from .settings_store import SecretsUnavailable
 from .stock_layer import DEFAULT_MAX_AGE_MINUTES, StockRejected, StockStore
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
@@ -38,6 +39,8 @@ CALL_TIMEOUT_SECONDS = 60.0
 MIN_PRODUCTS_INTERVAL, MIN_STOCK_INTERVAL, MAX_INTERVAL = 15, 1, 10080  # dakika
 MAX_OPTIONS = 20
 MAX_OPTION_CHARS = 500
+PASSWORD_OPTION = "parola"  # bağlayıcıya yalnız çalışma anında, şifreli depodan verilir; ayara yazılmaz
+PREVIEW_ROWS = 10
 
 T = TypeVar("T")
 
@@ -161,10 +164,14 @@ class ConnectorConfig:
         for k, v in options_raw.items():
             if not re.match(r"^[a-z][a-z0-9_]{0,39}$", str(k)) or len(str(v)) > MAX_OPTION_CHARS:
                 raise ValueError("seçenekler geçersiz")
+            if str(k) == PASSWORD_OPTION:
+                raise ValueError("parola ayara yazılamaz; panelden girin (şifreli saklanır) veya parola_ortam kullanın")
             options[str(k)] = str(v)
-        products_every = int(raw.get("products_every", 60) or 60)
-        stock_every = int(raw.get("stock_every", 5) or 5)
-        stock_max_age = int(raw.get("stock_max_age", DEFAULT_MAX_AGE_MINUTES) or DEFAULT_MAX_AGE_MINUTES)
+        def number(key: str, default: int) -> int:
+            value = raw.get(key)
+            return default if value is None else int(value)  # 0 varsayılana dönmez; aralık denetimi onu reddeder
+
+        products_every, stock_every, stock_max_age = number("products_every", 60), number("stock_every", 5), number("stock_max_age", DEFAULT_MAX_AGE_MINUTES)
         if not MIN_PRODUCTS_INTERVAL <= products_every <= MAX_INTERVAL:
             raise ValueError(f"ürün aralığı {MIN_PRODUCTS_INTERVAL}-{MAX_INTERVAL} dakika olmalı")
         if not MIN_STOCK_INTERVAL <= stock_every <= MAX_INTERVAL:
@@ -204,6 +211,17 @@ class ConnectorService:
         state[part] = {"at": epoch(now), "status": status, "note": note}
         self.settings.put("connector_state", json.dumps(state, ensure_ascii=False))
 
+    def runtime_options(self, config: ConnectorConfig) -> dict[str, str]:
+        """Ayardaki seçenekler + (varsa) şifreli saklanan parola. Parola yalnız bellekte, bağlayıcıya verilmek üzere birleşir."""
+        options = dict(config.options)
+        try:
+            secret = self.settings.connector_secret() if self.settings.connector_secret_set() else None
+        except SecretsUnavailable:
+            raise ConnectorError("kayıtlı bağlantı parolası çözülemedi") from None
+        if secret:
+            options[PASSWORD_OPTION] = secret
+        return options
+
     # çalıştırma
     def run_stock(self, now: datetime) -> tuple[str, str]:
         config = self.config()
@@ -211,7 +229,7 @@ class ConnectorService:
             return "hata", "bağlayıcı ayarlanmamış"
         self.settings.put("connector_stock_last_run", str(epoch(now)))
         try:
-            connector = load_connector(self.directory, config.name, config.options)
+            connector = load_connector(self.directory, config.name, self.runtime_options(config))
             levels = read_stock(connector)
             applied = self.stock.replace(levels, now)
         except (ConnectorError, StockRejected) as exc:
@@ -227,7 +245,7 @@ class ConnectorService:
             return SyncResult("hata", "bağlayıcı ayarlanmamış")
         self.settings.put("connector_products_last_run", str(epoch(now)))
         try:
-            connector = load_connector(self.directory, config.name, config.options)
+            connector = load_connector(self.directory, config.name, self.runtime_options(config))
             data = read_products(connector, self.columns)
         except ConnectorError as exc:
             self._record("products", now, "hata", str(exc))
@@ -245,7 +263,7 @@ class ConnectorService:
         if config is None:
             return
         try:
-            connector = load_connector(self.directory, config.name, config.options)
+            connector = load_connector(self.directory, config.name, self.runtime_options(config))
         except ConnectorError as exc:
             self._record("load", now, "hata", str(exc))
             return
@@ -255,7 +273,51 @@ class ConnectorService:
             self.run_stock(now)
 
 
+def preview(connector: object, columns: list[str], timeout: float = CALL_TIMEOUT_SECONDS) -> dict[str, object]:
+    """Bağlayıcıyı dener, ilk satırları ve sütun eşleşmesini döndürür; hiçbir şey kaydetmez.
+
+    Ürünlerde: bağlayıcının döndürdüğü sütunlardan hangileri katalog sütunuyla eşleşti, hangi katalog sütunu boş kaldı,
+    hangi sütunlar kullanılmadı. (Eşleme sorgudaki sütun adlarıyla yapılır: `fiyat AS birim_fiyat` gibi.)
+    """
+    out: dict[str, object] = {}
+    lowered = {c.lower(): c for c in columns}
+    if supports_products(connector):
+        def fetch() -> dict[str, object]:
+            rows: list[dict[str, object]] = []
+            sample: list[dict[str, object]] = []
+            returned: list[str] = []
+            filled: dict[str, int] = {}
+            for row in connector.products():  # type: ignore[attr-defined]
+                clean = {str(k).strip().lower(): v for k, v in dict(row).items()}
+                if not rows:
+                    returned = list(clean)
+                rows.append({})  # yalnız sayım; bellekte tutmayız
+                if len(rows) > MAX_DB_ROWS:
+                    raise ValueError("çok fazla satır")
+                for key, value in clean.items():
+                    if key in lowered and value not in (None, ""):
+                        filled[key] = filled.get(key, 0) + 1
+                if len(sample) < PREVIEW_ROWS:
+                    sample.append({lowered[k]: ("" if clean.get(k) is None else str(clean.get(k))) for k in lowered})
+            total = len(rows)
+            return {
+                "total": total, "sample": sample,
+                "matched": [lowered[k] for k in returned if k in lowered],
+                "unused": [k for k in returned if k not in lowered],
+                "empty": [c for c in columns if total and filled.get(c.lower(), 0) == 0],
+            }
+        out["products"] = _call(fetch, "ürün okuma", timeout)
+    if supports_stock(connector):
+        levels = read_stock(connector, timeout)
+        out["stock"] = {
+            "total": len(levels), "in_stock": sum(1 for q in levels.values() if q > 0),
+            "sample": [{"code": k, "quantity": v} for k, v in list(levels.items())[:PREVIEW_ROWS]],
+        }
+    return out
+
+
 __all__ = [
+    "PASSWORD_OPTION", "preview",
     "ConnectorConfig", "ConnectorError", "ConnectorService", "list_connectors", "load_connector",
     "read_products", "read_stock", "supports_products", "supports_stock",
 ]

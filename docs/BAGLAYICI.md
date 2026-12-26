@@ -131,6 +131,13 @@ posta baglayici dene --ad mysql \
 Farklar: `sslmode` değerleri `disable | require | verify-ca | verify-full` (`prefer` yok); `verify-ca` ve `verify-full` için `ssl_ca` gerekir;
 `INTO OUTFILE/DUMPFILE` reddedilir; oturum `READ ONLY` açılır ve sorgu 30 saniyede kesilir. Denemek için `scripts/sahte_stok_mysql/`.
 
+## Parola nerede durur?
+
+- Komut satırında: `parola_ortam` seçeneğiyle bir **ortam değişkeninin adı** verilir; parola ayara yazılmaz.
+- Panel API'sinde (`PUT /api/connector`): parola gövdede `password` alanıyla gelir, `POSTA_ANAHTAR` ile şifrelenip saklanır, hiçbir cevapta, ayarda veya denetim kaydında görünmez. Alan boş gelirse kayıtlı parola korunur. Ana anahtar yoksa parola saklanmaz (503).
+- Bağlayıcıya parola yalnız çalışma anında, bellekte `parola` seçeneği olarak verilir. `parola` adlı seçenek ayara elle yazılamaz.
+- Önizleme (`POST /api/connector/test`) hiçbir şey kaydetmez: ilk 10 ürün satırını, hangi sütunların katalog sütunuyla eşleştiğini, boş kalanları ve kullanılmayanları gösterir.
+
 ## Stok güncel değilse ne olur?
 
 Her başarılı stok çekiminin saati kaydedilir. Son başarılı çekim `--stok-omru` dakikadan (varsayılan 15) eskiyse, ya da hiç çekim olmadıysa:
@@ -145,6 +152,6 @@ Bağlayıcı ayarı yoksa hiçbir şey değişmez: stok, katalogdaki `stok_alani
 
 ## Henüz yok
 
-- Panelden bağlantı kurma ekranı (şimdilik `posta baglayici` komutu).
+- Panelde bağlantı kurma ekranı (API hazır: `/api/connector`; ekran yapılıyor. Şimdilik `posta baglayici` komutu).
 - SQL Server ve diğer veritabanları için hazır bağlayıcı (PostgreSQL ve MySQL var, yukarıya bakın; diğerleri için örneği kopyalayıp kendi sürücünüzle yazabilirsiniz).
 - Müşteri sorarken anlık (canlı) stok sorgusu; stok, dakikalar içinde senkronlanan değerdir.

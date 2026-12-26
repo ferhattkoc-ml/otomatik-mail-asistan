@@ -1,0 +1,188 @@
+"""Bağlantı API'si: deneme/önizleme, kayıt, şifreli parola, silme, şimdi çek. Parola ne ayara, ne denetim kaydına, ne cevaba girer."""
+
+import importlib.util
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from posta.api.app import create_app
+from posta.api.auth import AdminAuth
+from posta.catalog_manager import ManagedCatalog
+from posta.db import connect
+from posta.profile import load_profile
+from posta.settings_store import generate_master_key
+
+ROOT = Path(__file__).resolve().parent.parent
+T0 = datetime(2026, 12, 26, 10, 0, tzinfo=timezone.utc)
+PASSWORD = "uzun-ve-guclu-parola-1"
+SECRET = "cok-gizli-db-parolasi-42"
+
+KAYITCI = '''
+import json
+
+
+class Kayitci:
+    def __init__(self, options):
+        self.options = dict(options)
+
+    def stock(self):
+        with open(self.options["cikti"], "w", encoding="utf-8") as fh:
+            json.dump(self.options, fh)
+        return {"V-0210": 5.0}
+
+
+def create(options):
+    return Kayitci(options)
+'''
+
+
+class Clock:
+    def __call__(self):
+        return T0
+
+
+@pytest.fixture()
+def env(tmp_path):
+    directory = tmp_path / "connectors"
+    directory.mkdir()
+    (directory / "ornek_stok.py").write_text((ROOT / "connectors" / "ornek_stok.py").read_text(encoding="utf-8"), encoding="utf-8")
+    (directory / "kayitci.py").write_text(KAYITCI, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("sahte", ROOT / "scripts" / "sahte_stok_programi.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    program = tmp_path / "sahte.db"
+    module.olustur(program)
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", PASSWORD, T0)
+    cat = ManagedCatalog(load_profile(ROOT / "profiles" / "vida.yaml"), conn)
+    app = create_app(conn, catalog=cat, master_key=generate_master_key(), cookie_secure=False, clock=Clock(),
+                     environ={"POSTA_BAGLAYICILAR": str(directory)})
+    client = TestClient(app)
+    client.post("/api/login", json={"username": "yonetici", "password": PASSWORD})
+    headers = {"X-CSRF-Token": client.get("/api/me").json()["csrf_token"]}
+    return conn, client, headers, program, tmp_path
+
+
+def _body(program, **extra):
+    return {"name": "ornek_stok", "options": {"veritabani": str(program)}, **extra}
+
+
+def test_oturum_olmadan_erisilmez(env):
+    conn, _, _, program, _ = env
+    anon = TestClient(create_app(conn, cookie_secure=False, clock=Clock()))
+    assert anon.get("/api/connector").status_code == 401
+    assert anon.post("/api/connector/test", json=_body(program)).status_code == 401
+
+
+def test_yazan_uclar_csrf_ister(env):
+    _, client, _, program, _ = env
+    assert client.post("/api/connector/test", json=_body(program)).status_code == 403
+    assert client.put("/api/connector", json=_body(program)).status_code == 403
+    assert client.delete("/api/connector").status_code == 403
+    assert client.post("/api/connector/run", json={"part": "stock"}).status_code == 403
+
+
+def test_gorunum_bos(env):
+    _, client, _, _, _ = env
+    view = client.get("/api/connector").json()
+    assert view["config"] is None and view["password_set"] is False and "ornek_stok" in view["available"]
+    assert "kod" in view["columns"] and view["secrets_ready"] is True
+
+
+def test_deneme_onizleme_verir_ve_kaydetmez(env):
+    conn, client, h, program, _ = env
+    r = client.post("/api/connector/test", json=_body(program), headers=h).json()
+    assert r["ok"] is True
+    assert r["products"]["total"] == 9 and len(r["products"]["sample"]) == 10 - 1 and "kod" in r["products"]["matched"]
+    assert "stok_alani" not in r["products"]["unused"]
+    assert r["stock"]["total"] == 9 and r["stock"]["in_stock"] == 8 and len(r["stock"]["sample"]) == 9
+    assert client.get("/api/connector").json()["config"] is None  # hiçbir şey kaydedilmedi
+    assert conn.execute("SELECT count(*) FROM stock_level").fetchone()[0] == 0
+
+
+def test_deneme_hatasi_okunur_mesajla_doner(env):
+    _, client, h, _, _ = env
+    r = client.post("/api/connector/test", json={"name": "ornek_stok", "options": {}}, headers=h).json()
+    assert r["ok"] is False and "kurulamadı" in r["message"]
+    assert client.post("/api/connector/test", json={"name": "yok_boyle", "options": {}}, headers=h).json()["ok"] is False
+    assert client.post("/api/connector/test", json={"name": "Kötü Ad", "options": {}}, headers=h).status_code == 422
+
+
+def test_parola_ayara_yazilamaz(env):
+    _, client, h, program, _ = env
+    body = _body(program)
+    body["options"]["parola"] = SECRET
+    assert client.put("/api/connector", json=body, headers=h).status_code == 422
+    assert client.post("/api/connector/test", json=body, headers=h).status_code == 422
+
+
+def test_kayit_parola_sifreli_ve_hicbir_yerde_acik_degil(env):
+    conn, client, h, program, tmp = env
+    out = tmp / "alinan.json"
+    body = {"name": "kayitci", "options": {"cikti": str(out)}, "password": SECRET, "stock_every": 5}
+    view = client.put("/api/connector", json=body, headers=h).json()
+    assert view["config"]["name"] == "kayitci" and view["password_set"] is True
+    assert SECRET not in json.dumps(view) and "password" not in json.dumps(view["config"])
+    # saklama: ayarda yok, denetim kaydında yok, şifreli tabloda düz yok
+    for table in ("app_setting", "audit_log"):
+        rows = conn.execute(f"SELECT * FROM {table}").fetchall()
+        assert rows, table  # tablo gerçekten dolu: sızıntı denetimi boşa geçmesin
+        assert SECRET not in json.dumps([[str(c) for c in row] for row in rows]), table
+    cipher = bytes(conn.execute("SELECT ciphertext FROM app_secret WHERE name='connector_password'").fetchone()[0])
+    assert SECRET.encode() not in cipher
+    # çalışma anında bağlayıcıya verilir
+    run = client.post("/api/connector/run", json={"part": "stock"}, headers=h).json()
+    assert run["status"] == "uygulandi"
+    assert json.loads(out.read_text())["parola"] == SECRET
+
+
+def test_parola_bos_gelirse_kayitli_korunur_ve_deneme_onu_kullanir(env):
+    _, client, h, _, tmp = env
+    out = tmp / "alinan.json"
+    client.put("/api/connector", json={"name": "kayitci", "options": {"cikti": str(out)}, "password": SECRET}, headers=h)
+    client.put("/api/connector", json={"name": "kayitci", "options": {"cikti": str(out)}, "stock_every": 10}, headers=h)
+    assert client.get("/api/connector").json()["password_set"] is True
+    client.post("/api/connector/test", json={"name": "kayitci", "options": {"cikti": str(out)}}, headers=h)
+    assert json.loads(out.read_text())["parola"] == SECRET
+
+
+def test_parola_ana_anahtar_yoksa_saklanmaz(env, tmp_path):
+    conn, _, _, program, _ = env
+    app = create_app(conn, catalog=ManagedCatalog(load_profile(ROOT / "profiles" / "vida.yaml"), conn), master_key="",
+                     cookie_secure=False, clock=Clock(), environ={"POSTA_BAGLAYICILAR": str(tmp_path / "connectors")})
+    client = TestClient(app)
+    client.post("/api/login", json={"username": "yonetici", "password": PASSWORD})
+    h = {"X-CSRF-Token": client.get("/api/me").json()["csrf_token"]}
+    r = client.put("/api/connector", json=_body(program, password="x"), headers=h)
+    assert r.status_code == 503
+
+
+def test_kaydet_sil_ve_denetim(env):
+    conn, client, h, program, _ = env
+    view = client.put("/api/connector", json=_body(program, password="abc"), headers=h).json()
+    assert view["config"]["options"] == {"veritabani": str(program)}
+    assert client.delete("/api/connector", headers=h).json()["config"] is None
+    assert client.get("/api/connector").json()["password_set"] is False
+    assert client.delete("/api/connector", headers=h).status_code == 404
+    log = [r["action"] for r in client.get("/api/audit").json()]
+    assert "connector.set" in log
+
+
+def test_simdi_cek_urun_ve_stok(env):
+    _, client, h, program, _ = env
+    assert client.post("/api/connector/run", json={"part": "stock"}, headers=h).status_code == 409  # ayar yok
+    client.put("/api/connector", json=_body(program), headers=h)
+    stock = client.post("/api/connector/run", json={"part": "stock"}, headers=h).json()
+    assert stock["status"] == "uygulandi"
+    products = client.post("/api/connector/run", json={"part": "products"}, headers=h).json()
+    assert products["status"] in ("bekliyor", "uygulandi", "degisiklik_yok")
+    assert client.post("/api/connector/run", json={"part": "baska"}, headers=h).status_code == 422
+
+
+def test_gecersiz_aralik_422(env):
+    _, client, h, program, _ = env
+    assert client.put("/api/connector", json=_body(program, stock_every=0), headers=h).status_code == 422
+    assert client.put("/api/connector", json=_body(program, products_every=5), headers=h).status_code == 422

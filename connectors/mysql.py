@@ -7,7 +7,8 @@ Seçenekler (hepsi küçük harf; değerler en çok 500 karakter):
     port            varsayılan 3306
     veritabani      veritabanı adı (zorunlu)
     kullanici       kullanıcı adı (zorunlu) — yalnız SELECT yetkisi olan bir kullanıcı verin
-    parola_ortam    parolanın okunacağı ORTAM DEĞİŞKENİNİN adı (parolanın kendisi değil; ayara/veritabanına parola yazılmaz)
+    parola_ortam    parolanın okunacağı ORTAM DEĞİŞKENİNİN adı (parolanın kendisi değil; ayara parola yazılmaz).
+                    Panelden girilen parola şifreli saklanır ve çalışma anında `parola` seçeneği olarak verilir; elle `parola` yazılmaz.
     sslmode         disable | require | verify-ca | verify-full
                     (adres bu bilgisayarın dışındaysa en az "require" gerekir; varsayılan: yerel için disable, diğerleri için require)
     ssl_ca          verify-ca ve verify-full için sunucudaki CA sertifikası dosyasının yolu
@@ -138,6 +139,7 @@ class MysqlBaglayici:
             raise AyarHatasi("port geçersiz") from None
         if not 1 <= self.port <= 65535:
             raise AyarHatasi("port geçersiz")
+        self._password = options.get("parola") or ""  # panelde girilen parola: şifreli depodan çalışma anında verilir, ayara yazılmaz
         self.password_env = options.get("parola_ortam", "").strip()
         if self.password_env and not _ENV_RE.match(self.password_env):
             raise AyarHatasi("parola_ortam bir ortam değişkeni adı olmalı")
@@ -168,7 +170,7 @@ class MysqlBaglayici:
         sslmode = self.sslmode or ("disable" if local else "require")
         if not local and sslmode not in _SSL_REMOTE_OK:
             raise AyarHatasi("bu bilgisayarın dışındaki adres için sslmode en az require olmalı")
-        password = os.environ.get(self.password_env) if self.password_env else None
+        password = self._password or (os.environ.get(self.password_env) if self.password_env else None)
         if self.password_env and not password:
             raise AyarHatasi("parola ortam değişkeni boş veya tanımsız")
         kwargs: dict[str, object] = {}

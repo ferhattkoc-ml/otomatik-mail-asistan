@@ -226,6 +226,24 @@ class SettingsStore:
         pw = self._mailbox_password()
         return MailboxConfig(password=pw, **values) if pw else None
 
+    # --- bağlayıcı (harici stok/ürün veritabanı) parolası ------------------------
+
+    MAX_CONNECTOR_SECRET = 500
+
+    def connector_secret_set(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM app_secret WHERE name='connector_password'").fetchone() is not None
+
+    def connector_secret(self) -> str | None:
+        return self._secret("connector_password")
+
+    def set_connector_secret(self, value: str) -> None:
+        if not value or len(value) > self.MAX_CONNECTOR_SECRET or any(ord(c) < 32 for c in value):
+            raise ValueError("bağlantı parolası boş, çok uzun veya geçersiz karakter içeriyor")
+        self._put_secret("connector_password", value)
+
+    def delete_connector_secret(self) -> None:
+        self.conn.execute("DELETE FROM app_secret WHERE name='connector_password'")
+
     # --- OAuth bağlantısı (Gmail / Microsoft 365) --------------------------------
 
     def _secret(self, name: str) -> str | None:

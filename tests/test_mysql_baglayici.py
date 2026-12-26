@@ -76,8 +76,9 @@ def test_ayar_gecersiz(degisiklik):
         my.create(_opts(**degisiklik))
 
 
-def test_ayarda_parolanin_kendisi_yok():
-    assert "gizli" not in repr(vars(my.create(_opts(parola="gizli"))))
+def test_parola_seceneginin_kendisi_gorunmez():
+    c = my.create(_opts(parola="gizli"))
+    assert "gizli" not in repr(c) and "gizli" not in str(c.__dict__.get("password_env"))
 
 
 # --- sahte sürücü --------------------------------------------------------------------------------
@@ -149,6 +150,13 @@ def test_verify_full_ad_ile_baglanir_ve_ca_ister(sahte, monkeypatch):
     sahte.rows = [("A", 1)]
     my.create(_opts(host="db.ic", sslmode="verify-full", ssl_ca="/etc/ca.pem")).stock()
     assert sahte.kwargs["host"] == "db.ic" and sahte.kwargs["ssl"] == {"ca": "/etc/ca.pem", "check_hostname": True}
+
+
+def test_panel_parolasi_ortam_degiskenine_tercih_edilir(sahte, monkeypatch):
+    monkeypatch.setenv("PAROLA_X", "ortamdan")
+    sahte.rows = [("A", 1)]
+    my.create(_opts(parola="panelden", parola_ortam="PAROLA_X")).stock()
+    assert sahte.kwargs["password"] == "panelden"
 
 
 def test_parola_ortam_tanimsizsa_hata(sahte, monkeypatch):

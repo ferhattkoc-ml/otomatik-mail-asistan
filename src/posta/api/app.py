@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from pathlib import Path
 from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from typing import Callable
@@ -21,8 +22,10 @@ from pydantic import BaseModel, Field
 
 from .. import company_info
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
-from ..catalog_sync import (KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
+from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
+from ..connector import (ConnectorConfig, ConnectorError, ConnectorService, PASSWORD_OPTION, list_connectors, load_connector,
+                         preview as connector_preview)
 from ..handoff import give_back, take_over
 from ..mailbox import check_mailbox
 from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
@@ -37,6 +40,7 @@ from ..providers import ProviderError, Transport, available_providers, check_con
 from ..request import RequestStatus
 from ..settings_store import SecretsUnavailable, SettingsStore
 from ..stats import OutcomeLog, PriceTable, SqliteUsageLog
+from ..stock_layer import StockStore
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
 from .claims import Claims, Locked
@@ -157,6 +161,20 @@ class CatalogSyncBody(BaseModel):
     interval_minutes: int = 60
     auto_apply: bool = False
     auth_header: str = Field(default="", max_length=500)   # örn. "Bearer xyz"; şifreli saklanır, ekrana dönmez
+
+
+class ConnectorBody(BaseModel):
+    name: str = Field(max_length=40)
+    options: dict[str, str] = Field(default_factory=dict)
+    products_every: int = 60
+    stock_every: int = 5
+    stock_max_age: int = 15
+    auto_apply: bool = False
+    password: str = Field(default="", max_length=500)   # şifreli saklanır, ekrana dönmez; boşsa kayıtlı parola korunur
+
+
+class ConnectorRunBody(BaseModel):
+    part: str = Field(pattern="^(stock|products)$")
 
 
 class RetentionBody(BaseModel):
@@ -584,6 +602,100 @@ def create_app(
         result = _sync_service().run(clock(), actor=user)
         audit.add(clock(), user, "catalog.sync_run", "", "", result.status)
         return {"status": result.status, "note": result.note, "version_id": result.version_id}
+
+    # --- harici program bağlantısı (bağlayıcı) -----------------------------------
+
+    connectors_dir = Path((environ if environ is not None else os.environ).get("POSTA_BAGLAYICILAR") or Path(__file__).resolve().parents[3] / "connectors")
+
+    def _connector_service() -> ConnectorService:
+        if catalog is None:
+            raise HTTPException(404, "katalog yönetimi bu sunucuda kapalı")
+        return ConnectorService(settings, CatalogSync(catalog), StockStore(conn), connectors_dir, list(catalog.profile.catalog_columns()))
+
+    def _connector_view(service: ConnectorService) -> dict:
+        config = service.config()
+        return {
+            "available": list_connectors(connectors_dir),
+            "config": config.dump() if config else None,
+            "password_set": settings.connector_secret_set(),
+            "state": service.state(),
+            "columns": list(catalog.profile.catalog_columns()) if catalog else [],
+            "secrets_ready": settings.secrets_ready,
+        }
+
+    def _connector_options(body: ConnectorBody) -> tuple[ConnectorConfig, dict[str, str]]:
+        """Gövdeyi doğrular; bağlayıcıya verilecek seçenekler (ayar + parola) ile ayara yazılacak yapılandırmayı döndürür."""
+        try:
+            config = ConnectorConfig.parse({"name": body.name, "options": body.options, "products_every": body.products_every,
+                                            "stock_every": body.stock_every, "stock_max_age": body.stock_max_age, "auto_apply": body.auto_apply})
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        options = dict(config.options)
+        password = body.password or (_secrets_guard(settings.connector_secret) if settings.connector_secret_set() else None)
+        if password:
+            options[PASSWORD_OPTION] = password
+        return config, options
+
+    @app.get("/api/connector")
+    def get_connector(_: str = Depends(admin_read)) -> dict:
+        return _connector_view(_connector_service())
+
+    @app.post("/api/connector/test")
+    def test_connector(body: ConnectorBody, user: str = Depends(admin_guard)) -> dict:
+        """Bağlantıyı dener ve ilk satırları gösterir; hiçbir şey kaydetmez, katalog ve stok değişmez."""
+        service = _connector_service()
+        config, options = _connector_options(body)
+        try:
+            connector = load_connector(connectors_dir, config.name, options)
+            result = connector_preview(connector, service.columns)
+        except ConnectorError as exc:
+            audit.add(clock(), user, "connector.test", config.name, "", "başarısız")
+            return {"ok": False, "message": str(exc)}
+        audit.add(clock(), user, "connector.test", config.name, "", "başarılı")
+        return {"ok": True, **result}
+
+    @app.put("/api/connector")
+    def set_connector(body: ConnectorBody, user: str = Depends(admin_guard)) -> dict:
+        service = _connector_service()
+        config, options = _connector_options(body)
+        try:
+            load_connector(connectors_dir, config.name, options)  # seçenekler bağlayıcıya uyuyor mu
+        except ConnectorError as exc:
+            raise HTTPException(422, str(exc))
+        if body.password:
+            _secrets_guard(lambda: settings.set_connector_secret(body.password))
+        before = service.config()
+        service.set_config(config)
+        settings.put("connector_products_last_run", "")  # çalıştırıcı bir sonraki turda hemen çeksin
+        settings.put("connector_stock_last_run", "")
+        audit.add(clock(), user, "connector.set", config.name, before.name if before else "", config.name)  # seçenek değerleri yazılmaz
+        return _connector_view(service)
+
+    @app.delete("/api/connector")
+    def delete_connector(user: str = Depends(admin_guard)) -> dict:
+        service = _connector_service()
+        before = service.config()
+        if before is None:
+            raise HTTPException(404, "kayıtlı bağlantı yok")
+        service.set_config(None)
+        settings.delete_connector_secret()
+        audit.add(clock(), user, "connector.set", before.name, before.name, "silindi")
+        return _connector_view(service)
+
+    @app.post("/api/connector/run")
+    def run_connector(body: ConnectorRunBody, user: str = Depends(admin_guard)) -> dict:
+        """Kayıtlı bağlantıdan şimdi çeker. Ürünler yine katalog kapısından geçer (inceleme/onay)."""
+        service = _connector_service()
+        config = service.config()
+        if config is None:
+            raise HTTPException(409, "bağlantı ayarlanmamış")
+        if body.part == "stock":
+            status, note = service.run_stock(clock())
+        else:
+            result = service.run_products(clock(), actor=user)
+            status, note = result.status, result.note
+        audit.add(clock(), user, "connector.run", f"{config.name}:{body.part}", "", status)
+        return {"status": status, "note": note}
 
     @app.post("/api/catalog/webhook", include_in_schema=False)
     async def catalog_webhook(request: Request, authorization: str = Header(default="")) -> dict:

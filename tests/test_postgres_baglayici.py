@@ -80,10 +80,9 @@ def test_ayar_gecersiz(degisiklik):
         pg.create(_opts(**degisiklik))
 
 
-def test_ayarda_parolanin_kendisi_yok():
-    # parola yalnız ortam değişkeninden okunur; "parola" adlı seçenek yok sayılır ve nesnede tutulmaz
+def test_parola_seceneginin_kendisi_gorunmez():
     c = pg.create(_opts(parola="gizli"))
-    assert "gizli" not in repr(vars(c))
+    assert "gizli" not in repr(c) and "gizli" not in str(c.__dict__.get("password_env"))
 
 
 # --- sahte sürücü --------------------------------------------------------------------------------
@@ -147,6 +146,13 @@ def test_uzak_adreste_ssl_zorunlu(sahte, monkeypatch):
     sahte.rows = [("A", 1)]
     pg.create(_opts(host="db.ic")).stock()  # varsayılan require
     assert sahte.kwargs["sslmode"] == "require"
+
+
+def test_panel_parolasi_ortam_degiskenine_tercih_edilir(sahte, monkeypatch):
+    monkeypatch.setenv("PAROLA_X", "ortamdan")
+    sahte.rows = [("A", 1)]
+    pg.create(_opts(parola="panelden", parola_ortam="PAROLA_X")).stock()
+    assert sahte.kwargs["password"] == "panelden"
 
 
 def test_parola_ortam_tanimsizsa_hata(sahte, monkeypatch):
