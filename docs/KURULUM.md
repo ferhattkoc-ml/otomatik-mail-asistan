@@ -51,6 +51,12 @@ cd panel && npm ci && POSTA_API_URL=http://127.0.0.1:8000 npm run build && npm s
 
 Panelde girilen API anahtarı, mail parolası ve OAuth jetonları bu anahtarla şifrelenir; anahtar veritabanında değil ortam değişkenindedir. Veritabanını yedekleyenin anahtarı da ayrıca saklaması gerekir. Anahtar kaybolursa kayıtlı sırlar okunamaz, panelden yeniden girersiniz (kullanıcılar ve talepler etkilenmez).
 
-## Doğrulanmamış
+### Stok programına bağlanmak (konteynerden)
 
-Docker dosyaları bu geliştirme makinesinde **derlenmedi** (Docker kurulu değildi): komutlar, giriş betiği ve compose dosyası ayrı ayrı denendi, imaj derlemesi denenmedi. İlk `docker compose up --build` sırasında bir sorun çıkarsa sorun olarak bildirin.
+Panel > Ürün bilgisi > Stok programı. İmaja PostgreSQL ve MySQL sürücüleri varsayılan olarak girer (`POSTA_EKLER=api` ile çıkarılır, imaj küçülür).
+Konteynerin içinden `127.0.0.1` konteynerin kendisidir: bilgisayarınızdaki bir veritabanı için `host.docker.internal`, ağdaki bir sunucu için onun adresi yazılır. Bunlar "bu bilgisayarın dışı" sayıldığından bağlantı **şifreli** olmak zorundadır (veritabanı TLS sunmalı); şifresiz bağlantı yalnız aynı makinede (loopback) kabul edilir. Ayrıntı: `docs/BAGLAYICI.md`.
+
+## Doğrulama durumu
+
+2026-12-26, Docker 29 / Compose 5 ile denendi: `docker compose up --build` iki imajı da derler (api, panel); api sağlıklı olur, ilk kurulumda yönetici hesabı ve demo verisi yüklenir, panelde giriş ve Stok programı sayfası çalışır, konteyner içinden PostgreSQL sürücüsü yüklüdür ve sunucuya TLS kuralı uygulanır.
+**Denenmedi:** `calistirici` profili (gerçek posta kutusuyla), HTTPS'li ters vekil, Apple Silicon dışındaki mimariler. İlk kurulumda sorun çıkarsa sorun olarak bildirin.

@@ -89,7 +89,9 @@ def epoch(moment: datetime) -> int:
 
 def connect(path: str | Path = ":memory:") -> sqlite3.Connection:
     target = str(path)
-    conn = sqlite3.connect(target, isolation_level=None, check_same_thread=False)
+    # Tek bağlantı API iş parçacıkları arasında paylaşılır. Hazır ifade önbelleği açıkken aynı SQL'i eşzamanlı çalıştıran iki istek
+    # aynı ifadeyi kullanıp "bad parameter or other API misuse" verir (panel sayfası birkaç isteği birden atar); bu yüzden kapalı.
+    conn = sqlite3.connect(target, isolation_level=None, check_same_thread=False, cached_statements=0)
     conn.row_factory = sqlite3.Row
     if target != ":memory:":
         conn.execute("PRAGMA journal_mode=WAL")

@@ -4,7 +4,8 @@
 # Portlar yalnız bu bilgisayara (127.0.0.1) açılır; internete açmak için önüne HTTPS'li bir ters vekil koyun.
 services:
   api:
-    build: { context: ., dockerfile: docker/api.Dockerfile }
+    # EKLER: hazır bağlayıcıların sürücüleri (PostgreSQL, MySQL). Kullanmayacaksanız POSTA_EKLER=api ile imajı küçültün.
+    build: { context: ., dockerfile: docker/api.Dockerfile, args: { EKLER: "${POSTA_EKLER:-api,postgres,mysql}" } }
     environment:
       POSTA_ANAHTAR: ${POSTA_ANAHTAR:?POSTA_ANAHTAR gerekli (docs/KURULUM.md)}
       POSTA_YONETICI_PAROLA: ${POSTA_YONETICI_PAROLA:-}
@@ -32,7 +33,7 @@ services:
   # Gerçek posta kutusunu işler. Demo denemesinde gerek yok: `docker compose --profile calistirici up`
   calistirici:
     profiles: ["calistirici"]
-    build: { context: ., dockerfile: docker/api.Dockerfile }
+    build: { context: ., dockerfile: docker/api.Dockerfile, args: { EKLER: "${POSTA_EKLER:-api,postgres,mysql}" } }
     environment:
       POSTA_ANAHTAR: ${POSTA_ANAHTAR:?POSTA_ANAHTAR gerekli}
       POSTA_OTOMATIK_GONDERIM: ${POSTA_OTOMATIK_GONDERIM:-1}
