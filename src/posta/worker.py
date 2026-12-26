@@ -7,12 +7,14 @@ hiçbir mail işlenmez/okunmaz. Her turun sonunda nabız yazılır ve gerekirse 
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Callable, Mapping
 
 from . import company_info
@@ -34,11 +36,16 @@ from .runner import RunSummary, Runner
 from .settings_store import SecretsUnavailable, SettingsStore
 from .compose import ReplySettings
 from .catalog_manager import ManagedCatalog
-from .catalog_sync import SourceFetcher, SyncService
+from .catalog_sync import CatalogSync, SourceFetcher, SyncService
+from .connector import ConnectorService
+from .stock_layer import StockOverlay, StockStore
 from .retention import DEFAULT_DAYS, Retention
 from .stats import OutcomeLog, SqliteUsageLog
 from .store import SqliteConversationStore, SqliteRequestStore
 from .templates import Templates
+
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class Worker:
@@ -55,6 +62,11 @@ class Worker:
         self.retention = Retention(conn)
         self.provider_transport, self.oauth_transport = provider_transport, oauth_transport
         self.sync_io: dict | None = None  # testler için: {"http_get": ..., "resolve": ...}
+        self.connectors_dir = Path(self.env.get("POSTA_BAGLAYICILAR") or ROOT / "connectors")
+        self.stock = StockStore(conn)
+        # Müşteriye giden cevaplar, bağlayıcı ayarlıysa stoku ayrı stok katmanından alır (eskiyse söylemez).
+        self._served = StockOverlay(catalog, self.stock, enabled=self._connector_on, max_age_minutes=self._stock_max_age,
+                                    clock=lambda: self.clock())
         self._source, self._sender, self._model, self.clock = source, sender, model, clock
         self._imap_cache: tuple[tuple[MailboxConfig, str], ImapSource] | None = None
 
@@ -140,7 +152,7 @@ class Worker:
         config = PipelineConfig(domain=domain, own_addresses=own, reply=ReplySettings(self.settings.get("company_name").strip()),
                                 send=AutoSendSettings.from_env(self.env), conversation=ConversationSettings(),
                                 info=company_info.answerable(company_info.load(self.settings.get(company_info.SETTING_KEY))))
-        pipeline = Pipeline(self.profile, self.templates, self.catalog, model,
+        pipeline = Pipeline(self.profile, self.templates, self._served, model,
                             conversations=SqliteConversationStore(self.conn), requests=SqliteRequestStore(self.conn),
                             outbox=Outbox(self.conn), limiter=RateLimiter(self.conn), config=config)
         assert source is not None and sender is not None
@@ -168,7 +180,30 @@ class Worker:
         self._notify(now)
         self._purge_daily(now)
         self._sync_catalog(now)
+        self._sync_connector(now)
         return summary
+
+    def _connector_on(self) -> bool:
+        return bool(self.settings.get("connector", ""))
+
+    def _stock_max_age(self) -> int:
+        from .connector import ConnectorConfig
+
+        try:
+            raw = self.settings.get("connector", "")
+            return ConnectorConfig.parse(json.loads(raw)).stock_max_age if raw else 15
+        except (ValueError, TypeError):
+            return 15
+
+    def _sync_connector(self, now: datetime) -> None:
+        """Ayarlı bağlayıcıdan ürün ve stoğu zamanı gelince çeker; hata mail akışını durdurmaz (durum panelde görünür)."""
+        if not isinstance(self.catalog, ManagedCatalog):
+            return
+        try:
+            ConnectorService(self.settings, CatalogSync(self.catalog), self.stock, self.connectors_dir,
+                             list(self.profile.catalog_columns())).run_if_due(now)
+        except Exception:  # noqa: BLE001 - bağlayıcı hatası asistanı durdurmaz
+            pass
 
     def _sync_catalog(self, now: datetime) -> None:
         """Ayarlıysa katalog kaynağını zamanı gelince çeker; hata mail akışını durdurmaz (sonuç panelde ve bildirimde görünür)."""

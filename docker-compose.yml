@@ -38,7 +38,7 @@ services:
       POSTA_OTOMATIK_GONDERIM: ${POSTA_OTOMATIK_GONDERIM:-1}
       POSTA_PROFIL: ${POSTA_PROFIL:-vida}
     command: ["posta", "calistir", "--veritabani", "/veri/posta.db"]
-    volumes: ["veri:/veri"]
+    volumes: ["veri:/veri", "./connectors:/uygulama/connectors:ro"]
     depends_on: [api]
     restart: unless-stopped
 

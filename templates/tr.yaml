@@ -15,6 +15,7 @@ sablonlar:
   kalem_stok_yeterli: "{aciklama} ({kod}) için {miktar} adetlik talebiniz stokumuzla karşılanabilir."
   kalem_stok_yetersiz: "{aciklama} ({kod}) için stokumuzda {stok} adet bulunuyor, {miktar} adetlik talebinizin tamamı şu an karşılanamıyor."
   kalem_stok_yok: "{aciklama} ({kod}) şu an stokumuzda bulunmuyor."
+  stok_teyit: "{aciklama} ({kod}) kataloğumuzda yer alıyor; güncel stok bilgisini teyit edip size dönüş yapacağız."
   fiyat: "Birim fiyat: {fiyat}."
   toplam: "{miktar} adet için toplam: {toplam}."
   genel_toplam: "Genel toplam: {toplam}."

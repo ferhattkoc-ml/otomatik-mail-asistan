@@ -34,6 +34,7 @@ TEMPLATE_SPECS: dict[str, frozenset[str]] = {
     "kalem_stok_yeterli": frozenset({"aciklama", "kod", "miktar"}),
     "kalem_stok_yetersiz": frozenset({"aciklama", "kod", "miktar", "stok"}),
     "kalem_stok_yok": frozenset({"aciklama", "kod"}),
+    "stok_teyit": frozenset({"aciklama", "kod"}),
     "fiyat": frozenset({"fiyat"}),
     "toplam": frozenset({"miktar", "toplam"}),
     "genel_toplam": frozenset({"toplam"}),

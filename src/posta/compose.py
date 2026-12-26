@@ -130,6 +130,7 @@ class _Builder:
         self.expert = False  # uzmana aktarılan bir kısım var mı
         self.states_fact = False  # stok veya fiyat bilgisi verildi mi (ibare için)
         self.stale = False
+        self.stock_stale = False  # stok kaynağı eski: stok sayısı söylenmez
         self.last_total: Price | None = None  # son işlenen kalemin toplamı
 
     def _add(self, kind: str, value: str) -> None:
@@ -182,7 +183,11 @@ class _Builder:
             return lines
         self._add("codes", item.code)
         stock, qty = result.available, result.quantity
-        if stock is None:
+        if stock is None and self.stock_stale and self.p.stock_field:
+            lines.append(self.t.render("stok_teyit", aciklama=desc, kod=item.code))
+            self.expert = True
+            self.reasons.append("stok bilgisi güncel değil")
+        elif stock is None:
             lines.append(self.t.render("kalem_kayitli", aciklama=desc, kod=item.code))
         elif stock <= 0:
             lines.append(self.t.render("kalem_stok_yok", aciklama=desc, kod=item.code))
@@ -288,6 +293,8 @@ def compose_reply(
         return Reply(_assemble(greeting, blocks0, closing), ReplyMode.HANDOFF, [reason], _empty_facts())
 
     b.stale = source.is_stale(today, profile.max_catalog_age_days)
+    stock_stale = getattr(source, "stock_stale", None)
+    b.stock_stale = bool(stock_stale()) if callable(stock_stale) else False
 
     multi = len(result.items) > 1
     blocks: list[str] = []

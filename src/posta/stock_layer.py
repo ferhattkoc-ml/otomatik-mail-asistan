@@ -122,18 +122,25 @@ class StockOverlay:
         inner: CatalogSource,
         store: StockStore,
         *,
-        max_age_minutes: int = DEFAULT_MAX_AGE_MINUTES,
+        max_age_minutes: int | Callable[[], int] = DEFAULT_MAX_AGE_MINUTES,
+        enabled: Callable[[], bool] = lambda: True,
         clock: Clock = _utc_now,
     ) -> None:
-        if max_age_minutes < 1:
+        self._max_age = max_age_minutes if callable(max_age_minutes) else (lambda: max_age_minutes)
+        if not callable(max_age_minutes) and max_age_minutes < 1:
             raise ValueError("stok geçerlilik süresi en az 1 dakika olmalı")
-        self._inner, self._store, self._clock = inner, store, clock
-        self.max_age = timedelta(minutes=max_age_minutes)
+        self._inner, self._store, self._clock, self._enabled = inner, store, clock, enabled
+
+    @property
+    def max_age(self) -> timedelta:
+        return timedelta(minutes=max(1, self._max_age()))
 
     # --- tazelik ---------------------------------------------------------
 
     def stock_stale(self) -> bool:
-        """Hiç senkron olmadıysa veya sonuncusu eşikten eskiyse True."""
+        """Katman açıkken: hiç senkron olmadıysa veya sonuncusu eşikten eskiyse True. Kapalıyken (bağlayıcı yok) False."""
+        if not self._enabled():
+            return False
         synced = self._store.synced_at()
         return synced is None or self._clock() - synced > self.max_age
 
@@ -142,6 +149,8 @@ class StockOverlay:
     @property
     def version(self) -> str:
         # Cevap önbelleği sürüme bağlıdır: stok değişince veya eskiyince sürüm de değişmeli.
+        if not self._enabled():
+            return self._inner.version
         synced = self._store.synced_at()
         mark = "yok" if synced is None else str(epoch(synced))
         return f"{self._inner.version}+stok:{mark}{'+eski' if self.stock_stale() else ''}"
@@ -155,6 +164,8 @@ class StockOverlay:
 
     def search(self, criteria: Criteria) -> list[Item]:
         items = self._inner.search(criteria)
+        if not self._enabled():
+            return items  # bağlayıcı yok: stok katalogdaki sütundan gelir
         if self.stock_stale():
             return [replace(i, stock=None) for i in items]
         levels = self._store.levels()
