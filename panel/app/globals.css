@@ -97,6 +97,10 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: var(--radi
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5); box-shadow: var(--shadow); }
 .card + .card { margin-top: var(--space-4); }
 .cards .card + .card, .hub .card + .card { margin-top: 0; }
+.nowrap td, .nowrap th { white-space: nowrap; }
+.previewhead { margin-top: var(--space-6); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); }
+@media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
 .card.tight { padding: var(--space-4); }
 .card .label { color: var(--text-muted); font-size: 13px; }
 .card .value { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; margin: var(--space-1) 0; }

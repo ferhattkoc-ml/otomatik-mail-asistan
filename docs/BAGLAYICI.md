@@ -131,9 +131,13 @@ posta baglayici dene --ad mysql \
 Farklar: `sslmode` değerleri `disable | require | verify-ca | verify-full` (`prefer` yok); `verify-ca` ve `verify-full` için `ssl_ca` gerekir;
 `INTO OUTFILE/DUMPFILE` reddedilir; oturum `READ ONLY` açılır ve sorgu 30 saniyede kesilir. Denemek için `scripts/sahte_stok_mysql/`.
 
+## Panelde: Ürün bilgisi → Stok programı
+
+Yönetici panelinde **Stok programı** sayfası şu adımları yürütür: bağlan → alanları eşle → önizle → zamanla ve kaydet. Kayıttan sonra aynı sayfada son çekimin durumu görünür; "Stoğu şimdi çek" ve "Ürünleri şimdi çek" düğmeleri vardır. Ürün güncellemeleri yine **Katalog** sayfasında onayınıza düşer ("onaysız uygula" seçilmedikçe).
+
 ## Sütun eşleme sihirbazı (SQL bağlayıcıları)
 
-Sorgu yazmak zorunda değilsiniz. API (ve panel) şunu yapar:
+Sorgu yazmak zorunda değilsiniz. Panelin arkasındaki API şunu yapar:
 
 1. `POST /api/connector/schema`: bağlanır, okunabilir tabloları ve sütunları listeler; sütun adlarından ürün ve stok eşlemesi **önerir** (Türkçe ve İngilizce yaygın adlar: `stok_kodu`, `price`, `rezerve` gibi).
 2. Siz eşlemeyi düzeltirsiniz: her katalog sütunu için bir kaynak sütun ya da sabit bir değer (örn. para birimi `TL`).
@@ -164,6 +168,5 @@ Bağlayıcı ayarı yoksa hiçbir şey değişmez: stok, katalogdaki `stok_alani
 
 ## Henüz yok
 
-- Panelde bağlantı kurma ekranı (API hazır: `/api/connector`; ekran yapılıyor. Şimdilik `posta baglayici` komutu).
 - SQL Server ve diğer veritabanları için hazır bağlayıcı (PostgreSQL ve MySQL var, yukarıya bakın; diğerleri için örneği kopyalayıp kendi sürücünüzle yazabilirsiniz).
 - Müşteri sorarken anlık (canlı) stok sorgusu; stok, dakikalar içinde senkronlanan değerdir.

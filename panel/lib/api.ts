@@ -174,3 +174,34 @@ export type Health = {
 export const HEALTH_LABEL: Record<string, string> = {
   baslamadi: "Asistan hiç başlamadı", calisiyor: "Asistan çalışıyor", ayar_eksik: "Ayar eksik", hata: "Asistan hata verdi", durdu: "Asistan durdu",
 };
+
+
+// --- harici program bağlantısı (stok/ürün veritabanı) ---------------------------------------------
+export type ConnectorState = Record<string, { at: number; status: string; note: string }>;
+export type ConnectorConfig = {
+  name: string; options: Record<string, string>; products_every: number; stock_every: number; stock_max_age: number; auto_apply: boolean;
+};
+export type ConnectorView = {
+  available: string[]; config: ConnectorConfig | null; password_set: boolean; state: ConnectorState; columns: string[]; secrets_ready: boolean;
+};
+export type SchemaTable = { key: string; schema: string | null; table: string; columns: { name: string; type: string }[] };
+export type ProductMapping = { table: string; columns: Record<string, { column: string } | { value: string }> };
+export type StockMapping = { table: string; code: string; quantity: string; reserved: string | null };
+export type SchemaResult =
+  | { ok: false; message: string }
+  | { ok: true; dialect: string; tables: SchemaTable[]; columns: string[]; suggest: { products: ProductMapping | null; stock: StockMapping | null } };
+export type ConnectorPreview =
+  | { ok: false; message: string }
+  | { ok: true;
+      products?: { total: number; sample: Record<string, string>[]; matched: string[]; unused: string[]; empty: string[] };
+      stock?: { total: number; in_stock: number; sample: { code: string; quantity: number }[] } };
+export type ConnectorBody = {
+  name: string; options: Record<string, string>; password?: string;
+  products_every?: number; stock_every?: number; stock_max_age?: number; auto_apply?: boolean;
+};
+
+/** Sunucunun kullanıcıya yazılmış açıklamasını (varsa) döndürür. */
+export function errorText(e: unknown, fallback: string): string {
+  if (e instanceof ApiError && e.detail) return e.detail;
+  return e instanceof Error && e.message ? e.message : fallback;
+}

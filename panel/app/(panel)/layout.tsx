@@ -14,7 +14,7 @@ const GROUPS = [
     { href: "/talepler", label: "Müşteri talepleri", admin: false },
     { href: "/kuyruk", label: "Giden mailler", admin: false },
   ] },
-  { title: "Ürün bilgisi", items: [{ href: "/katalog", label: "Katalog", admin: true }, { href: "/firma-bilgileri", label: "Firma bilgileri", admin: true }] },
+  { title: "Ürün bilgisi", items: [{ href: "/katalog", label: "Katalog", admin: true }, { href: "/baglanti", label: "Stok programı", admin: true }, { href: "/firma-bilgileri", label: "Firma bilgileri", admin: true }] },
   { title: "Raporlar", items: [
     { href: "/istatistik", label: "İstatistik", admin: false },
     { href: "/maliyet", label: "Maliyet", admin: true },
