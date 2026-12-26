@@ -96,6 +96,26 @@ def create(options):
     return Dosyadan(options["dosya"])
 ```
 
+## Hazır bağlayıcı: PostgreSQL
+
+`connectors/postgres.py` ayarsız çalışır; yalnız iki sorgu yazarsınız. Sürücü isteğe bağlı pakettir:
+
+```bash
+pip install "posta-asistan[postgres]"        # Docker'da: docker build --build-arg EKLER=api,postgres ...
+export STOK_DB_PAROLA=...                    # parola ortam değişkeninden okunur, ayara yazılmaz
+posta baglayici dene --ad postgres \
+  --secenek host=db.sirket.ic --secenek veritabani=stok --secenek kullanici=posta_okur \
+  --secenek parola_ortam=STOK_DB_PAROLA --secenek sslmode=verify-full \
+  --secenek "stok_sorgusu=SELECT kod, SUM(eldeki - rezerve) FROM depo_stok GROUP BY kod"
+```
+
+- `stok_sorgusu`: tam iki sütun verir (ürün kodu, satılabilir miktar). Aynı kod iki satırda gelirse hata verir; `GROUP BY` kullanın.
+- `urun_sorgusu` (isteğe bağlı): profilin katalog sütun adlarıyla ürün satırları verir.
+- Veritabanında **yalnız SELECT yetkili** bir kullanıcı açın. Bağlayıcı ayrıca bağlantıyı salt okunur açar, sorguyu 30 sn ve 100.000 satırla sınırlar.
+- Adres bu bilgisayarın dışındaysa en az `sslmode=require` gerekir. Link-local (bulut meta veri adresi dahil), çok noktaya yayın ve ayrılmış adreslere bağlanılmaz.
+- Sorgu tek bir SELECT olmalı; ayar değeri en çok 500 karakterdir.
+- Denemek için gerçek program gerekmez: `scripts/sahte_stok_postgres/` Docker'da sahte bir PostgreSQL stok veritabanı kurar.
+
 ## Stok güncel değilse ne olur?
 
 Her başarılı stok çekiminin saati kaydedilir. Son başarılı çekim `--stok-omru` dakikadan (varsayılan 15) eskiyse, ya da hiç çekim olmadıysa:
@@ -111,5 +131,5 @@ Bağlayıcı ayarı yoksa hiçbir şey değişmez: stok, katalogdaki `stok_alani
 ## Henüz yok
 
 - Panelden bağlantı kurma ekranı (şimdilik `posta baglayici` komutu).
-- PostgreSQL/MySQL için ayarsız hazır bağlayıcı (şimdilik örneği kopyalayıp kendi sürücünüzle yazarsınız).
+- MySQL için hazır bağlayıcı (PostgreSQL için var, aşağıya bakın; MySQL'de örneği kopyalayıp kendi sürücünüzle yazabilirsiniz).
 - Müşteri sorarken anlık (canlı) stok sorgusu; stok, dakikalar içinde senkronlanan değerdir.

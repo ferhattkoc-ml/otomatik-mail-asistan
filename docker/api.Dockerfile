@@ -2,11 +2,13 @@
 FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
+# İsteğe bağlı ek paketler: docker build --build-arg EKLER=api,postgres (PostgreSQL bağlayıcısı için)
+ARG EKLER=api
 WORKDIR /uygulama
 
 # Bağımlılıklar kaynak koddan önce kurulur ki kod değişince katman yeniden kurulmasın.
 COPY pyproject.toml ./
-RUN mkdir -p src/posta && touch src/posta/__init__.py && pip install -e ".[api]"
+RUN mkdir -p src/posta && touch src/posta/__init__.py && pip install -e ".[${EKLER}]"
 COPY src ./src
 COPY profiles ./profiles
 COPY templates ./templates
