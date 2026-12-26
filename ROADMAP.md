@@ -135,7 +135,9 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 - **Müşteri hafızası saklama süresi:** 180 gün, panelden ayarlanır; mail içeriğinin süresi ayrıdır.
 - **Taranmış belge:** metin katmanı, sonra yerel OCR, en son isteğe bağlı dış görsel model (varsayılan kapalı, açık uyarılı).
 
+- **Özel fiyat tanımları (Aşama 6):** [docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md) tablosunda ayrı satır olarak anılır. Firma yapılandırması olduğu için saklama süresiyle otomatik silinmez; "bir göndericinin verisini sil" komutu o adrese bağlı tanımı da siler. Alan adı veya grup bazlı tanımlar kişisel veri sayılmaz.
+- **Dış görsel model (Aşama 4):** yeni sağlayıcı eklenmez. Mevcut sağlayıcılardan, resmî dokümanda görsel girdi desteği o gün doğrulananlar kullanılabilir. "Ek okuma" ayrı bir görevdir: kendi servisini ve anahtarını seçer, anahtar yoksa durur, başka servise sessizce gitmez.
+
 ## Açık sorular
 
-- Özel fiyat tanımları (Aşama 6) saklama belgesinde hangi başlık altında anılacak? Müşteri kişisel verisi değil, firma yapılandırması olduğu için ayrı bir satır olarak yazılması öneriliyor.
-- Dış görsel model için hangi sağlayıcılar desteklenecek? Aşama 4'te 3. basamağa gelince, o günkü resmî dokümana bakılarak seçilir.
+Şu an yok. Yeni sorular ilgili aşama başlarken buraya yazılır.
