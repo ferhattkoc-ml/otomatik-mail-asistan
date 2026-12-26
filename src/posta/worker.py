@@ -34,7 +34,7 @@ from .providers import LayeredClient, Transport, make_client
 from .limits import RateLimiter
 from .runner import RunSummary, Runner
 from .settings_store import SecretsUnavailable, SettingsStore
-from .compose import ReplySettings
+from .compose import ReplySettings, StockDisplay
 from .catalog_manager import ManagedCatalog
 from .catalog_sync import CatalogSync, SourceFetcher, SyncService
 from .connector import ConnectorService
@@ -149,7 +149,7 @@ class Worker:
             source, sender = self._imap(mailbox), SmtpSender(mailbox)
             domain = mailbox.sender_address.rsplit("@", 1)[1]
             own = (mailbox.sender_address.lower(), mailbox.username.strip().lower())
-        config = PipelineConfig(domain=domain, own_addresses=own, reply=ReplySettings(self.settings.get("company_name").strip()),
+        config = PipelineConfig(domain=domain, own_addresses=own, reply=self._reply_settings(),
                                 send=AutoSendSettings.from_env(self.env), conversation=ConversationSettings(),
                                 info=company_info.answerable(company_info.load(self.settings.get(company_info.SETTING_KEY))))
         pipeline = Pipeline(self.profile, self.templates, self._served, model,
@@ -182,6 +182,10 @@ class Worker:
         self._sync_catalog(now)
         self._sync_connector(now)
         return summary
+
+    def _reply_settings(self) -> ReplySettings:
+        mode, low = self.settings.stock_display()
+        return ReplySettings(self.settings.get("company_name").strip(), stock_display=StockDisplay(mode), low_stock=low)
 
     def _connector_on(self) -> bool:
         return bool(self.settings.get("connector", ""))

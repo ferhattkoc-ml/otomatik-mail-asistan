@@ -226,6 +226,28 @@ class SettingsStore:
         pw = self._mailbox_password()
         return MailboxConfig(password=pw, **values) if pw else None
 
+    # --- stok gösterimi: müşteriye stok nasıl söylenir ---------------------------
+
+    STOCK_MODES = ("kesin", "bant", "soyleme")
+    DEFAULT_STOCK_MODE, DEFAULT_LOW_STOCK = "bant", 10.0
+
+    def stock_display(self) -> tuple[str, float]:
+        """(kip, "sınırlı" eşiği). Ayar yoksa varsayılan: bant (var / sınırlı / yok; stok sayısı söylenmez)."""
+        raw = self.get("stock_display", "")
+        try:
+            data = json.loads(raw) if raw else {}
+            mode, low = str(data.get("mode", self.DEFAULT_STOCK_MODE)), float(data.get("low", self.DEFAULT_LOW_STOCK))
+        except (ValueError, TypeError, AttributeError):
+            return self.DEFAULT_STOCK_MODE, self.DEFAULT_LOW_STOCK
+        return (mode, low) if mode in self.STOCK_MODES and 0 < low <= 1e9 else (self.DEFAULT_STOCK_MODE, self.DEFAULT_LOW_STOCK)
+
+    def set_stock_display(self, mode: str, low: float) -> None:
+        if mode not in self.STOCK_MODES:
+            raise ValueError("stok gösterimi geçersiz")
+        if not 0 < low <= 1e9:
+            raise ValueError("\"sınırlı\" eşiği 0'dan büyük olmalı")
+        self.put("stock_display", json.dumps({"mode": mode, "low": low}))
+
     # --- bağlayıcı (harici stok/ürün veritabanı) parolası ------------------------
 
     MAX_CONNECTOR_SECRET = 500

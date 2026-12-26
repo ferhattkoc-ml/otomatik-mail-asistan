@@ -49,6 +49,12 @@ class PriceMode(str, Enum):
     NEVER = "hic"
 
 
+class StockDisplay(str, Enum):
+    EXACT = "kesin"    # "stokumuzda 36 adet bulunuyor"
+    BAND = "bant"      # var / sınırlı / yok; sayı söylenmez
+    NONE = "soyleme"   # stokta var/yok söylenmez; yok ise uzmana aktarılır
+
+
 class ReplyMode(str, Enum):
     AUTO_ELIGIBLE = "auto_eligible"  # cevap tek başına yeterli
     HANDOFF = "handoff"              # cevap gider, görüşme ayrıca insana (panele) düşer
@@ -60,6 +66,8 @@ class ReplySettings:
     price_mode: PriceMode = PriceMode.AUTO
     disclaimer: bool = True  # fiyat/stok içeren cevaplara "bağlayıcı değildir" cümlesi
     near_options: bool = False  # bulunamayan kalem için "yakın seçenek" öner (varsayılan kapalı)
+    stock_display: StockDisplay = StockDisplay.EXACT
+    low_stock: float = 10  # bant gösteriminde bu miktar ve altı "sınırlı sayıda" sayılır
 
     def __post_init__(self) -> None:
         if not self.company_name.strip():
@@ -189,15 +197,30 @@ class _Builder:
             self.reasons.append("stok bilgisi güncel değil")
         elif stock is None:
             lines.append(self.t.render("kalem_kayitli", aciklama=desc, kod=item.code))
+        elif stock <= 0 and self.s.stock_display is StockDisplay.NONE:
+            # stok gösterimi kapalı: "yok" demeyiz ama "var" da demeyiz; müşteri bilgilendirilir ve görüşme insana düşer
+            lines.append(self.t.render("stok_teyit", aciklama=desc, kod=item.code))
+            self.expert = True
+            self.reasons.append("stok gösterimi kapalı; ürün stokta görünmüyor")
         elif stock <= 0:
             lines.append(self.t.render("kalem_stok_yok", aciklama=desc, kod=item.code))
             self.states_fact = True
+        elif self.s.stock_display is StockDisplay.NONE:
+            lines.append(self.t.render("kalem_kayitli", aciklama=desc, kod=item.code))
         elif qty is None:
-            lines.append(self.t.render("kalem_stokta", aciklama=desc, kod=item.code))
+            low = self.s.stock_display is StockDisplay.BAND and stock <= self.s.low_stock
+            lines.append(self.t.render("kalem_stok_az" if low else "kalem_stokta", aciklama=desc, kod=item.code))
             self.states_fact = True
         elif result.enough:
             lines.append(self.t.render("kalem_stok_yeterli", aciklama=desc, kod=item.code, miktar=fmt_number(qty)))
             self._add("quantities", fmt_number(qty))
+            self.states_fact = True
+        elif self.s.stock_display is StockDisplay.BAND:
+            # stok sayısı söylenmez; müşteriye dönüş vaat edildiği için görüşme insana düşer
+            lines.append(self.t.render("kalem_stok_yetersiz_bant", aciklama=desc, kod=item.code, miktar=fmt_number(qty)))
+            self._add("quantities", fmt_number(qty))
+            self.expert = True
+            self.reasons.append("talep stoktan fazla (stok sayısı gösterilmiyor)")
             self.states_fact = True
         else:
             lines.append(self.t.render(

@@ -203,3 +203,14 @@ def test_not_before_env_is_validated_never_silently_ignored(value, ok):
     worker.env["POSTA_SADECE_SONRASI"] = value
     missing, _ = worker._missing()
     assert (not any("POSTA_SADECE_SONRASI" in m for m in missing)) is ok
+
+
+def test_cevap_ayarlari_panelden_okunur_varsayilan_bant():
+    from posta.compose import StockDisplay
+
+    worker, _ = make_worker()
+    s = worker._reply_settings()
+    assert s.stock_display is StockDisplay.BAND and s.low_stock == 10
+    worker.settings.set_stock_display("kesin", 3)
+    s = worker._reply_settings()
+    assert s.stock_display is StockDisplay.EXACT and s.low_stock == 3

@@ -205,3 +205,5 @@ export function errorText(e: unknown, fallback: string): string {
   if (e instanceof ApiError && e.detail) return e.detail;
   return e instanceof Error && e.message ? e.message : fallback;
 }
+
+export type StockDisplayView = { mode: string; low: number; modes: { id: string; label: string }[] };

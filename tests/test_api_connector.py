@@ -268,3 +268,38 @@ def test_sihirbaz_uclari_csrf_ister(sihirbaz):
     client, _ = sihirbaz
     assert client.post("/api/connector/schema", json={"name": "sahte_sql", "options": {}}).status_code == 403
     assert client.post("/api/connector/build", json={"name": "sahte_sql", "options": {}}).status_code == 403
+
+
+# --- stok gösterimi ayarı ---------------------------------------------------------------------
+
+def test_stok_gosterimi_varsayilan_bant_ve_degistirilir(env):
+    conn, client, h, _, _ = env
+    view = client.get("/api/stock-display").json()
+    assert view["mode"] == "bant" and view["low"] == 10 and [m["id"] for m in view["modes"]] == ["kesin", "bant", "soyleme"]
+    assert client.put("/api/stock-display", json={"mode": "kesin", "low": 25}, headers=h).json()["mode"] == "kesin"
+    assert client.get("/api/stock-display").json()["low"] == 25
+    from posta.settings_store import SettingsStore
+    assert SettingsStore(conn, "").stock_display() == ("kesin", 25.0)  # çalıştırıcının okuduğu yer
+    assert any(r["action"] == "settings.stock_display" for r in client.get("/api/audit").json())
+
+
+@pytest.mark.parametrize("body", [{"mode": "uydurma", "low": 10}, {"mode": "bant", "low": 0}, {"mode": "bant", "low": -3}, {"mode": "bant", "low": 1e12}])
+def test_stok_gosterimi_gecersiz_422(env, body):
+    _, client, h, _, _ = env
+    assert client.put("/api/stock-display", json=body, headers=h).status_code == 422
+
+
+def test_stok_gosterimi_csrf_ve_oturum(env):
+    conn, client, _, _, _ = env
+    assert client.put("/api/stock-display", json={"mode": "kesin", "low": 5}).status_code == 403
+    anon = TestClient(create_app(conn, cookie_secure=False, clock=Clock()))
+    assert anon.get("/api/stock-display").status_code == 401
+
+
+def test_bozuk_kayit_varsayilana_doner(env):
+    conn, _, _, _, _ = env
+    from posta.settings_store import SettingsStore
+    s = SettingsStore(conn, "")
+    for bad in ("{bozuk", '{"mode": "x"}', '{"mode": "bant", "low": -1}', "[]", "5"):
+        s.put("stock_display", bad)
+        assert s.stock_display() == ("bant", 10.0), bad

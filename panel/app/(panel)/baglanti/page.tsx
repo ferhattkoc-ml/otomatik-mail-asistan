@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Empty, Field, Loading, Notice, PageHead, Table } from "@/components/ui";
 import {
   api, CatalogColumn, CatalogState, ConnectorBody, ConnectorPreview, ConnectorView, ProductMapping, SchemaResult, SchemaTable,
-  send, StockMapping, Unauthorized, errorText,
+  send, StockDisplayView, StockMapping, Unauthorized, errorText,
 } from "@/lib/api";
 
 const SQL_PROGRAMS = ["postgres", "mysql"];
@@ -25,6 +25,8 @@ const when = (at: number) => new Date(at * 1000).toLocaleString("tr-TR");
 
 export default function ConnectionPage() {
   const [view, setView] = useState<ConnectorView | null>(null);
+  const [display, setDisplay] = useState<StockDisplayView | null>(null);
+  const [displayLow, setDisplayLow] = useState("10");
   const [columns, setColumns] = useState<CatalogColumn[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -53,7 +55,8 @@ export default function ConnectionPage() {
 
   const load = useCallback(async () => {
     try {
-      const [v, c] = await Promise.all([api<ConnectorView>("/api/connector"), api<CatalogState>("/api/catalog")]);
+      const [v, c, d] = await Promise.all([api<ConnectorView>("/api/connector"), api<CatalogState>("/api/catalog"), api<StockDisplayView>("/api/stock-display")]);
+      setDisplay(d); setDisplayLow(String(d.low));
       setView(v); setColumns(c.columns.filter((x) => x.kind !== "stock"));
       const cfg = v.config;
       if (cfg) {
@@ -145,6 +148,19 @@ export default function ConnectionPage() {
     setPassword(""); setMessage("Bağlantı kaydedildi. Çalıştırıcı bir sonraki turda stok ve ürünü çekecek; durumu aşağıda görürsünüz.");
     await load();
   });
+  const saveDisplay = (mode: string) => run("display", async () => {
+    const low = Number(displayLow.replace(",", "."));
+    if (!(low > 0)) { setError("\"Sınırlı\" eşiği 0'dan büyük bir sayı olmalı."); return; }
+    const previous = display;
+    setDisplay((d) => (d ? { ...d, mode } : d)); // seçim hemen görünsün; kayıt başarısız olursa geri alınır
+    try {
+      setDisplay(await send<StockDisplayView>("PUT", "/api/stock-display", { mode, low }));
+      setMessage("Stok gösterimi kaydedildi. Çalıştırıcı bir sonraki mailde yeni ayarı kullanır.");
+    } catch (e) {
+      setDisplay(previous);
+      throw e;
+    }
+  });
   const pull = (part: "stock" | "products") => run(part, async () => {
     const r = await send<{ status: string; note: string }>("POST", "/api/connector/run", { part });
     setMessage(`${part === "stock" ? "Stok" : "Ürün"}: ${STATUS_LABEL[r.status] ?? r.status}. ${r.note}`);
@@ -172,6 +188,29 @@ export default function ConnectionPage() {
         lead="Ürün ve stok bilgisini firmanın kendi veritabanından otomatik alın. Asistan yalnız okur; programınıza hiçbir şey yazmaz." />
       {message && <Notice kind="ok">{message}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
+
+      {display && (
+        <section className="card" aria-label="Stok gösterimi">
+          <h2 style={{ marginTop: 0 }}>Müşteriye stok nasıl söylensin?</h2>
+          <p className="help" style={{ marginTop: -4 }}>Katalogdaki ve bağlı programdaki stok için geçerlidir. Stok bilgisi eskiyse hangi seçenek olursa olsun stok söylenmez.</p>
+          <div role="radiogroup" aria-label="Stok gösterimi" style={{ display: "grid", gap: 12 }}>
+            {display.modes.map((m) => (
+              <label key={m.id} className="check">
+                <input type="radio" name="stockdisplay" checked={display.mode === m.id} onChange={() => saveDisplay(m.id)} />
+                <span>{m.label}{m.id === "bant" && <> <span className="badge accent">önerilen</span></>}</span>
+              </label>
+            ))}
+          </div>
+          {display.mode === "bant" && (
+            <div style={{ maxWidth: 320, marginTop: 16 }}>
+              <Field id="low" label="Kaç ve altı &quot;sınırlı sayıda&quot; sayılsın" help="Ürünün birimine göre seçin (adet, metre, m²…). Bu miktarın üstü &quot;stokta mevcut&quot; denir.">
+                <input id="low" inputMode="decimal" value={displayLow} onChange={(e) => setDisplayLow(e.target.value)} onBlur={() => Number(displayLow.replace(",", ".")) !== display.low && saveDisplay(display.mode)} />
+              </Field>
+            </div>
+          )}
+          {display.mode === "bant" && <p className="help">Talep edilen miktar stoktan fazlaysa müşteriye sayı söylenmez; &quot;teyit edip döneceğiz&quot; denir ve görüşme size düşer.</p>}
+        </section>
+      )}
 
       {cfg ? (
         <section className="card" aria-label="Kayıtlı bağlantı">

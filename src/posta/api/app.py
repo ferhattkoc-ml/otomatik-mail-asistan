@@ -179,6 +179,11 @@ class ConnectorBuildBody(ConnectorBody):
     stock: dict | None = None      # {"table": anahtar, "code": sütun, "quantity": sütun, "reserved": sütun | null}
 
 
+class StockDisplayBody(BaseModel):
+    mode: str = Field(max_length=20)
+    low: float = Field(default=10, gt=0, le=1e9)
+
+
 class ConnectorRunBody(BaseModel):
     part: str = Field(pattern="^(stock|products)$")
 
@@ -608,6 +613,29 @@ def create_app(
         result = _sync_service().run(clock(), actor=user)
         audit.add(clock(), user, "catalog.sync_run", "", "", result.status)
         return {"status": result.status, "note": result.note, "version_id": result.version_id}
+
+    # --- müşteriye stok nasıl söylenir ------------------------------------------
+
+    STOCK_MODE_LABELS = {
+        "kesin": "Kesin sayı (\"stokumuzda 36 adet var\")",
+        "bant": "Var / sınırlı / yok (stok sayısı söylenmez)",
+        "soyleme": "Söyleme (yalnız \"kataloğumuzda yer alıyor\"; stokta görünmüyorsa görüşme size düşer)",
+    }
+
+    def _stock_display_view() -> dict:
+        mode, low = settings.stock_display()
+        return {"mode": mode, "low": low, "modes": [{"id": k, "label": v} for k, v in STOCK_MODE_LABELS.items()]}
+
+    @app.get("/api/stock-display")
+    def get_stock_display(_: str = Depends(admin_read)) -> dict:
+        return _stock_display_view()
+
+    @app.put("/api/stock-display")
+    def set_stock_display(body: StockDisplayBody, user: str = Depends(admin_guard)) -> dict:
+        before = "/".join(map(str, settings.stock_display()))
+        _secrets_guard(lambda: settings.set_stock_display(body.mode, body.low))
+        audit.add(clock(), user, "settings.stock_display", "", before, f"{body.mode}/{body.low:g}")
+        return _stock_display_view()
 
     # --- harici program bağlantısı (bağlayıcı) -----------------------------------
 

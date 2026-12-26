@@ -34,6 +34,8 @@ TEMPLATE_SPECS: dict[str, frozenset[str]] = {
     "kalem_stok_yeterli": frozenset({"aciklama", "kod", "miktar"}),
     "kalem_stok_yetersiz": frozenset({"aciklama", "kod", "miktar", "stok"}),
     "kalem_stok_yok": frozenset({"aciklama", "kod"}),
+    "kalem_stok_az": frozenset({"aciklama", "kod"}),
+    "kalem_stok_yetersiz_bant": frozenset({"aciklama", "kod", "miktar"}),
     "stok_teyit": frozenset({"aciklama", "kod"}),
     "fiyat": frozenset({"fiyat"}),
     "toplam": frozenset({"miktar", "toplam"}),
@@ -53,6 +55,13 @@ TEMPLATE_SPECS: dict[str, frozenset[str]] = {
     "ek_alindi": frozenset(),
     "devir": frozenset({"devir"}),
     "baglayici_degil": frozenset(),
+}
+
+# Sonradan eklenen anahtarlar: eski şablon dosyalarında yoksa bu genel metinler kullanılır (dosyalar bozulmasın).
+OPTIONAL_DEFAULTS: dict[str, str] = {
+    "kalem_stok_az": "{aciklama} ({kod}) stokumuzda sınırlı sayıda bulunuyor.",
+    "kalem_stok_yetersiz_bant": "{aciklama} ({kod}) için {miktar} adetlik talebinizin tamamı şu an stokumuzdan karşılanamıyor; "
+                                "uygun miktarı teyit edip size dönüş yapacağız.",
 }
 
 MAX_VALUE_CHARS = 500
@@ -139,8 +148,8 @@ def load_templates(path: str | Path) -> Templates:
     unknown = sorted(set(map(str, blocks)) - set(TEMPLATE_SPECS))
     if unknown:
         raise TemplateError(f"bilinmeyen şablon anahtarı: {', '.join(unknown)}")
-    missing = sorted(set(TEMPLATE_SPECS) - set(map(str, blocks)))
+    missing = sorted(set(TEMPLATE_SPECS) - set(map(str, blocks)) - set(OPTIONAL_DEFAULTS))
     if missing:
         raise TemplateError(f"eksik şablon: {', '.join(missing)}")
-    texts = {key: _validate_text(key, blocks[key]) for key in TEMPLATE_SPECS}
+    texts = {key: _validate_text(key, blocks.get(key, OPTIONAL_DEFAULTS.get(key))) for key in TEMPLATE_SPECS}
     return Templates(texts, language=str(raw.get("dil", "tr")))

@@ -166,6 +166,18 @@ Bağlayıcı hata verirse eski stok **sessizce kullanılmaz**; süre dolunca yuk
 
 Bağlayıcı ayarı yoksa hiçbir şey değişmez: stok, katalogdaki `stok_alani` sütunundan gelmeye devam eder.
 
+## Müşteriye stok nasıl söylenir?
+
+Panelde **Stok programı** sayfasının üstündeki karttan seçilir (ayar yoksa varsayılan: bant):
+
+| Seçenek | Cevap | Talep stoktan fazlaysa |
+|---|---|---|
+| Kesin sayı | "Stokumuzda 36 adet bulunuyor." | Sayıyı söyler, talebin karşılanamadığını bildirir. |
+| Var / sınırlı / yok (varsayılan) | "Stokta mevcuttur", "sınırlı sayıda bulunuyor" (eşik ve altı) veya "bulunmuyor"; sayı söylenmez. | Sayı söylenmez; "teyit edip döneceğiz" der ve görüşme insana düşer. |
+| Söyleme | Yalnız "kataloğumuzda yer alıyor"; "stokta var" denmez. Stokta görünmüyorsa "teyit edip döneceğiz" der ve görüşme insana düşer. | Aynı. |
+
+"Sınırlı sayıda" eşiği ürünün birimine göre (adet, metre, m²) yönetici tarafından girilir. Stok bilgisi eskiyse hangi seçenek seçili olursa olsun stok söylenmez (bkz. aşağıdaki bölüm). Yeni şablon anahtarları (`kalem_stok_az`, `kalem_stok_yetersiz_bant`) eski şablon dosyalarında yoksa genel metinler kullanılır; dosyalarınız bozulmaz.
+
 ## Henüz yok
 
 - SQL Server ve diğer veritabanları için hazır bağlayıcı (PostgreSQL ve MySQL var, yukarıya bakın; diğerleri için örneği kopyalayıp kendi sürücünüzle yazabilirsiniz).

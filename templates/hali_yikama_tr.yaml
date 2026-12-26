@@ -14,6 +14,8 @@ sablonlar:
   kalem_stok_yeterli: "{aciklama} hizmetimiz mevcuttur ({kod}), {miktar} m² için hizmet verebiliriz."
   kalem_stok_yetersiz: "{aciklama} hizmetimiz mevcuttur ({kod}), {miktar} m² için kapasitemizi {stok} m² ile sınırlıyoruz."
   kalem_stok_yok: "{aciklama} hizmeti şu an verilemiyor ({kod})."
+  kalem_stok_az: "{aciklama} hizmetimiz sınırlı kapasiteyle veriliyor ({kod})."
+  kalem_stok_yetersiz_bant: "{aciklama} hizmetimiz mevcuttur ({kod}); {miktar} m² için kapasiteyi teyit edip size dönüş yapacağız."
   stok_teyit: "{aciklama} hizmetimiz mevcuttur ({kod}); güncel durumu teyit edip size dönüş yapacağız."
   fiyat: "Metrekare fiyatı: {fiyat}."
   toplam: "{miktar} m² için toplam: {toplam}."

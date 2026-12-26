@@ -34,7 +34,7 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 
 **1c. Stok tazeliği**
 - Her senkronun saati tutulur. Eşik süreden eskiyse asistan stok sayısı söylemez, "teyit edip döneceğiz" der ve görüşme panele düşer.
-- Stok gösterimi firma ayarı: kesin sayı, bant (var / az / yok; varsayılan) veya söyleme.
+- Stok gösterimi firma ayarı: kesin sayı, bant (var / sınırlı / yok; varsayılan) veya söyleme. **Yapıldı** (panelde Stok programı sayfası).
 - "Satılabilir stok" sütununu firma işaretler (eldeki stok ile satılabilir stok farklıdır).
 
 **1d. Hazır program şablonları**
