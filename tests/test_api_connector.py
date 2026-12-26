@@ -186,3 +186,85 @@ def test_gecersiz_aralik_422(env):
     _, client, h, program, _ = env
     assert client.put("/api/connector", json=_body(program, stock_every=0), headers=h).status_code == 422
     assert client.put("/api/connector", json=_body(program, products_every=5), headers=h).status_code == 422
+
+
+# --- sütun eşleme sihirbazı -------------------------------------------------------------------
+
+SAHTE_SQL = '''
+class SahteSql:
+    dialect = "postgres"
+
+    def __init__(self, options):
+        self.options = dict(options)
+
+    def schema(self):
+        return [
+            {"key": "urun", "schema": "public", "table": "urun", "columns": [
+                {"name": n, "type": "text"} for n in ("kod", "tur", "fiyat", "cap_mm")]},
+            {"key": "depo", "schema": "public", "table": "depo", "columns": [
+                {"name": n, "type": "numeric"} for n in ("kod", "eldeki", "rezerve")]},
+        ]
+
+
+def create(options):
+    return SahteSql(options)
+'''
+
+
+@pytest.fixture()
+def sihirbaz(env):
+    conn, client, h, program, tmp = env
+    (tmp / "connectors" / "sahte_sql.py").write_text(SAHTE_SQL, encoding="utf-8")
+    return client, h
+
+
+def test_sema_listeler_ve_oneri_verir(sihirbaz):
+    client, h = sihirbaz
+    r = client.post("/api/connector/schema", json={"name": "sahte_sql", "options": {}}, headers=h).json()
+    assert r["ok"] and r["dialect"] == "postgres" and [t["key"] for t in r["tables"]] == ["urun", "depo"]
+    assert r["suggest"]["products"]["table"] == "urun" and r["suggest"]["products"]["columns"]["birim_fiyat"] == {"column": "fiyat"}
+    assert r["suggest"]["stock"] == {"table": "depo", "code": "kod", "quantity": "eldeki", "reserved": "rezerve"}
+    assert "kod" in r["columns"]
+
+
+def test_sema_desteklemeyen_baglayici_okunur_mesaj_verir(env):
+    _, client, h, program, _ = env
+    r = client.post("/api/connector/schema", json=_body(program), headers=h).json()
+    assert r["ok"] is False and "desteklemiyor" in r["message"]
+
+
+def test_sorgu_uretir_ve_kaydetmez(sihirbaz):
+    client, h = sihirbaz
+    body = {"name": "sahte_sql", "options": {}, "products": {"table": "urun", "columns": {"kod": {"column": "kod"}, "birim_fiyat": {"column": "fiyat"}, "para_birimi": {"value": "TL"}}},
+            "stock": {"table": "depo", "code": "kod", "quantity": "eldeki", "reserved": "rezerve"}}
+    r = client.post("/api/connector/build", json=body, headers=h).json()
+    assert r["ok"] and r["urun_sorgusu"].startswith('SELECT "kod" AS "kod", "fiyat" AS "birim_fiyat", \'TL\' AS "para_birimi" FROM "public"."urun"')
+    assert r["stok_sorgusu"] == 'SELECT "kod", SUM(COALESCE("eldeki", 0) - COALESCE("rezerve", 0)) FROM "public"."depo" GROUP BY "kod"'
+    assert client.get("/api/connector").json()["config"] is None
+
+
+def test_gecersiz_eslesme_422(sihirbaz):
+    client, h = sihirbaz
+    ok_stock = {"table": "depo", "code": "kod", "quantity": "eldeki"}
+    cases = [
+        {"products": {"table": "urun", "columns": {"kod": {"column": 'kod"; DROP TABLE urun; --'}}}},
+        {"stock": {**ok_stock, "table": 'depo"; DROP TABLE x; --'}},
+        {"stock": {**ok_stock, "quantity": "yok"}},
+        {},
+    ]
+    for extra in cases:
+        r = client.post("/api/connector/build", json={"name": "sahte_sql", "options": {}, **extra}, headers=h)
+        assert r.status_code == 422, extra
+
+
+def test_sorgusuz_kayit_ve_deneme_reddedilir(sihirbaz):
+    client, h = sihirbaz
+    assert client.put("/api/connector", json={"name": "sahte_sql", "options": {}}, headers=h).status_code == 422
+    r = client.post("/api/connector/test", json={"name": "sahte_sql", "options": {}}, headers=h).json()
+    assert r["ok"] is False and "sorgu" in r["message"]
+
+
+def test_sihirbaz_uclari_csrf_ister(sihirbaz):
+    client, _ = sihirbaz
+    assert client.post("/api/connector/schema", json={"name": "sahte_sql", "options": {}}).status_code == 403
+    assert client.post("/api/connector/build", json={"name": "sahte_sql", "options": {}}).status_code == 403

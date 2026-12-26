@@ -39,6 +39,8 @@ CALL_TIMEOUT_SECONDS = 60.0
 MIN_PRODUCTS_INTERVAL, MIN_STOCK_INTERVAL, MAX_INTERVAL = 15, 1, 10080  # dakika
 MAX_OPTIONS = 20
 MAX_OPTION_CHARS = 500
+QUERY_OPTIONS = ("urun_sorgusu", "stok_sorgusu")  # sihirbazın ürettiği sorgular daha uzun olabilir
+MAX_QUERY_CHARS = 4000
 PASSWORD_OPTION = "parola"  # bağlayıcıya yalnız çalışma anında, şifreli depodan verilir; ayara yazılmaz
 PREVIEW_ROWS = 10
 
@@ -87,8 +89,9 @@ def load_connector(directory: Path, name: str, options: Mapping[str, str]) -> ob
         connector = create(dict(options))
     except Exception as exc:
         raise ConnectorError(f"bağlayıcı kurulamadı ({type(exc).__name__})") from None
-    if not (callable(getattr(connector, "products", None)) or callable(getattr(connector, "stock", None))):
-        raise ConnectorError("bağlayıcıda products() veya stock() yok")
+    if not (callable(getattr(connector, "products", None)) or callable(getattr(connector, "stock", None))
+            or callable(getattr(connector, "schema", None))):
+        raise ConnectorError("bağlayıcıda products(), stock() veya schema() yok")
     return connector
 
 
@@ -98,6 +101,22 @@ def supports_products(connector: object) -> bool:
 
 def supports_stock(connector: object) -> bool:
     return callable(getattr(connector, "stock", None))
+
+
+def supports_schema(connector: object) -> bool:
+    return callable(getattr(connector, "schema", None))
+
+
+def ensure_data(connector: object) -> None:
+    """Kaydetmeden ve çalıştırmadan önce: bağlayıcı en az bir şey (ürün veya stok) vermeli."""
+    if not (supports_products(connector) or supports_stock(connector)):
+        raise ConnectorError("ürün veya stok sorgusu girilmemiş")
+
+
+def read_schema(connector: object, timeout: float = CALL_TIMEOUT_SECONDS) -> list[dict[str, object]]:
+    if not supports_schema(connector):
+        raise ConnectorError("bu bağlayıcı tablo listelemeyi desteklemiyor")
+    return _call(lambda: list(connector.schema()), "tablo listesi okuma", timeout)  # type: ignore[attr-defined]
 
 
 # --- okuma ------------------------------------------------------------------------------------
@@ -162,7 +181,7 @@ class ConnectorConfig:
             raise ValueError("seçenekler geçersiz")
         options: dict[str, str] = {}
         for k, v in options_raw.items():
-            if not re.match(r"^[a-z][a-z0-9_]{0,39}$", str(k)) or len(str(v)) > MAX_OPTION_CHARS:
+            if not re.match(r"^[a-z][a-z0-9_]{0,39}$", str(k)) or len(str(v)) > (MAX_QUERY_CHARS if str(k) in QUERY_OPTIONS else MAX_OPTION_CHARS):
                 raise ValueError("seçenekler geçersiz")
             if str(k) == PASSWORD_OPTION:
                 raise ValueError("parola ayara yazılamaz; panelden girin (şifreli saklanır) veya parola_ortam kullanın")
@@ -318,6 +337,6 @@ def preview(connector: object, columns: list[str], timeout: float = CALL_TIMEOUT
 
 __all__ = [
     "PASSWORD_OPTION", "preview",
-    "ConnectorConfig", "ConnectorError", "ConnectorService", "list_connectors", "load_connector",
+    "ConnectorConfig", "ConnectorError", "ConnectorService", "ensure_data", "read_schema", "supports_schema", "list_connectors", "load_connector",
     "read_products", "read_stock", "supports_products", "supports_stock",
 ]

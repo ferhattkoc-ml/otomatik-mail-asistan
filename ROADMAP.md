@@ -30,7 +30,7 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 - Sütun eşleme: sütun adlarından tahmin, kullanıcı düzeltir.
 - Zamanlama 1-5 dakika; değişiklik gelince önce inceleme.
 - Yalnız SELECT; adres/SSRF denetimi; zaman aşımı; satır sınırı.
-- **Durum (2026-12-26):** PostgreSQL bağlayıcısı (`connectors/postgres.py`) yazıldı ve sahte PostgreSQL'e karşı denendi: salt okunur bağlantı, adres denetimi, zaman aşımı, satır sınırı, SSL kuralı. Parola şifreli saklanır (`POSTA_ANAHTAR`), ayara ve denetim kaydına yazılmaz; komut satırında ortam değişkeni de kullanılabilir. Panel API'si hazır (`/api/connector`: görünüm, dene/önizle, kaydet, sil, şimdi çek); panel ekranı sırada. MySQL bağlayıcısı (`connectors/mysql.py`) da aynı biçimde yazıldı ve sahte MySQL'e karşı denendi. SQL Server yok.
+- **Durum (2026-12-26):** PostgreSQL bağlayıcısı (`connectors/postgres.py`) yazıldı ve sahte PostgreSQL'e karşı denendi: salt okunur bağlantı, adres denetimi, zaman aşımı, satır sınırı, SSL kuralı. Parola şifreli saklanır (`POSTA_ANAHTAR`), ayara ve denetim kaydına yazılmaz; komut satırında ortam değişkeni de kullanılabilir. Panel API'si hazır (`/api/connector`: görünüm, dene/önizle, kaydet, sil, şimdi çek); sütun eşleme sihirbazının API'si de hazır (tablo listesi, ad tahmini, doğrulanmış sorgu üretimi); panel ekranı sırada. MySQL bağlayıcısı (`connectors/mysql.py`) da aynı biçimde yazıldı ve sahte MySQL'e karşı denendi. SQL Server yok.
 
 **1c. Stok tazeliği**
 - Her senkronun saati tutulur. Eşik süreden eskiyse asistan stok sayısı söylemez, "teyit edip döneceğiz" der ve görüşme panele düşer.

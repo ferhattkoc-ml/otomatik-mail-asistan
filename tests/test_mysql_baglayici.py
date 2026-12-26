@@ -69,7 +69,7 @@ def test_ayar_gecerli_ve_yalniz_tanimli_yontem_var():
 
 @pytest.mark.parametrize("degisiklik", [
     {"host": "a b"}, {"veritabani": "x;y"}, {"kullanici": ""}, {"port": "abc"}, {"port": "0"}, {"parola_ortam": "a b"},
-    {"sslmode": "prefer"}, {"sslmode": "verify-full"}, {"stok_sorgusu": "DELETE FROM t"}, {"stok_sorgusu": ""},
+    {"sslmode": "prefer"}, {"sslmode": "verify-full"}, {"stok_sorgusu": "DELETE FROM t"},
 ])
 def test_ayar_gecersiz(degisiklik):
     with pytest.raises((my.AyarHatasi, my.SorguHatasi)):

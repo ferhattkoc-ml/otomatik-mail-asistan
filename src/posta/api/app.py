@@ -24,8 +24,9 @@ from .. import company_info
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
-from ..connector import (ConnectorConfig, ConnectorError, ConnectorService, PASSWORD_OPTION, list_connectors, load_connector,
-                         preview as connector_preview)
+from ..connector import (ConnectorConfig, ConnectorError, ConnectorService, PASSWORD_OPTION, ensure_data, list_connectors, load_connector,
+                         preview as connector_preview, read_schema)
+from ..sql_mapping import MappingError, build_products, build_stock, guess_products, guess_stock
 from ..handoff import give_back, take_over
 from ..mailbox import check_mailbox
 from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
@@ -171,6 +172,11 @@ class ConnectorBody(BaseModel):
     stock_max_age: int = 15
     auto_apply: bool = False
     password: str = Field(default="", max_length=500)   # şifreli saklanır, ekrana dönmez; boşsa kayıtlı parola korunur
+
+
+class ConnectorBuildBody(ConnectorBody):
+    products: dict | None = None   # {"table": anahtar, "columns": {katalog_sütunu: {"column": kaynak} | {"value": sabit}}}
+    stock: dict | None = None      # {"table": anahtar, "code": sütun, "quantity": sütun, "reserved": sütun | null}
 
 
 class ConnectorRunBody(BaseModel):
@@ -640,6 +646,47 @@ def create_app(
     def get_connector(_: str = Depends(admin_read)) -> dict:
         return _connector_view(_connector_service())
 
+    @app.post("/api/connector/schema")
+    def connector_schema(body: ConnectorBody, user: str = Depends(admin_guard)) -> dict:
+        """Sihirbaz: okunabilir tabloları ve sütunları listeler, ürün/stok eşlemesi önerir. Sorgu gerekmez; hiçbir şey kaydedilmez."""
+        service = _connector_service()
+        config, options = _connector_options(body)
+        try:
+            connector = load_connector(connectors_dir, config.name, options)
+            tables = read_schema(connector)
+        except ConnectorError as exc:
+            audit.add(clock(), user, "connector.schema", config.name, "", "başarısız")
+            return {"ok": False, "message": str(exc)}
+        audit.add(clock(), user, "connector.schema", config.name, "", f"{len(tables)} tablo")
+        return {"ok": True, "dialect": getattr(connector, "dialect", ""), "tables": tables, "columns": service.columns,
+                "suggest": {"products": guess_products(service.columns, tables), "stock": guess_stock(tables)}}
+
+    @app.post("/api/connector/build")
+    def connector_build(body: ConnectorBuildBody, user: str = Depends(admin_guard)) -> dict:
+        """Sihirbaz: eşlemeyi gerçek şemaya karşı doğrulayıp SELECT sorgularına çevirir. Kaydetmez; sorgular ekranda gösterilir."""
+        service = _connector_service()
+        config, options = _connector_options(body)
+        try:
+            connector = load_connector(connectors_dir, config.name, options)
+            tables = read_schema(connector)
+        except ConnectorError as exc:
+            return {"ok": False, "message": str(exc)}
+        dialect = getattr(connector, "dialect", "")
+        if not dialect:
+            return {"ok": False, "message": "bu bağlayıcı sorgu üretimini desteklemiyor"}
+        out: dict[str, object] = {"ok": True, "urun_sorgusu": "", "stok_sorgusu": ""}
+        try:
+            if body.products:
+                out["urun_sorgusu"] = build_products(dialect, service.columns, tables, body.products)
+            if body.stock:
+                out["stok_sorgusu"] = build_stock(dialect, tables, body.stock)
+        except MappingError as exc:
+            raise HTTPException(422, str(exc))
+        if not (out["urun_sorgusu"] or out["stok_sorgusu"]):
+            raise HTTPException(422, "ürün veya stok eşlemesi verilmeli")
+        audit.add(clock(), user, "connector.build", config.name, "", "sorgu üretildi")
+        return out
+
     @app.post("/api/connector/test")
     def test_connector(body: ConnectorBody, user: str = Depends(admin_guard)) -> dict:
         """Bağlantıyı dener ve ilk satırları gösterir; hiçbir şey kaydetmez, katalog ve stok değişmez."""
@@ -647,6 +694,7 @@ def create_app(
         config, options = _connector_options(body)
         try:
             connector = load_connector(connectors_dir, config.name, options)
+            ensure_data(connector)
             result = connector_preview(connector, service.columns)
         except ConnectorError as exc:
             audit.add(clock(), user, "connector.test", config.name, "", "başarısız")
@@ -659,7 +707,7 @@ def create_app(
         service = _connector_service()
         config, options = _connector_options(body)
         try:
-            load_connector(connectors_dir, config.name, options)  # seçenekler bağlayıcıya uyuyor mu
+            ensure_data(load_connector(connectors_dir, config.name, options))  # seçenekler bağlayıcıya uyuyor mu, sorgu var mı
         except ConnectorError as exc:
             raise HTTPException(422, str(exc))
         if body.password:

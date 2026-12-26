@@ -276,7 +276,7 @@ def cmd_connector(args: argparse.Namespace) -> int:
     from .catalog_manager import ManagedCatalog
     from .catalog_sync import CatalogSync
     from .connector import (ConnectorConfig, ConnectorError, ConnectorService, list_connectors, load_connector,
-                            read_products, read_stock, supports_products, supports_stock)
+                            ensure_data, read_products, read_stock, supports_products, supports_stock)
     from .settings_store import SettingsStore
     from .stock_layer import StockStore
 
@@ -308,6 +308,7 @@ def cmd_connector(args: argparse.Namespace) -> int:
             "name": args.ad, "options": options, "products_every": args.urun_aralik, "stock_every": args.stok_aralik,
             "stock_max_age": args.stok_omru, "auto_apply": args.otomatik})
         connector = load_connector(directory, config.name, config.options)
+        ensure_data(connector)
         if args.islem == "dene":
             if supports_products(connector):
                 data = read_products(connector, list(profile.catalog_columns()))

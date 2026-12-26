@@ -131,6 +131,18 @@ posta baglayici dene --ad mysql \
 Farklar: `sslmode` değerleri `disable | require | verify-ca | verify-full` (`prefer` yok); `verify-ca` ve `verify-full` için `ssl_ca` gerekir;
 `INTO OUTFILE/DUMPFILE` reddedilir; oturum `READ ONLY` açılır ve sorgu 30 saniyede kesilir. Denemek için `scripts/sahte_stok_mysql/`.
 
+## Sütun eşleme sihirbazı (SQL bağlayıcıları)
+
+Sorgu yazmak zorunda değilsiniz. API (ve panel) şunu yapar:
+
+1. `POST /api/connector/schema`: bağlanır, okunabilir tabloları ve sütunları listeler; sütun adlarından ürün ve stok eşlemesi **önerir** (Türkçe ve İngilizce yaygın adlar: `stok_kodu`, `price`, `rezerve` gibi).
+2. Siz eşlemeyi düzeltirsiniz: her katalog sütunu için bir kaynak sütun ya da sabit bir değer (örn. para birimi `TL`).
+3. `POST /api/connector/build`: eşlemeyi **gerçek şemaya karşı doğrular** ve SELECT sorgularını üretir. Tablo ve sütun yalnız şemada varsa kullanılır, hepsi tırnaklanır; sabit değerde noktalı virgül kabul edilmez. Üretilen sorgu ekranda gösterilir, isterseniz elle düzeltebilirsiniz.
+4. Önizleme ve kayıt, elle yazılmış sorguyla aynı yoldan geçer.
+
+Stok eşlemesinde ürün kodu + miktar (+ isteğe bağlı rezerve) seçilir; aynı ürün birden çok depoda ise miktarlar toplanır.
+Eşlemede "aktif/pasif" süzgeci yoktur: pasif ürünleri dışarıda bırakmak için sorguyu elle yazın.
+
 ## Parola nerede durur?
 
 - Komut satırında: `parola_ortam` seçeneğiyle bir **ortam değişkeninin adı** verilir; parola ayara yazılmaz.

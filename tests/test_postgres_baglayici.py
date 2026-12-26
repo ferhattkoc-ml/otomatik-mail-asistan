@@ -73,7 +73,7 @@ def test_yalniz_urun_sorgusu_olunca_stok_yontemi_yok():
 
 @pytest.mark.parametrize("degisiklik", [
     {"host": "a b"}, {"host": ""}, {"veritabani": "x;y"}, {"kullanici": ""}, {"port": "abc"}, {"port": "70000"},
-    {"parola_ortam": "a b"}, {"sslmode": "yok"}, {"stok_sorgusu": "DELETE FROM t"}, {"stok_sorgusu": ""},
+    {"parola_ortam": "a b"}, {"sslmode": "yok"}, {"stok_sorgusu": "DELETE FROM t"},
 ])
 def test_ayar_gecersiz(degisiklik):
     with pytest.raises((pg.AyarHatasi, pg.SorguHatasi)):

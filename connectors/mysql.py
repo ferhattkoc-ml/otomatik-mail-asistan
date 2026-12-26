@@ -15,7 +15,7 @@ Seçenekler (hepsi küçük harf; değerler en çok 500 karakter):
     urun_sorgusu    tek bir SELECT: profilin katalog sütun adlarıyla ürün satırları döndürür (isteğe bağlı)
     stok_sorgusu    tek bir SELECT: tam iki sütun döndürür — ürün kodu, satılabilir miktar (isteğe bağlı)
 
-En az biri verilmeli. Örnek stok sorgusu (depodaki miktardan rezerve düşülür):
+Sihirbaz sorguları kendisi üretir; elle yazmak isteyene açıktır. Kaydetmek için en az biri gerekir. Örnek stok sorgusu (depodaki miktardan rezerve düşülür):
     SELECT kod, SUM(eldeki - rezerve) FROM depo_stok GROUP BY kod
 
 Güvenlik: oturum salt okunur açılır (veritabanı yazmayı reddeder), sorgu zaman aşımı ve satır sınırı vardır, `INTO OUTFILE`/`DUMPFILE`
@@ -46,6 +46,10 @@ _SELECT_RE = re.compile(r"^(select|with)\b", re.IGNORECASE)
 _INTO_FILE_RE = re.compile(r"\binto\s+(outfile|dumpfile)\b", re.IGNORECASE)
 _SSL_MODES = ("disable", "require", "verify-ca", "verify-full")
 _SSL_REMOTE_OK = ("require", "verify-ca", "verify-full")
+_SCHEMA_SQL = (
+    "SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns "
+    "WHERE table_schema = DATABASE() ORDER BY table_name, ordinal_position LIMIT 20000"
+)
 
 
 class AyarHatasi(Exception):
@@ -151,8 +155,7 @@ class MysqlBaglayici:
             raise AyarHatasi("verify-ca ve verify-full için ssl_ca gerekli")
         self._products_sql = tek_select(options["urun_sorgusu"]) if options.get("urun_sorgusu", "").strip() else ""
         self._stock_sql = tek_select(options["stok_sorgusu"]) if options.get("stok_sorgusu", "").strip() else ""
-        if not (self._products_sql or self._stock_sql):
-            raise AyarHatasi("urun_sorgusu veya stok_sorgusu gerekli")
+        # Sorgusuz kurulabilir: yalnız tablo listeleme (schema) için. Kaydederken ve çalıştırırken en az bir sorgu aranır.
         # Yalnız tanımlı sorgunun yöntemi var: çalıştırıcı hangisinin çekileceğini buna göre seçer.
         if not self._products_sql:
             self.products = None  # type: ignore[assignment]
@@ -213,6 +216,17 @@ class MysqlBaglayici:
                         yield columns, row
         finally:
             conn.close()
+
+    dialect = "mysql"
+
+    def schema(self) -> list[dict[str, object]]:
+        """Okunabilir tablo ve sütunlar (sihirbaz için); yalnız bağlı veritabanı; en çok 300 tablo."""
+        tables: dict[str, dict[str, object]] = {}
+        for _, row in self._rows(_SCHEMA_SQL):
+            table, column, kind = (v.decode("utf-8", errors="replace") if isinstance(v, bytes) else str(v) for v in row)
+            entry = tables.setdefault(table, {"key": table, "schema": None, "table": table, "columns": []})
+            entry["columns"].append({"name": column, "type": kind})  # type: ignore[union-attr]
+        return list(tables.values())[:300]
 
     def products(self) -> Iterator[Mapping[str, object]]:
         for columns, row in self._rows(self._products_sql):
