@@ -50,7 +50,8 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 - "Satılabilir stok" sütununu firma işaretler (eldeki stok ile satılabilir stok farklıdır).
 
 **1d. Hazır program şablonları**
-- Logo, Mikro, Netsis gibi programlar için şablon, ancak gerçek şemayla doğrulanarak. Doğrulanmamış şablon yayımlanmaz; topluluk katkısıyla büyür.
+- Logo, Mikro, Netsis gibi programlar için şablon, ancak gerçek şemayla doğrulanarak. Doğrulanmamış şablon yayımlanmaz; topluluk katkısıyla büyür. Bakımcının elinde gerçek bir stok programı yoktur, bu yüzden ilk sürümde hazır program şablonu çıkmaz; README bunu açıkça söyler.
+- Bağlantı, bu depodaki sahte bir stok veritabanıyla (PostgreSQL, uydurma şema, Docker ile ayağa kalkar) denenir ve testlenir.
 - Cevap anında canlı sorgu bu aşamada yok; ilk sürüm senkron tabanlıdır.
 
 **Bitti:** örnek veritabanından ürün ve stok panelden bağlanıp çekilir; stok eskiyince asistan sayı söylemez (testli); bağlayıcı yazma rehberi sıfırdan izlenip çalışır.
@@ -71,20 +72,24 @@ Amaç: sistemin ne kadar işe yaradığı, kullanıcıya ve bakımcıya görün�
 Amaç: aynı müşteri ikinci kez yazınca baştan anlatmak zorunda kalmasın.
 
 - Gönderici bazında geçmiş: önceki sorular, ilgilendiği ürünler, verilen cevaplar.
-- Kural tabanlı; model hafızası yok. Saklama süresi ve silme mevcut gizlilik ayarlarına bağlı ([docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md)).
+- Kural tabanlı; model hafızası yok.
+- Hafıza ham mail değil, kısa kayıttır: ilgilendiği ürünler, açılan talepler. Varsayılan saklama **180 gün**, panelden ayarlanır. Mail içeriği için genel saklama süresi (varsayılan 30 gün) aynen geçerlidir; hafıza onu uzatmaz.
+- Gönderici verisini silme ([docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md)) hafızayı da siler.
 - Panelde görüşme ekranında "bu müşteri daha önce" bölümü.
 
-**Bitti:** tekrar yazan müşteride önceki talep panelde görünür; silme isteği hafızayı da siler (testli).
+**Bitti:** tekrar yazan müşteride önceki talep panelde görünür; silme isteği hafızayı da siler; 180 günü dolan kayıt temizlenir (testli).
 
 ## Aşama 4: Ek okuma
 
-Amaç: Excel, PDF ve görsel ekli mailler insana düşmesin.
+Amaç: Excel, PDF ve görsel ekli mailler insana düşmesin. Sıra, "model son çare" ilkesine göre kuruldu; her basamak bir öncekinin yetmediği yerde devreye girer.
 
-- Excel/CSV ek: tablo kuralla okunur, kalemler çıkarılır (modelsiz).
-- PDF: metin katmanı varsa kuralla okunur. Taranmış PDF ve fotoğraf için model kullanımı **isteğe bağlı ve kapalı** gelir; açılırsa hangi verinin dışarı gittiği ayarda açıkça yazılır.
-- Okunamayan ek yine insana devredilir, mevcut davranış korunur.
+1. **Excel/CSV ve PDF metin katmanı:** kuralla okunur, kalemler çıkarılır. Modelsiz, dışarı veri çıkmaz.
+2. **Yerel OCR (Tesseract, Türkçe):** taranmış sayfa ve görsel için. İsteğe bağlı ek paket; veri sunucudan çıkmaz. Bozuk tarama, el yazısı ve karmaşık tablolarda hata yapabilir; emin olunmayan satır insana devredilir.
+3. **Dış görsel model:** yalnız 1 ve 2 işe yaramazsa, **varsayılan kapalı**. Maskeleme görüntüye uygulanamaz: ekteki ad, adres, TC gibi bilgiler sağlayıcıya gider. Bu yüzden açmak için ayarda bu durumu söyleyen açık uyarı ve yönetici onayı gerekir. Sayfa ve boyut sınırı vardır, yalnız ek okumada kullanılır, çıktısı şemalı kalem listesidir; fiyat ve stok yine yalnız katalogdan gelir.
 
-**Bitti:** örnek Excel siparişi kalemlere ayrılır ve cevaplanır; model kapalıyken taranmış PDF güvenle devredilir (testli).
+Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamayan veya güvensiz ek, bugünkü gibi insana devredilir ve müşteriye "ekinizi aldık" gider.
+
+**Bitti:** örnek Excel siparişi kalemlere ayrılır ve cevaplanır; 2. basamak taranmış örnek sayfayı okur; model kapalıyken okunamayan ek güvenle devredilir; 3. basamak açıkken sınırlar ve uyarı çalışır (testli, model çağrısı sahte istemciyle).
 
 ## Aşama 5: Teklif ve sipariş akışı
 
@@ -124,8 +129,13 @@ Amaç: Excel, PDF ve görsel ekli mailler insana düşmesin.
 - Dış sisteme yazmak (stok düşmek, sipariş açmak). Bağlayıcılar yalnız okur.
 - Bakımcının onayı olmadan veriyi dış servise göndermek.
 
+## Alınan kararlar (2026-12-26)
+
+- **Stok programı şablonları:** bakımcının gerçek şemaya erişimi yok; şablon yazılmaz, bağlantı sahte stok veritabanıyla denenir. Şablonlar doğrulanmış katkıyla gelir.
+- **Müşteri hafızası saklama süresi:** 180 gün, panelden ayarlanır; mail içeriğinin süresi ayrıdır.
+- **Taranmış belge:** metin katmanı, sonra yerel OCR, en son isteğe bağlı dış görsel model (varsayılan kapalı, açık uyarılı).
+
 ## Açık sorular
 
-- Hangi stok programlarının şeması önce şablon olacak? Gerçek bir şemaya erişim olmadan yazılmaz.
-- Müşteri hafızası ve özel fiyat, veri saklama belgesinde hangi süreyle anılacak?
-- Aşama 4'te taranmış belge okumak için hangi sağlayıcı ve hangi veri sınırı kabul edilebilir?
+- Özel fiyat tanımları (Aşama 6) saklama belgesinde hangi başlık altında anılacak? Müşteri kişisel verisi değil, firma yapılandırması olduğu için ayrı bir satır olarak yazılması öneriliyor.
+- Dış görsel model için hangi sağlayıcılar desteklenecek? Aşama 4'te 3. basamağa gelince, o günkü resmî dokümana bakılarak seçilir.
