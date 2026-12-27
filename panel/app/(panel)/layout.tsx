@@ -27,6 +27,7 @@ const GROUPS = [
     { href: "/kullanicilar", label: "Kullanıcılar ve roller", area: "yonetici" },
     { href: "/gizlilik", label: "Gizlilik", area: "gizlilik" },
     { href: "/gecmis", label: "Etkinlik geçmişi", area: "gecmis" },
+    { href: "/ayarlar/model", label: "Yapay zekâ servisi", area: "ayarlar" },
     { href: "/ayarlar", label: "Ayarlar", area: "ayarlar" },
   ] },
 ];
@@ -96,7 +97,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   const match = [...ALL].sort((a, b) => b.href.length - a.href.length).find((n) => n.href !== "/" && path.startsWith(n.href));
   const needed = path.startsWith("/baslarken") ? "ayarlar" : match?.area ?? "";
   const blocked = !allowed(needed);
-  const active = (href: string) => path === href || (href !== "/" && href !== "/istatistik" && path.startsWith(href));
+  const active = (href: string) => path === href || (href !== "/" && href !== "/istatistik" && path.startsWith(href) && !(href === "/ayarlar" && path.startsWith("/ayarlar/model")));
   return (
     <div className="shell">
       <aside className={`sidebar${open ? " open" : ""}`}>

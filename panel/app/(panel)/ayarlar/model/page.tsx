@@ -71,7 +71,7 @@ export default function ModelSettings() {
 
   return (
     <>
-      <PageHead back={{ href: "/ayarlar", label: "Ayarlar" }} title="Yapay zekâ servisi"
+      <PageHead title="Yapay zekâ servisi"
         lead="Asistan, gelen maili anlamak için bir yapay zekâ servisi kullanır. Servis seçin, anahtarını girin, kullanacağı modelleri belirleyin." />
       {message && <Notice kind="ok">{message}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}

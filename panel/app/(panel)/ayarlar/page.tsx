@@ -11,8 +11,6 @@ export default function SettingsHub() {
   const mailOk = Boolean((s.mailbox.values && s.mailbox.password_set) || s.oauth.connected);
   const sync = s.catalog_sync?.config;
   const cards = [
-    { href: "/ayarlar/model", title: "Yapay zekâ servisi", ok: Boolean(provider?.key_set),
-      text: "Maili anlayan servis ve anahtarı.", status: provider?.key_set ? `${provider.label} bağlı` : "Anahtar girilmemiş" },
     { href: "/ayarlar/mail", title: "Mail kutusu", ok: mailOk,
       text: "Müşteri maillerinin geldiği ve cevapların gittiği adres; firma adı.", status: mailOk ? "Bağlı" : "Bağlanmamış" },
     { href: "/ayarlar/gonderim", title: "Otomatik gönderim", ok: s.auto_send.enabled,
@@ -28,7 +26,7 @@ export default function SettingsHub() {
   ];
   return (
     <>
-      <PageHead title="Ayarlar" lead="Her başlığın kendi sayfası var. İlk kurulumda yalnız ilk iki kutu gerekli; diğerleri isteğe bağlıdır." />
+      <PageHead title="Ayarlar" lead="Her başlığın kendi sayfası var. İlk kurulumda yalnız mail kutusu gerekli (yapay zekâ servisi menüde ayrı durur); diğerleri isteğe bağlıdır." />
       {!s.secrets.ready && <Notice kind="error" title="Sırlar şifrelenemiyor">{s.secrets.problem} Anahtar ve parola kaydetmeden önce bunu düzeltin (docs/KURULUM.md).</Notice>}
       <div className="hub">
         {cards.map((c) => (
