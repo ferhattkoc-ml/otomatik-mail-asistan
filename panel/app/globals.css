@@ -455,3 +455,10 @@ tr.picked td { background: var(--accent-soft); }
 .proplist > div:last-child { border-bottom: 0; }
 .proplist dt { color: var(--text-muted); }
 .proplist dd { margin: 0; font-weight: 600; text-align: right; }
+
+/* Katalog listesi: satır kırma yok; stok durumu kutusu */
+.cattable th, .cattable td { white-space: nowrap; }
+.stockbox { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 8px; font-weight: 600; border: 1px solid transparent; }
+.stockbox small { font-size: 12px; font-weight: 600; }
+.stockbox.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.stockbox.danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }

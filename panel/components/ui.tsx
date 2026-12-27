@@ -45,8 +45,8 @@ export function Stat({ label, value, hint, alert, tone, href }: { label: string;
   return href ? <Link href={href} className={`card${alert ? " alert" : tone ? ` ${tone}` : ""}`}>{body}</Link> : <div className={`card${alert ? " alert" : tone ? ` ${tone}` : ""}`}>{body}</div>;
 }
 
-export function Table({ children }: { children: ReactNode }) {
-  return <div className="tablewrap"><table>{children}</table></div>;
+export function Table({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className="tablewrap"><table className={className}>{children}</table></div>;
 }
 
 /** Sağdan açılan ayrıntı paneli: liste yerinde kalır, ayrıntı yanda görünür. Esc, arka plana tıklama ya da "Kapat" ile kapanır. */

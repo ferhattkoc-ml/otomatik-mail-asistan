@@ -172,7 +172,7 @@ export default function CatalogPage() {
       )}
       {shown.length === 0 ? <Empty title="Kayıt bulunamadı">{items.length ? "Süzgeçlere uyan ürün yok; süzgeçleri temizleyin." : query ? "Aramayı değiştirin." : "Katalog boş; CSV yükleyin."}</Empty> : (
         <>
-          <Table>
+          <Table className="cattable">
             <thead>
               <tr>
                 <th className="check-col"><input type="checkbox" aria-label="Görünen ürünlerin hepsini seç" checked={shown.length > 0 && shown.every((i) => picked.has(i.code))}
@@ -192,7 +192,7 @@ export default function CatalogPage() {
                     onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(i.code); else n.delete(i.code); setPicked(n); }} /></td>
                   <td><button className="linkbtn" onClick={() => setDetail(i.code)} aria-label={`${i.code} ayrıntısını aç`}><strong>{i.code}</strong></button></td>
                   {specCols.map((c) => <td key={c.name} className={c.kind === "number" ? "num" : undefined}>{fmtVal(i.values[c.name])}</td>)}
-                  {state.has_stock && <td className="num">{i.stock === null ? <span className="muted">—</span> : i.stock === 0 ? <span className="badge danger">tükendi</span> : <>{isLow(i) && <span className="badge warn" style={{ marginRight: 8, verticalAlign: "middle" }}>az kaldı</span>}{i.stock.toLocaleString("tr-TR")}</>}</td>}
+                  {state.has_stock && <td className="num">{i.stock === null ? <span className="muted">—</span> : i.stock === 0 ? <span className="stockbox danger">Tükendi</span> : isLow(i) ? <span className="stockbox warn"><strong>{i.stock.toLocaleString("tr-TR")}</strong><small>az kaldı</small></span> : i.stock.toLocaleString("tr-TR")}</td>}
                   {state.has_price && <td className="num">{i.price ? money(i) : <span className="muted">—</span>}</td>}
                   <td>{i.updated ?? <span className="muted">—</span>}</td>
                   <td className="num"><Link href={`/katalog/duzenle?kod=${encodeURIComponent(i.code)}`} className="btn small">Düzenle</Link></td>
@@ -266,7 +266,7 @@ function Detail({ item, cols, low, hasStock, hasPrice, onClose, onSaved }: {
       <table style={{ border: 0 }}><tbody>
         {cols.map((c) => <tr key={c.name}><td className="muted" style={{ padding: "6px 16px 6px 0" }}>{c.label}</td><td style={{ padding: "6px 0" }}>{item.values[c.name] === null || item.values[c.name] === undefined ? dash : cap(item.values[c.name])}</td></tr>)}
         {hasStock && <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Stok</td><td style={{ padding: "6px 0" }}>
-          {item.stock === null ? dash : item.stock === 0 ? <span className="badge danger">tükendi</span> : <>{item.stock.toLocaleString("tr-TR")} {low && <span className="badge warn">az kaldı</span>}</>}</td></tr>}
+          {item.stock === null ? dash : item.stock === 0 ? <span className="stockbox danger">Tükendi</span> : low ? <span className="stockbox warn"><strong>{item.stock.toLocaleString("tr-TR")}</strong><small>az kaldı</small></span> : item.stock.toLocaleString("tr-TR")}</td></tr>}
         {hasPrice && <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Birim fiyat</td><td style={{ padding: "6px 0" }}>
           {item.price ? `${Number(item.price.amount).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${item.price.currency}${item.price.vat_status === "haric" ? " + KDV" : ""}` : dash}</td></tr>}
         <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Son güncelleme</td><td style={{ padding: "6px 0" }}>{item.updated ?? dash}</td></tr>
