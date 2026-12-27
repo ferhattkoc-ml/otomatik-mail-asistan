@@ -156,3 +156,46 @@ def test_tek_kalemde_genel_toplam_yazilmaz():
     _, _, client, _ = make_env([line("V-0210", "10")])
     q = client.get(URL).json()
     assert q["ok"] and q["grand_total"] is None and "Genel toplam" not in q["text"]
+
+
+# --- taslak metnini düzenleme ---------------------------------------------------------------------------------------------
+
+
+def _draft(client):
+    return client.post(URL, headers=csrf(client)).json()["outbox_id"]
+
+
+def test_taslak_metni_duzenlenir_ve_duzenlenmis_metin_gider():
+    from posta.mail_io import SimulatedMailbox
+    conn, _, client, _ = make_env()
+    entry_id = _draft(client)
+    r = client.put(f"/api/outbox/{entry_id}/body", json={"body": "Merhaba Ali,\r\n\r\nTeklifimiz ektedir.   \n"}, headers=csrf(client))
+    assert r.status_code == 200 and r.json()["body"] == "Merhaba Ali,\n\nTeklifimiz ektedir."
+    assert r.json()["reasons"].count("metin elle düzenlendi") == 1
+    client.put(f"/api/outbox/{entry_id}/body", json={"body": "ikinci"}, headers=csrf(client))
+    assert Outbox(conn).get(entry_id).reasons.count("metin elle düzenlendi") == 1             # işaret yinelenmez
+    client.post(f"/api/outbox/{entry_id}/approve", headers=csrf(client))
+    box = SimulatedMailbox()
+    Outbox(conn).flush(box, T0 + timedelta(seconds=5))
+    assert [m.body for m in box.sent] == ["ikinci"]
+
+
+def test_duzenleme_korumalari():
+    conn, _, client, _ = make_env()
+    entry_id = _draft(client)
+    url = f"/api/outbox/{entry_id}/body"
+    assert client.put(url, json={"body": "x"}).status_code == 403                              # CSRF
+    assert client.put(url, json={"body": "   \n "}, headers=csrf(client)).status_code == 422   # boş
+    assert client.put(url, json={"body": "a" * 20001}, headers=csrf(client)).status_code == 422
+    assert client.put("/api/outbox/9999/body", json={"body": "x"}, headers=csrf(client)).status_code == 404
+    client.post(f"/api/outbox/{entry_id}/approve", headers=csrf(client))
+    assert client.put(url, json={"body": "x"}, headers=csrf(client)).status_code == 409        # onaylanmış taslak değişmez
+    assert "x" not in [r["new"] for r in client.get("/api/audit").json() if r["action"] == "outbox.edit"]
+
+
+def test_duzenleme_denetim_kaydina_metin_yazmaz():
+    _, _, client, _ = make_env()
+    entry_id = _draft(client)
+    client.put(f"/api/outbox/{entry_id}/body", json={"body": "gizli müşteri metni"}, headers=csrf(client))
+    rows = [r for r in client.get("/api/audit").json() if r["action"] == "outbox.edit"]
+    assert len(rows) == 1 and "gizli" not in str(rows[0]) and rows[0]["new"].endswith("karakter")

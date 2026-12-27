@@ -24,6 +24,7 @@ from .mail_io import MailSendError, MailSender, OutgoingMail
 MAX_ERROR_CHARS = 200
 BACKOFF_SECONDS = (60, 300, 900)
 MAX_SEND_ATTEMPTS = 4
+EDITED = "metin elle düzenlendi"
 
 
 class OutboxKind(str, Enum):
@@ -118,6 +119,20 @@ class Outbox:
     def discard(self, entry_id: int, now: datetime) -> bool:
         return self._transition(entry_id, now, OutboxStatus.PENDING, OutboxStatus.CANCELLED,
                                 kinds=(OutboxKind.DRAFT,))
+
+    def edit_body(self, entry_id: int, body: str, now: datetime) -> bool:
+        """Onay bekleyen taslağın metnini değiştirir; nedenler listesine "elle düzenlendi" işareti eklenir. Başka durumda False."""
+        with transaction(self.conn) as c:
+            row = c.execute("SELECT reasons FROM outbox WHERE id=? AND kind=? AND status=?",
+                            (entry_id, OutboxKind.DRAFT.value, OutboxStatus.PENDING.value)).fetchone()
+            if row is None:
+                return False
+            reasons = json.loads(row["reasons"])
+            if EDITED not in reasons:
+                reasons.append(EDITED)
+            c.execute("UPDATE outbox SET body=?, reasons=?, updated_at=? WHERE id=?",
+                      (body, json.dumps(reasons, ensure_ascii=False), epoch(now), entry_id))
+            return True
 
     def approve(self, entry_id: int, now: datetime) -> bool:
         """Taslağı onaylar: hemen gönderilecek duruma geçer (`flush` gönderir)."""

@@ -10,6 +10,8 @@ export default function OutboxPage() {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [text, setText] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -23,6 +25,13 @@ export default function OutboxPage() {
     setBusy(id); setError("");
     try { await send("POST", `/api/outbox/${id}/${action}`, {}); }
     catch { setError("İşlem yapılamadı: kayıt bu sırada değişmiş olabilir, liste yenilendi."); }
+    await load(); setBusy(null);
+  }
+
+  async function saveEdit(id: number) {
+    setBusy(id); setError("");
+    try { await send("PUT", `/api/outbox/${id}/body`, { body: text }); setEditing(null); }
+    catch { setError("Metin kaydedilemedi: boş olamaz ve taslak bu sırada gönderilmiş ya da silinmiş olabilir."); }
     await load(); setBusy(null);
   }
 
@@ -59,9 +68,20 @@ export default function OutboxPage() {
         <div className="card" key={e.id}>
           <div><strong>{e.to}</strong> — {e.subject}</div>
           <div className="hint">{e.reasons.length ? `Neden size bıraktı: ${e.reasons.join("; ")}` : "Onay bekliyor"}</div>
-          {detail(e)}
+          {editing === e.id ? (
+            <div>
+              <label htmlFor={`metin-${e.id}`}>Müşteriye gidecek metin</label>
+              <textarea id={`metin-${e.id}`} rows={14} value={text} onChange={(ev) => setText(ev.target.value)} style={{ width: "100%" }} />
+              <div className="hint">Tutarları ve ürün kodlarını kendiniz kontrol edin; değiştirdiğiniz metin olduğu gibi gider.</div>
+              <div className="actions">
+                <button className="primary" disabled={busy === e.id || !text.trim()} onClick={() => saveEdit(e.id)}>Metni kaydet</button>
+                <button disabled={busy === e.id} onClick={() => setEditing(null)}>Vazgeç</button>
+              </div>
+            </div>
+          ) : detail(e)}
           <div className="actions">
-            <button className="primary" disabled={busy === e.id} onClick={() => act(e.id, "approve")}>Onayla ve gönder</button>
+            <button disabled={busy === e.id || editing === e.id} onClick={() => { setEditing(e.id); setText(e.body); }}>Metni düzenle</button>
+            <button className="primary" disabled={busy === e.id || editing === e.id} onClick={() => act(e.id, "approve")}>Onayla ve gönder</button>
             <button className="danger" disabled={busy === e.id} onClick={() => confirm("Bu cevap silinsin mi? Müşteriye gönderilmez.") && act(e.id, "discard")}>Sil</button>
           </div>
         </div>

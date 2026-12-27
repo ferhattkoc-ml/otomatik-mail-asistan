@@ -69,6 +69,10 @@ class CompanyInfoBody(BaseModel):
     topics: list[InfoTopicBody] = Field(max_length=company_info.MAX_TOPICS)
 
 
+class BodyEdit(BaseModel):
+    body: str = Field(min_length=1, max_length=20000)
+
+
 class StatusBody(BaseModel):
     status: RequestStatus
 
@@ -490,6 +494,20 @@ def create_app(
             except KeyError:
                 pass
         return result
+
+    @app.put("/api/outbox/{entry_id}/body")
+    def edit_draft(entry_id: int, body: BodyEdit, user: str = Depends(csrf_guard)) -> dict:
+        """Onay bekleyen taslağın metnini değiştirir. Müşteriye ne gideceğine insan karar verir; sayıları kendisi kontrol eder."""
+        entry = outbox.get(entry_id)
+        if entry is None:
+            raise HTTPException(404, "kayıt bulunamadı")
+        text = "\n".join(line.rstrip() for line in body.body.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
+        if not text:
+            raise HTTPException(422, "metin boş olamaz")
+        if entry.kind is not OutboxKind.DRAFT or entry.status is not OutboxStatus.PENDING or not outbox.edit_body(entry_id, text, clock()):
+            raise HTTPException(409, "bu kayıt şu an düzenlenemez")
+        audit.add(clock(), user, "outbox.edit", f"outbox:{entry_id}", f"{len(entry.mail.body)} karakter", f"{len(text)} karakter")  # metin yazılmaz
+        return _outbox_dict(outbox.get(entry_id))  # type: ignore[arg-type]
 
     @app.post("/api/outbox/{entry_id}/discard")
     def discard_draft(entry_id: int, user: str = Depends(csrf_guard)) -> dict:
