@@ -54,6 +54,7 @@ class Request:
     status: RequestStatus = RequestStatus.NEW
     catalog_stale: bool = False
     notes: list[str] = field(default_factory=list)
+    price_customer: int | None = None   # özel fiyat uygulanan müşteri tanımı (gönderen doğrulanmıştı); yoksa liste fiyatı
 
     @property
     def unresolved(self) -> int:
@@ -86,6 +87,7 @@ class Request:
             "grand_total": fmt_price(self.grand_total) if self.grand_total else None,
             "catalog_stale": self.catalog_stale,
             "notes": list(self.notes),
+            "price_customer": self.price_customer,
         }
 
 
@@ -102,7 +104,7 @@ def _request_description(profile: Profile, result: ItemResult) -> str:
     return describe(profile, values) or "belirtilmemiş ürün"
 
 
-def _build_line(profile: Profile, result: ItemResult, stale: bool) -> RequestLine:
+def _build_line(profile: Profile, result: ItemResult, stale: bool, price_for=None) -> RequestLine:
     if result.status is not ItemStatus.MATCH or result.match is None:
         return RequestLine(
             description=_request_description(profile, result),
@@ -111,7 +113,7 @@ def _build_line(profile: Profile, result: ItemResult, stale: bool) -> RequestLin
         )
     item = result.match
     qty = to_decimal(result.quantity) if result.quantity is not None else None
-    price = None if stale else item.price
+    price = None if stale else (price_for(item)[0] if price_for else item.price)
     return RequestLine(
         description=describe(profile, dict(item.values)),
         code=item.code,
@@ -129,13 +131,15 @@ def build_request(
     *,
     today: date,
     catalog_stale: bool = False,
+    price_for=None,
+    price_customer: int | None = None,
 ) -> Request | None:
     """Talep hazırsa kartı üretir, değilse None. Kalem yoksa (taşma dahil) da None."""
     if conversation.stage is not Stage.REQUEST_READY:
         return None
     if result.overflow or not result.items:
         return None
-    lines = [_build_line(profile, r, catalog_stale) for r in result.items]
+    lines = [_build_line(profile, r, catalog_stale, price_for) for r in result.items]
     notes: list[str] = []
     if catalog_stale:
         notes.append("katalog güncel değil: fiyat ve stok yazılmadı")
@@ -149,4 +153,5 @@ def build_request(
         created=today,
         catalog_stale=catalog_stale,
         notes=notes,
+        price_customer=price_customer,
     )

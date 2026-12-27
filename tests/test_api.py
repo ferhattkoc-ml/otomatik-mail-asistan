@@ -646,7 +646,8 @@ def test_operator_cannot_reach_admin_endpoints(env):
     for method, url, body in [("get", "/api/users", None), ("post", "/api/users", {"username": "x" * 5}),
                               ("put", "/api/pricing/m", {"input_per_million": "1", "output_per_million": "1", "currency": "USD"}),
                               ("put", "/api/settings/key/openai", {"api_key": "x" * 20}),
-                              ("post", "/api/catalog/rollback", {"version_id": 1}), ("get", "/api/usage", None),
+                              ("post", "/api/catalog/rollback", {"version_id": 1}), ("get", "/api/usage", None), ("get", "/api/customer-prices", None),
+                              ("post", "/api/customer-prices", {"name": "x", "matches": ["a@b.com"], "discount": "5"}),
                               ("get", "/api/pricing", None)]:
         r = getattr(op, method)(url, headers=h, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (url, r.status_code)

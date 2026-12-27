@@ -20,6 +20,7 @@ from enum import Enum
 
 from .attachments import ReadResult, read_attachments
 from .catalog_source import CatalogSource
+from .customer_prices import resolve as resolve_price
 from .cleaning import clean_email
 from .company_info import InfoTopic
 from .compose import (
@@ -100,10 +101,12 @@ class Pipeline:
         limiter: RateLimiter,
         config: PipelineConfig,
         ocr=None,
+        prices=None,
     ) -> None:
         self.profile, self.templates, self.catalog, self.model = profile, templates, catalog, model
         self.conversations, self.requests, self.outbox, self.limiter = conversations, requests, outbox, limiter
         self.cfg = config
+        self.prices = prices  # CustomerPrices ya da None (özel fiyat yok)
         self.ocr = ocr  # None: Tesseract varsa kullanılır (ilk kullanımda aranır)
         self._ocr_looked = ocr is not None
 
@@ -152,6 +155,9 @@ class Pipeline:
                 return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None)
 
         auth = verify_sender(email, cfg.trusted_auth_servers)
+        # Müşteriye özel fiyat YALNIZ gönderen doğrulandıysa (SPF/DKIM/DMARC) uygulanır; yoksa herkes gibi liste fiyatı gider.
+        special = self.prices.match(email.sender) if self.prices is not None and auth.auto_send_allowed else None
+        price_for = (lambda item: resolve_price(special, item)) if special else None
 
         # Mail çok uzunsa (temizlik sonrası üst sınır aşıldı) kuyruğu görmeden cevaplamayız ve modele
         # göndermeyiz: hem maliyet tavanı hem "emin değilsek uydurmuyoruz" ilkesi.
@@ -206,7 +212,7 @@ class Pipeline:
                 contact_missing = [m for m in missing_contact_fields(merged, cfg.conversation) if m != "email"]
             reply = compose_reply(self.profile, self.templates, self.catalog, query, settings=cfg.reply,
                                   today=today, customer_name=name, asked_price=u.asked_price(),
-                                  contact_missing=contact_missing, info_blocks=info)
+                                  contact_missing=contact_missing, info_blocks=info, price_for=price_for)
 
         polished = False
         if cfg.polish and reply.facts["codes"] + reply.facts["prices"] + reply.facts["quantities"]:
@@ -232,7 +238,8 @@ class Pipeline:
         request = None
         if query is not None:
             stale = self.catalog.is_stale(today, self.profile.max_catalog_age_days)
-            request = build_request(self.profile, conv, query, today=today, catalog_stale=stale)
+            request = build_request(self.profile, conv, query, today=today, catalog_stale=stale, price_for=price_for,
+                                    price_customer=special.id if special else None)
             if request is not None:
                 self.requests.save(request, now)
         if not self.conversations.save_respecting_takeover(conv, now):  # ekip işlem sırasında devraldı

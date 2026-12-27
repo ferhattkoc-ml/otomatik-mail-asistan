@@ -43,6 +43,7 @@ from .retention import DEFAULT_DAYS, Retention
 from .memory import DEFAULT_MEMORY_DAYS, CustomerMemory
 from .stats import OutcomeLog, SqliteUsageLog
 from .store import SqliteConversationStore, SqliteRequestStore
+from .customer_prices import CustomerPrices
 from .templates import Templates
 
 
@@ -155,7 +156,8 @@ class Worker:
                                 info=company_info.answerable(company_info.load(self.settings.get(company_info.SETTING_KEY))))
         pipeline = Pipeline(self.profile, self.templates, self._served, model,
                             conversations=SqliteConversationStore(self.conn), requests=SqliteRequestStore(self.conn),
-                            outbox=Outbox(self.conn), limiter=RateLimiter(self.conn), config=config)
+                            outbox=Outbox(self.conn), limiter=RateLimiter(self.conn), config=config,
+                            prices=CustomerPrices(self.conn))
         assert source is not None and sender is not None
         return Runner(pipeline, MailQueue(self.conn), source, sender, outcomes=OutcomeLog(self.conn), memory=CustomerMemory(self.conn)), ""
 

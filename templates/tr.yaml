@@ -21,11 +21,14 @@ sablonlar:
   fiyat: "Birim fiyat: {fiyat}."
   toplam: "{miktar} adet için toplam: {toplam}."
   genel_toplam: "Genel toplam: {toplam}."
+  # Müşteriye özel tanımlı fiyat (panelde "Müşteri fiyatları"); liste fiyatından farklıysa kullanılır
+  fiyat_ozel: "Size özel birim fiyat: {fiyat}."
 
   # Teklif taslağı (talep kartından, insan onayıyla gider)
   teklif_giris: "Talebiniz için hazırladığımız teklif aşağıdadır."
   teklif_kalem: "{sira}. {aciklama} ({kod}): {miktar} adet x {fiyat} = {toplam}"
   teklif_gecerlilik: "Bu teklif {gun} gün geçerlidir."
+  teklif_ozel_fiyat: "Bu teklifteki fiyatlar size özel tanımlı fiyatlardır."
   teklif_onay: "Siparişi onaylamak veya sorularınız için bu maile cevap yazmanız yeterlidir."
 
   kalem_bulunamadi: "{aciklama} katalogumuzda bulunmuyor."

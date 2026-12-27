@@ -105,6 +105,8 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 
 **Bitti:** tanımlı müşteriye özel fiyat gider, tanımsız ve doğrulanamayan göndericiye liste fiyatı gider (testli).
 
+**Durum: KODLANDI.** Panelde "Müşteri fiyatları" sayfası (yalnız yönetici): ad, e-posta adresi ya da `@alanadi.com` eşleşmesi, iskonto yüzdesi ve ürün koduna göre özel fiyat. Ürüne özel fiyat iskontodan önce gelir; fiyat iki ondalığa yuvarlanır, toplam bu fiyatla hesaplanır. Özel fiyat YALNIZ SPF/DKIM/DMARC doğrulaması geçen göndericiye uygulanır; tanımsız, doğrulanamayan ve kimlik bilgisi olmayan göndericiye liste fiyatı gider. Herkese açık posta alanları (gmail.com vb.) alan adıyla tanımlanamaz. Talep kartı hangi tanımın uygulandığını saklar; teklif aynı fiyatı kullanır, tanım silinmişse liste fiyatına döner ve uyarı verir. Gerçek posta sunucusundan gelen doğrulama başlığı ile denenmedi (testlerde sahte başlık).
+
 ## Aşama 7: Başka kanallar
 
 - Web formu ve WhatsApp, aynı çekirdeği kullanan ek `MailSource` benzeri kaynaklar olarak.

@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .. import company_info, learning, measure
 from .. import quote as quote_mod
+from ..customer_prices import CustomerPrices, PriceError
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
@@ -67,6 +68,13 @@ class InfoTopicBody(BaseModel):
 
 class CompanyInfoBody(BaseModel):
     topics: list[InfoTopicBody] = Field(max_length=company_info.MAX_TOPICS)
+
+
+class CustomerPriceBody(BaseModel):
+    name: str = Field(max_length=200)
+    matches: list[str] = Field(max_length=200)
+    discount: str = Field(default="", max_length=10)
+    prices_text: str = Field(default="", max_length=400_000)
 
 
 class BodyEdit(BaseModel):
@@ -264,6 +272,7 @@ def create_app(
     auth = AdminAuth(auth_conn or conn)
     audit = AuditLog(conn)
     claims = Claims(conn)
+    cust_prices = CustomerPrices(conn)
     requests_store, convs, outbox, queue = (SqliteRequestStore(conn), SqliteConversationStore(conn),
                                             Outbox(conn), MailQueue(conn))
     app = FastAPI(title="Posta Asistan API", version="0.1.0", docs_url=None, redoc_url=None,
@@ -418,7 +427,7 @@ def create_app(
         if not company:
             raise HTTPException(409, "önce Ayarlar bölümünden firma adını yazın")
         tpl = templates or load_templates(catalog.profile.template_path or DEFAULT_TEMPLATES)
-        return found, quote_mod.prepare(found, catalog, catalog.profile, tpl, company=company, today=clock().date())
+        return found, quote_mod.prepare(found, catalog, catalog.profile, tpl, company=company, today=clock().date(), prices=cust_prices)
 
     @app.get("/api/requests/{key:path}/quote")
     def preview_quote(key: str, _: str = Depends(current_user)) -> dict:
@@ -472,6 +481,41 @@ def create_app(
         requests_store.set_status(key, body.status, clock())
         audit.add(clock(), user, "request.status", key, str(before["status"]), body.status.value)
         return requests_store.get(key) or {}
+
+    # --- müşteriye özel fiyat (yalnız yönetici) -------------------------------------------------------
+
+    def _known_codes() -> set[str] | None:
+        return {i.code for i in catalog.items()} if catalog is not None else None
+
+    def _save_customer(customer_id: int | None, body: CustomerPriceBody, user: str, action: str) -> dict:
+        try:
+            saved = cust_prices.save(customer_id, name=body.name, matches=body.matches, discount=body.discount,
+                                     prices_text=body.prices_text, known_codes=_known_codes(), now=clock())
+        except PriceError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except KeyError:
+            raise HTTPException(404, "müşteri tanımı bulunamadı") from None
+        audit.add(clock(), user, action, f"customer_price:{saved.id}", "", f"{len(saved.matches)} eşleşme, {len(saved.prices)} özel fiyat")
+        return saved.as_dict()
+
+    @app.get("/api/customer-prices")
+    def list_customer_prices(_: str = Depends(admin_read)) -> list[dict]:
+        return [c.as_dict() for c in cust_prices.list()]
+
+    @app.post("/api/customer-prices")
+    def create_customer_price(body: CustomerPriceBody, user: str = Depends(admin_guard)) -> dict:
+        return _save_customer(None, body, user, "customer_price.create")
+
+    @app.put("/api/customer-prices/{customer_id}")
+    def update_customer_price(customer_id: int, body: CustomerPriceBody, user: str = Depends(admin_guard)) -> dict:
+        return _save_customer(customer_id, body, user, "customer_price.update")
+
+    @app.delete("/api/customer-prices/{customer_id}")
+    def delete_customer_price(customer_id: int, user: str = Depends(admin_guard)) -> dict:
+        if not cust_prices.delete(customer_id):
+            raise HTTPException(404, "müşteri tanımı bulunamadı")
+        audit.add(clock(), user, "customer_price.delete", f"customer_price:{customer_id}", "", "silindi")
+        return {"deleted": customer_id}
 
     def _outbox_action(entry_id: int, action: str, user: str, allowed_kind: OutboxKind, run) -> dict:
         entry = outbox.get(entry_id)

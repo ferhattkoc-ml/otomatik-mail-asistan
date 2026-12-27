@@ -131,8 +131,9 @@ def _empty_facts() -> dict[str, list[str]]:
 
 
 class _Builder:
-    def __init__(self, profile: Profile, templates: Templates, settings: ReplySettings) -> None:
+    def __init__(self, profile: Profile, templates: Templates, settings: ReplySettings, price_for=None) -> None:
         self.p, self.t, self.s = profile, templates, settings
+        self.price_for = price_for  # (Item) -> (Price | None, müşteriye özel mi); yoksa liste fiyatı
         self.facts = _empty_facts()
         self.reasons: list[str] = []
         self.expert = False  # uzmana aktarılan bir kısım var mı
@@ -232,12 +233,13 @@ class _Builder:
         mode = self.s.price_mode
         wants_price = mode is PriceMode.ALWAYS or (mode is PriceMode.AUTO and asked_price)
         if wants_price:
-            if item.price is not None:
-                text = fmt_price(item.price)
-                lines.append(self.t.render("fiyat", fiyat=text))
+            price, special = self.price_for(item) if self.price_for else (item.price, False)
+            if price is not None:
+                text = fmt_price(price)
+                lines.append(self.t.render("fiyat_ozel" if special else "fiyat", fiyat=text))
                 self._add("prices", text)
                 self.states_fact = True
-                total = line_total(item.price, qty)
+                total = line_total(price, qty)
                 if total is not None:
                     total_text = fmt_price(total)
                     lines.append(self.t.render("toplam", miktar=fmt_number(qty), toplam=total_text))
@@ -297,10 +299,11 @@ def compose_reply(
     asked_price: Sequence[bool] = (),
     contact_missing: Sequence[str] = (),
     info_blocks: Sequence[str] = (),
+    price_for=None,
 ) -> Reply:
-    """Sorgu sonucundan cevabı kurar. `asked_price[i]`: i. kalemde müşteri fiyat sordu mu.
+    """Sorgu sonucundan cevabı kurar. `price_for`: müşteriye özel fiyat çözücü (yoksa liste fiyatı). `asked_price[i]`: i. kalemde müşteri fiyat sordu mu.
     `info_blocks`: yöneticinin yazdığı firma bilgisi cevapları (aynen eklenir, kalem cevabından sonra)."""
-    b = _Builder(profile, templates, settings)
+    b = _Builder(profile, templates, settings, price_for)
     closing = templates.render("kapanis", firma_adi=settings.company_name)
     greeting = _greeting(templates, customer_name)
     expert_line = templates.render("uzmana_yonlendir")

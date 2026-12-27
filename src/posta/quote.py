@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 
 from .catalog import Price
 from .compose import _assemble, usable_name
+from .customer_prices import resolve as resolve_price
 from .formatting import fmt_number, fmt_price
 from .profile import Profile
 from .templates import Templates
@@ -60,7 +61,7 @@ def _items(catalog) -> dict[str, object]:
 
 
 def prepare(request: dict, catalog, profile: Profile, templates: Templates, *, company: str, today: date,
-            validity_days: int = QUOTE_VALIDITY_DAYS) -> Quote:
+            validity_days: int = QUOTE_VALIDITY_DAYS, prices=None) -> Quote:
     from .compose import describe
 
     quote = Quote()
@@ -72,6 +73,12 @@ def prepare(request: dict, catalog, profile: Profile, templates: Templates, *, c
         quote.problems.append("katalog güncel değil: önce kataloğu güncelleyin ya da \"kontrol edildi\" olarak işaretleyin")
         return quote
     by_code = _items(catalog)
+    customer = None
+    if request.get("price_customer") is not None:  # talep, doğrulanmış göndericiye özel fiyatla kurulmuştu; tanım güncel haliyle okunur
+        customer = prices.get(int(request["price_customer"])) if prices is not None else None
+        if customer is None:
+            quote.warnings.append("müşteriye özel fiyat tanımı artık yok: liste fiyatı kullanıldı")
+    special_used = False
     for n, line in enumerate(stored, start=1):
         label = f"{n}. kalem"
         if not line.get("resolved") or not line.get("code"):
@@ -89,18 +96,20 @@ def prepare(request: dict, catalog, profile: Profile, templates: Templates, *, c
         if not qty.is_finite() or qty <= 0 or qty > MAX_QUANTITY:
             quote.problems.append(f"{label}: adet geçersiz")
             continue
-        if item.price is None:
+        unit, special = resolve_price(customer, item)
+        if unit is None:
             quote.problems.append(f"{label}: {item.code} için katalogda geçerli fiyat yok")
             continue
-        total = line_total(item.price, qty)
+        special_used = special_used or special
+        total = line_total(unit, qty)
         if total is None:
             quote.problems.append(f"{label}: toplam hesaplanamadı")
             continue
-        if line.get("unit_price") and line["unit_price"] != fmt_price(item.price):
+        if line.get("unit_price") and line["unit_price"] != fmt_price(unit):
             quote.warnings.append(f"{label}: karttaki fiyat ({line['unit_price']}) güncel fiyattan farklıydı; güncel fiyat kullanıldı")
         if item.stock is not None and item.stock < float(qty):
             quote.warnings.append(f"{label}: stok yetersiz görünüyor ({fmt_number(item.stock)} adet var)")
-        quote.lines.append(QuoteLine(describe(profile, dict(item.values)), item.code, qty, item.price, total))
+        quote.lines.append(QuoteLine(describe(profile, dict(item.values)), item.code, qty, unit, total))
     if quote.problems:
         quote.lines, quote.warnings = [], []
         return quote
@@ -114,6 +123,8 @@ def prepare(request: dict, catalog, profile: Profile, templates: Templates, *, c
                for i, ln in enumerate(quote.lines, start=1)]
     if quote.grand_total is not None:
         blocks.append(templates.render("genel_toplam", toplam=fmt_price(quote.grand_total)))
+    if special_used:
+        blocks.append(templates.render("teklif_ozel_fiyat"))
     blocks.append(templates.render("teklif_gecerlilik", gun=validity_days))
     blocks.append(templates.render("teklif_onay"))
     name = usable_name(contact.get("name"))
