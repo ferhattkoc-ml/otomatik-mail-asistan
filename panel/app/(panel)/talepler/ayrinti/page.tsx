@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Loading, Notice, PageHead, Table } from "@/components/ui";
-import { api, Claim, LockedByOther, RequestRow, send, STATUS_LABEL, STATUS_ORDER, Unauthorized } from "@/lib/api";
+import { api, ApiError, Claim, LockedByOther, QuotePreview, RequestRow, send, STATUS_LABEL, STATUS_ORDER, Unauthorized } from "@/lib/api";
 
 function Detail() {
   const key = useSearchParams().get("key") ?? "";
@@ -13,6 +13,9 @@ function Detail() {
   const [busy, setBusy] = useState(false);
   const [claim, setClaim] = useState<Claim | null>(null);
   const [lockedBy, setLockedBy] = useState("");
+  const [quote, setQuote] = useState<QuotePreview | null>(null);
+  const [quoteMsg, setQuoteMsg] = useState("");
+  const [drafted, setDrafted] = useState(false);
 
   // Kilit: sayfa açıkken alınır ve 30 sn'de bir yenilenir; ayrılırken bırakılır.
   useEffect(() => {
@@ -58,6 +61,21 @@ function Detail() {
   const assign = (assignee: string) =>
     act(() => send<Claim>("PUT", `/api/assignee/${encodeURIComponent(key)}`, { assignee }), setClaim);
   const readOnly = busy || lockedBy !== "";
+  const base = `/api/requests/${encodeURIComponent(key)}/quote`;
+  const prepareQuote = () => {
+    setQuoteMsg(""); setDrafted(false);
+    return act(() => api<QuotePreview>(base), setQuote).then(() => undefined);
+  };
+  const sendQuote = async () => {
+    setBusy(true); setQuoteMsg("");
+    try { setQuote(await send<QuotePreview>("POST", base, {})); setDrafted(true); }
+    catch (e) {
+      if (e instanceof LockedByOther) setQuoteMsg(`Bu kaydı şu an ${e.holder} düzenliyor.`);
+      else if (e instanceof ApiError && e.detail) setQuoteMsg(e.detail);
+      else setQuoteMsg("Teklif taslağı oluşturulamadı.");
+    }
+    setBusy(false);
+  };
 
   if (error && !req) return <Notice kind="error">{error}</Notice>;
   if (!req) return <Loading />;
@@ -107,6 +125,30 @@ function Detail() {
         ))}
       </div>
       {error && <Notice kind="error">{error}</Notice>}
+
+      <h2>Teklif</h2>
+      <section className="card" aria-label="Teklif hazırlama" style={{ marginBottom: "var(--space-4)" }}>
+        <p className="hint" style={{ marginTop: 0 }}>Fiyat ve toplamlar kataloğun o anki durumundan hesaplanır. Teklif önce size gelir; siz onaylamadan müşteriye gitmez.</p>
+        <div className="actions">
+          <button disabled={readOnly || req.status === "kapandi"} onClick={prepareQuote}>{quote ? "Teklifi yeniden hesapla" : "Teklifi hazırla"}</button>
+          {quote?.ok && !drafted && <button className="primary" disabled={readOnly || req.status === "kapandi"} onClick={sendQuote}>Onaya gönder</button>}
+        </div>
+        {quoteMsg && <Notice kind="error">{quoteMsg}</Notice>}
+        {quote && !quote.ok && (
+          <Notice kind="error" title="Teklif hazırlanamadı">
+            <ul>{quote.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+          </Notice>
+        )}
+        {quote?.ok && (
+          <>
+            {quote.warnings.map((w) => <Notice key={w} kind="warn">{w}</Notice>)}
+            {drafted
+              ? <Notice kind="ok" title="Teklif taslağı hazır">Onay bekleyen cevaplarda: <Link href="/kuyruk">Giden mailler</Link>. Onaylayınca müşteriye gider ve bu talep "Teklif verildi" olur.</Notice>
+              : <div className="hint">Alıcı: {quote.to || "-"}</div>}
+            <pre className="mailbody">{quote.text}</pre>
+          </>
+        )}
+      </section>
 
       <h2>İstenen ürünler</h2>
       <Table>

@@ -55,10 +55,18 @@ TEMPLATE_SPECS: dict[str, frozenset[str]] = {
     "ek_alindi": frozenset(),
     "devir": frozenset({"devir"}),
     "baglayici_degil": frozenset(),
+    "teklif_giris": frozenset(),
+    "teklif_kalem": frozenset({"sira", "aciklama", "kod", "miktar", "fiyat", "toplam"}),
+    "teklif_gecerlilik": frozenset({"gun"}),
+    "teklif_onay": frozenset(),
 }
 
 # Sonradan eklenen anahtarlar: eski şablon dosyalarında yoksa bu genel metinler kullanılır (dosyalar bozulmasın).
 OPTIONAL_DEFAULTS: dict[str, str] = {
+    "teklif_giris": "Talebiniz için hazırladığımız teklif aşağıdadır.",
+    "teklif_kalem": "{sira}. {aciklama} ({kod}): {miktar} adet x {fiyat} = {toplam}",
+    "teklif_gecerlilik": "Bu teklif {gun} gün geçerlidir.",
+    "teklif_onay": "Siparişi onaylamak veya sorularınız için bu maile cevap yazmanız yeterlidir.",
     "kalem_stok_az": "{aciklama} ({kod}) stokumuzda sınırlı sayıda bulunuyor.",
     "kalem_stok_yetersiz_bant": "{aciklama} ({kod}) için {miktar} adetlik talebinizin tamamı şu an stokumuzdan karşılanamıyor; "
                                 "uygun miktarı teyit edip size dönüş yapacağız.",

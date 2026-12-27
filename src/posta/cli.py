@@ -395,7 +395,7 @@ def cmd_server(args: argparse.Namespace) -> int:
     from .catalog_manager import ManagedCatalog
 
     catalog = ManagedCatalog(load_profile(_profile_path(args.profil)), conn)
-    app = create_app(conn, catalog=catalog, cookie_secure=not args.guvenli_cerez_kapat)
+    app = create_app(conn, catalog=catalog, templates=load_templates(catalog.profile.template_path or ROOT / "templates" / "tr.yaml"), cookie_secure=not args.guvenli_cerez_kapat)
     uvicorn.run(app, host=args.adres, port=args.port, log_level="info")
     return 0
 

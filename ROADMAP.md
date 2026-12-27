@@ -86,9 +86,13 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 
 ## Aşama 5: Teklif ve sipariş akışı
 
+**Durum:** teklif taslağı yapıldı (talep ayrıntı sayfasında "Teklifi hazırla"); sipariş durumu ve teklif metni düzenleme kaldı. Tarayıcıda gerçek veriyle denendi.
+
 - Toplam tutar kodla hesaplanır (adet x birim fiyat, KDV durumu); model hesap yapmaz.
 - Teklif taslağı panelde hazırlanır; müşteriye giden teklif metni şablonla yazılır. Gönderim varsayılan olarak onaylıdır.
-- Talep kartı durumları: yeni, teklif verildi, kapandı.
+- Talep kartı durumları: yeni, arandı, teklif verildi, kapandı. Teklif taslağı onaylanınca durum kendiliğinden "teklif verildi" olur.
+- Yapıldı: fiyat ve toplamlar teklif anında katalogdan yeniden okunup hesaplanır; çözülmemiş kalem, eski katalog, fiyatsız ürün ya da geçersiz adet varsa hiç teklif kurulmaz; stok yetersizliği ve fiyat değişikliği uyarı olarak gösterilir. Geçerlilik süresi şimdilik sabit 7 gündür (ayar yok).
+- Kaldı: taslak metni panelde düzenleme (şimdilik düzenlemek için taslağı silip metni kendiniz yazarsınız), sipariş onayı (müşteri "onaylıyorum" dediğinde kart durumu), geçerlilik süresi ayarı.
 
 **Bitti:** bir talepten teklif taslağı çıkar, rakamlar doğrulanır, insan onayıyla gider.
 

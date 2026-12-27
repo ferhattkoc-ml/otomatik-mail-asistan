@@ -74,6 +74,7 @@ class Request:
                     "description": ln.description,
                     "code": ln.code,
                     "quantity": fmt_number(ln.quantity) if ln.quantity is not None else None,
+                    "quantity_value": str(ln.quantity) if ln.quantity is not None else None,  # teklif hesabı için ham sayı
                     "in_stock": ln.in_stock,
                     "unit_price": fmt_price(ln.unit_price) if ln.unit_price else None,
                     "total": fmt_price(ln.total) if ln.total else None,

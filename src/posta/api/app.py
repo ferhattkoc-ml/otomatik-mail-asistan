@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .. import company_info, learning, measure
+from .. import quote as quote_mod
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
@@ -32,7 +33,10 @@ from ..handoff import give_back, take_over
 from ..mailbox import check_mailbox
 from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
 from ..health import WorkerStatus
+from ..mail_io import OutgoingMail
 from ..mailqueue import MailQueue
+from ..reply import make_message_id
+from ..templates import Templates, load_templates
 from ..notifications import Notifier, validate_webhook_url
 from ..memory import DEFAULT_MEMORY_DAYS, CustomerMemory
 from ..memory import validate_days as validate_memory_days
@@ -224,6 +228,9 @@ class LoginBody(BaseModel):
     password: str = Field(max_length=256)
 
 
+DEFAULT_TEMPLATES = Path(__file__).resolve().parents[3] / "templates" / "tr.yaml"
+
+
 def _outbox_dict(e: OutboxEntry) -> dict[str, object]:
     return {
         "id": e.id, "kind": e.kind.value, "status": e.status.value, "to": e.mail.to, "subject": e.mail.subject,
@@ -237,6 +244,7 @@ def create_app(
     auth_conn: sqlite3.Connection | None = None,
     *,
     catalog: ManagedCatalog | None = None,
+    templates: Templates | None = None,
     master_key: str | None = None,
     provider_transport: Transport | None = None,
     oauth_transport: Transport | None = None,
@@ -396,6 +404,53 @@ def create_app(
             owners[r["key"]] = conv.owner.value if conv else "asistan"
         return [{**r, "assignee": who.get(str(r["key"]), ""), "owner": owners[r["key"]]} for r in rows]
 
+    def _quote_for(key: str) -> tuple[dict, quote_mod.Quote]:
+        found = requests_store.get(key)
+        if found is None:
+            raise HTTPException(404, "talep bulunamadı")
+        if catalog is None:
+            raise HTTPException(409, "katalog tanımlı değil")
+        company = settings.get("company_name", "").strip()
+        if not company:
+            raise HTTPException(409, "önce Ayarlar bölümünden firma adını yazın")
+        tpl = templates or load_templates(catalog.profile.template_path or DEFAULT_TEMPLATES)
+        return found, quote_mod.prepare(found, catalog, catalog.profile, tpl, company=company, today=clock().date())
+
+    @app.get("/api/requests/{key:path}/quote")
+    def preview_quote(key: str, _: str = Depends(current_user)) -> dict:
+        """Teklif metnini ve rakamlarını kataloğa göre hesaplar; hiçbir şey kaydetmez."""
+        found, quote = _quote_for(key)
+        return {**quote.as_dict(), "to": (found.get("contact") or {}).get("email", "")}
+
+    @app.post("/api/requests/{key:path}/quote")
+    def create_quote_draft(key: str, user: str = Depends(csrf_guard), x_client_id: str = Header(default="")) -> dict:
+        """Teklifi onay bekleyen taslak olarak kuyruğa koyar. Gönderim yalnız taslak onaylanınca olur."""
+        _lock_rule(key, user, x_client_id)
+        found, quote = _quote_for(key)
+        if str(found["status"]) == RequestStatus.CLOSED.value:
+            raise HTTPException(409, "kapanmış talebe teklif hazırlanmaz")
+        if not quote.ok:
+            raise HTTPException(409, "teklif kurulamadı: " + "; ".join(quote.problems))
+        to = str((found.get("contact") or {}).get("email", "")).strip().lower()
+        if "@" not in to or any(c in to for c in " <>\r\n,;"):
+            raise HTTPException(409, "müşterinin geçerli e-posta adresi yok")
+        entries = [e for e in outbox.list() if e.conv_key == key]
+        if any(e.kind is OutboxKind.DRAFT and e.status is OutboxStatus.PENDING and quote_mod.MARKER in e.reasons for e in entries):
+            raise HTTPException(409, "bu talep için onay bekleyen bir teklif taslağı zaten var")
+        mailbox = settings.mailbox_values() or {}
+        sender = str(mailbox.get("sender_address") or mailbox.get("username") or "")
+        domain = sender.rsplit("@", 1)[1] if "@" in sender else "local.invalid"
+        last = max(entries, key=lambda e: e.id, default=None)
+        refs = [r for r in (key, last.mail.message_id if last else "") if r]
+        headers = {"To": to, "Subject": last.mail.subject if last else "Teklifiniz", "References": " ".join(dict.fromkeys(refs))}
+        message_id = make_message_id(domain)
+        headers["In-Reply-To"] = refs[-1]
+        headers["Message-ID"] = message_id
+        mail = OutgoingMail(to=to, subject=headers["Subject"], body=quote.text, headers=headers, message_id=message_id)
+        entry_id = outbox.add_draft(mail, clock(), [quote_mod.MARKER, "tutarlar katalogdan hesaplandı: göndermeden önce kontrol edin", *quote.warnings], conv_key=key)
+        audit.add(clock(), user, "request.quote", key, "", f"taslak:{entry_id}")
+        return {"outbox_id": entry_id, **quote.as_dict()}
+
     @app.get("/api/requests/{key:path}")
     def get_request(key: str, _: str = Depends(current_user)) -> dict:
         found = requests_store.get(key)
@@ -426,7 +481,15 @@ def create_app(
     @app.post("/api/outbox/{entry_id}/approve")
     def approve_draft(entry_id: int, user: str = Depends(csrf_guard)) -> dict:
         """Taslağı onaylar; kuyruk işçisi (runner) bir sonraki turda gönderir."""
-        return _outbox_action(entry_id, "outbox.approve", user, OutboxKind.DRAFT, outbox.approve)
+        result = _outbox_action(entry_id, "outbox.approve", user, OutboxKind.DRAFT, outbox.approve)
+        entry = outbox.get(entry_id)
+        if entry is not None and quote_mod.MARKER in entry.reasons and entry.conv_key:
+            try:  # teklif onaylandı: talep kartı "teklif verildi" olur
+                requests_store.set_status(entry.conv_key, RequestStatus.QUOTED, clock())
+                audit.add(clock(), user, "request.status", entry.conv_key, "", RequestStatus.QUOTED.value)
+            except KeyError:
+                pass
+        return result
 
     @app.post("/api/outbox/{entry_id}/discard")
     def discard_draft(entry_id: int, user: str = Depends(csrf_guard)) -> dict:

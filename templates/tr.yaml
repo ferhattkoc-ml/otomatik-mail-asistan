@@ -22,6 +22,12 @@ sablonlar:
   toplam: "{miktar} adet için toplam: {toplam}."
   genel_toplam: "Genel toplam: {toplam}."
 
+  # Teklif taslağı (talep kartından, insan onayıyla gider)
+  teklif_giris: "Talebiniz için hazırladığımız teklif aşağıdadır."
+  teklif_kalem: "{sira}. {aciklama} ({kod}): {miktar} adet x {fiyat} = {toplam}"
+  teklif_gecerlilik: "Bu teklif {gun} gün geçerlidir."
+  teklif_onay: "Siparişi onaylamak veya sorularınız için bu maile cevap yazmanız yeterlidir."
+
   kalem_bulunamadi: "{aciklama} katalogumuzda bulunmuyor."
   kalem_uzmana: "{aciklama} için en uygun seçeneği çözüm uzmanlarımız belirleyecektir."
   fiyat_uzmana: "{aciklama} için güncel fiyat bilgisini çözüm uzmanlarımız iletecektir."

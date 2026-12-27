@@ -5,6 +5,11 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 export const STATUS_ORDER = ["yeni", "arandi", "teklif_verildi", "kapandi"] as const;
 
+export type QuotePreview = {
+  ok: boolean; text: string; problems: string[]; warnings: string[]; grand_total: string | null; to?: string; outbox_id?: number;
+  lines: { description: string; code: string; quantity: string; unit_price: string; total: string }[];
+};
+
 export type RequestLineRow = {
   description: string; code: string | null; quantity: string | null; in_stock: boolean | null;
   unit_price: string | null; total: string | null; resolved: boolean; note: string;
