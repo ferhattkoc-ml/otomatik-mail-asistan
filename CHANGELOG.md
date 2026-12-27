@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Cila doğrulaması sıkılaştı: şablonda olmayan iddia (teslim süresi, "en uygun", "her zaman", kalite/sertifika, rezerve) ve olumsuzluk değişimi (var/yok kayması) cilalı metni reddettirir; şablonlu metin gider.
 - Devredilenlerden öğrenme: Firma bilgileri sayfası, "hazır cevap yok" diye size kalan genel soruları konulara eşleyip cevabı boş olan sık konular için yazma önerisi gösterir (kural tabanlı, model çağrısı yok). Cevabı yazılı olduğu halde seçilmeyen konular ayrıca bildirilir.
 - Haftalık özet: biten son tam haftanın (pazartesi-pazar, UTC) sayımları önceki haftayla karşılaştırılarak panelde gösterilir; isteğe bağlı olarak her hafta bildirim webhook'una gönderilir (yalnız sayı ve konu adı, müşteri verisi yok). `GET /api/measure/weekly`, `PUT /api/settings/weekly-summary`.
 - Ölçüm ekranı: İstatistik sayfası artık kategorileri (otomatik/taslak/size kalan/atlanan), konu kırılımını, devir nedenlerini ve giden cevapların sonradan ne olduğunu (gönderildi, iptal, silindi, bekliyor) gösterir. Yalnız sayımdır; doğruluk ya da başarı iddiası taşımaz. `GET /api/measure`.

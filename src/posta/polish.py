@@ -11,6 +11,8 @@ sonucuna güvenilmez, her cila doğrulanır:
 - Cilalı metinde şablonlu metinde olmayan hiçbir sayı, bağlantı veya e-posta olamaz.
 - Korunan cümleler (uzmana yönlendirme, "bağlayıcı teklif değildir", firma adı) aynen kalmalıdır.
 - Şablonda olmayan söz ("garanti", "indirim", "yarın"...) eklenemez.
+- Şablonda olmayan iddia eklenemez: teslim/süre vaadi, fiyat övgüsü ("en uygun"), mutlaklık ("her zaman", "tüm"), kalite
+  iddiası. Olumsuzluk da korunur: "stokta yok" olumlu cümleye, olumlu cümle "yok" cümlesine dönüşemez.
 - Herhangi biri bozulursa, model hata verirse veya bütçe dolmuşsa şablonlu metin gider.
   Cila hiçbir zaman maili durdurmaz.
 """
@@ -33,6 +35,24 @@ MAX_GROWTH = 1.5  # cilalı metin, şablonlu metnin en çok bu katı uzunlukta o
 
 # Şablonlu metinde yoksa cilalı metinde bulunamayacak sözler (söz verme, pazarlık, süre).
 _FORBIDDEN_NEW = ("garanti", "ücretsiz", "indirim", "kampanya", "yarın", "bugün", "hemen", "kesin")
+
+# Yeni iddia kalıpları: _fold edilmiş metinde, sözcük başından aranır (ek almış biçimleri de yakalar). Şablonun kendisinde geçiyorsa
+# (ör. kargo bilgisi bloğu) serbesttir; yalnız cilanın EKLEDİĞİ iddia reddedilir. Kayıtlı gerçek cilalarla ayarlandı: "ürünümüz",
+# "stoklarımızda", "talep ettiğiniz" gibi üslup sözleri bu listede yoktur.
+_NEW_CLAIMS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("teslim ya da süre vaadi", ("teslim", "kargo", "sevkiyat", "gonderim", "gun icinde", "saat icinde", "hafta icinde", "ayni gun",
+                                "aninda", "derhal", "aninda", "acil", "hizli", "zamaninda", "ulastir")),
+    ("fiyat övgüsü ya da pazarlık", ("en uygun", "uygun fiyat", "ucuz", "avantaj", "ozel fiyat", "firsat", "iskonto", "pazarlik",
+                                     "rekabet", "en iyi fiyat")),
+    ("mutlaklık", ("her zaman", "daima", "asla", "mutlaka", "sorunsuz", "eksiksiz", "sinirsiz", "tukenmez", "tum urun", "hicbir")),
+    ("kalite ya da sertifika iddiası", ("en kaliteli", "en iyi", "yuksek kalite", "orijinal", "sertifika", "garantili", "dayanikli",
+                                        "uzun omurlu")),
+    ("rezerve ya da taahhüt", ("rezerve", "ayirt", "ayirir", "ayirdi", "taahhut", "soz veri", "sozumuz")),
+)
+
+# Olumsuzluk işaretleri: cilalı metinde şablondakiyle aynı sayıda bulunmalı.
+_NEGATION = re.compile(
+    r"\byok\b|\bdegil\b|bulunmu|bulunmam|tukend|karsilanama|saglanama|edilemi|edilemez|yapilamaz|yapilamiy|olmuyor|olmaz|mumkun degil")
 
 # Cinsiyet çıkarımı: ada "Bey/Hanım" eklenmez, hitap şablondaki gibi kalır.
 _FORBIDDEN_WORDS = ("bey", "hanım", "efendi")
@@ -110,6 +130,14 @@ def verify(original: Reply, candidate: str, protected: Sequence[str] = ()) -> li
     for word in _FORBIDDEN_NEW:
         if _fold(word) in cand_fold and _fold(word) not in orig_fold:
             problems.append(f"şablonda olmayan söz eklenmiş: {word!r}")
+
+    for label, stems in _NEW_CLAIMS:
+        for stem in stems:
+            if re.search(rf"\b{re.escape(stem)}", cand_fold) and not re.search(rf"\b{re.escape(stem)}", orig_fold):
+                problems.append(f"şablonda olmayan iddia eklenmiş ({label}): {stem!r}")
+                break
+    if len(_NEGATION.findall(cand_fold)) != len(_NEGATION.findall(orig_fold)):
+        problems.append("olumsuzluk değişmiş (var/yok anlamı kaymış olabilir)")
 
     for word in _FORBIDDEN_WORDS:
         pattern = rf"\b{re.escape(_fold(word))}\b"

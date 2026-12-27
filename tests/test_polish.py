@@ -221,3 +221,56 @@ def test_reply_text_cannot_close_the_data_block():
 def test_system_prompt_is_stable_and_has_no_reply_text(reply):
     assert build_system_prompt() == build_system_prompt()
     assert reply.text not in build_system_prompt()
+
+
+# --- yeni iddia ekleme kuralı ------------------------------------------------------------------------------------------
+
+from posta.compose import Reply, ReplyMode  # noqa: E402
+
+_BASE = ("Merhaba Ali Yılmaz,\n\nVida 3 mm x 16 mm paslanmaz (V-0316) stokumuzda mevcuttur.\n\n"
+         "Fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir.\n\nİyi çalışmalar dileriz.\nÖrnek A.Ş.")
+_OUT = ("Merhaba Ali Yılmaz,\n\nVida 3 mm x 16 mm paslanmaz (V-0316) için şu an stokumuzda ürün bulunmuyor.\n\n"
+        "Fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir.\n\nİyi çalışmalar dileriz.\nÖrnek A.Ş.")
+_PROT = ["Fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir."]
+
+
+def _r(text):
+    return Reply(text, ReplyMode.AUTO_ELIGIBLE, [], {"codes": ["V-0316"], "prices": [], "quantities": []})
+
+
+@pytest.mark.parametrize("sentence", [
+    "ürünümüz stoklarımızda mevcuttur.",                                   # meşru üslup değişikliği
+    "ürünü stoklarımızda bulabilirsiniz.",
+    "stoklarımızda yer almaktadır.",
+])
+def test_yeni_iddia_kurali_mesru_uslup_degisikligini_reddetmez(sentence):
+    cand = _BASE.replace("stokumuzda mevcuttur.", sentence)
+    assert verify(_r(_BASE), cand, _PROT) == []
+
+
+@pytest.mark.parametrize("sentence,expect", [
+    ("stokumuzda mevcuttur ve aynı gün kargoya verilir.", "teslim"),
+    ("stokumuzda mevcuttur, üç gün içinde teslim ederiz.", "teslim"),
+    ("stokumuzda mevcuttur; en uygun fiyatlarla sizlere sunuyoruz.", "fiyat"),
+    ("her zaman stokumuzda mevcuttur.", "mutlaklık"),
+    ("stokumuzda mevcuttur, yüksek kaliteli ve orijinal üründür.", "kalite"),
+    ("stokumuzda mevcuttur, sizin için rezerve ettik.", "taahhüt"),
+])
+def test_yeni_iddia_kurali_sablonda_olmayan_iddiayi_reddeder(sentence, expect):
+    cand = _BASE.replace("stokumuzda mevcuttur.", sentence)
+    problems = verify(_r(_BASE), cand, _PROT)
+    assert any("iddia" in p and expect in p for p in problems), problems
+
+
+def test_olumsuzluk_degisimi_reddedilir_iki_yonde():
+    positive = _OUT.replace("için şu an stokumuzda ürün bulunmuyor.", "stokumuzda mevcuttur.")
+    assert any("olumsuzluk" in p for p in verify(_r(_OUT), positive, _PROT))      # "yok" -> "var"
+    assert any("olumsuzluk" in p for p in verify(_r(_BASE), _OUT, _PROT))         # "var" -> "yok"
+    paraphrase = _OUT.replace("stokumuzda ürün bulunmuyor.", "stoklarımızda şu an bulunmamaktadır.")
+    assert not any("olumsuzluk" in p for p in verify(_r(_OUT), paraphrase, _PROT))  # aynı anlam, farklı ifade
+
+
+def test_sablonda_zaten_olan_iddia_serbest_kalir():
+    base = _BASE.replace("stokumuzda mevcuttur.", "stokumuzda mevcuttur. Kargo ile gönderilir.")
+    cand = base.replace("Kargo ile gönderilir.", "Siparişiniz kargo ile gönderilir.")
+    assert verify(_r(base), cand, _PROT) == []
