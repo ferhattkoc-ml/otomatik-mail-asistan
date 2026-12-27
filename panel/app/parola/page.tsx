@@ -41,6 +41,12 @@ export default function PasswordPage() {
       <section className="login-card" aria-label="Parola">
       <form onSubmit={submit}>
         <div className="login-mobile-brand"><Brand href="/" /></div>
+        {!me.must_change && (
+          <Link href="/" className="crumb">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            Panele dön
+          </Link>
+        )}
         <h1>{me.must_change ? "Yeni parola belirleyin" : "Parolamı değiştir"}</h1>
         <p className="login-lead">{me.must_change ? "Geçici parolayla girdiniz. Devam etmek için kendi parolanızı belirleyin." : "Güvenliğiniz için parolayı düzenli aralıklarla yenileyin."}</p>
         <div className="field">
@@ -65,7 +71,6 @@ export default function PasswordPage() {
           {busy && <span className="spinner" aria-hidden="true" />}
           {busy ? "Kaydediliyor…" : "Kaydet"}
         </button>
-        {!me.must_change && <p className="solo-back"><Link href="/">Panele dön</Link></p>}
       </form>
       </section>
     </main>
