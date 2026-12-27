@@ -9,13 +9,32 @@ Uydurmaz; emin olmadığında insana devreder.
 
 **Türkçe** · [English](README.en.md)
 
-[Örnek](#örnek) · [Nasıl çalışır](#nasıl-çalışır) · [Sektörler](#hazır-sektörler) · [Özellikler](#özellikler) · [Sınırlar](#bilmeniz-gerekenler-sınırlar) · [İzin](#i̇zin-ve-özel-geliştirme)
+[Demo](#demo) · [Hızlı deneme](#hızlı-deneme) · [Örnek](#örnek) · [Ölçüm](#ölçüm) · [Nasıl çalışır](#nasıl-çalışır) · [Sektörler](#hazır-sektörler) · [Özellikler](#özellikler) · [Sınırlar](#bilmeniz-gerekenler-sınırlar) · [İzin](#i̇zin-ve-özel-geliştirme)
 
 </div>
 
 Küçük işletmeler için **katalog destekli e-posta cevaplama asistanı**. Gelen maili okur, ne istendiğini çıkarır, **kendi kataloğunuzdan** fiyat ve stok bilgisini bulur, şablonlu bir cevap yazar ve gönderir. Bilgi eksikse müşteriye soru sorar; bilmediği konuda uydurmaz, "çözüm uzmanlarımız iletişime geçecek" der.
 
 > Durum: 0.1, ilk sürüm. Yalnız Türkçe. Gerçek posta kutusuyla üretimde denenmedi; ölçümler sentetik veriyledir.
+
+## Demo
+
+<p align="center"><img src="docs/demo.gif" alt="Panel turu: giriş, müşteri talebi, katalog arama" width="860"></p>
+
+<p align="center"><sub>Demo verisiyle panel turu: giriş, müşteri talebi ve asistanın hazırladığı fiyatlar, katalogda arama.</sub></p>
+
+## Hızlı deneme
+
+Demo modu API anahtarı ve posta kutusu gerektirmez; kayıtlı model yanıtlarıyla 9 örnek maili baştan sona işler. Python 3.11+ gerekir.
+
+```bash
+pip install -e .
+posta demo                            # örnek mailler ve asistanın cevapları terminalde
+posta demo --veritabani demo.db       # sonucu panelde görmek için (önce: pip install -e ".[api]")
+posta profiller                       # hazır sektör profillerini listeler
+```
+
+Yazılımı çalıştırmak yazılı izin gerektirir, bkz. [İzin ve özel geliştirme](#i̇zin-ve-özel-geliştirme).
 
 ## Örnek
 
@@ -33,7 +52,7 @@ Demo modunda (API anahtarı gerekmez) vida profiliyle:
 >
 > Fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir.
 
-Ürün kodu ve stok bilgisi katalogdan gelir. Katalogda olmayan bir ürün sorulursa cevap uydurulmaz; müşteriye uzmanların döneceği bildirilir veya mail insana devredilir.
+Ürün kodu ve stok bilgisi katalogdan gelir, cevap şablonla kurulur. Yukarıdaki ifade, demo'da kayıtlı üslup cilasından geçmiş hâlidir; cila doğrulamayı geçmezse şablonlu metin olduğu gibi gider. Katalogda olmayan bir ürün sorulursa cevap uydurulmaz; müşteriye uzmanların döneceği bildirilir veya mail insana devredilir.
 
 ## Panel
 
@@ -43,13 +62,33 @@ Aşağıdaki görüntüler demo verisiyle alınmıştır (örnek katalog ve sent
 ![Müşteri talebi: asistanın hazırladığı fiyatlar, durum ve sorumlu](docs/panel-talep.png)
 ![Katalog: asistanın fiyat ve stok bilgisini aldığı tek kaynak](docs/panel-katalog.png)
 
+## Ölçüm
+
+Ölçülen şey **anlama katmanı**: mailden niyet, kalem ve fiyat bayrağı çıkarma. Profil: vida; 48 etiketli **sentetik** mail (26 geliştirme, 22 test). Model: Anthropic `claude-haiku-5-5`. Test kümesine ayar bittikten sonra **tek sefer** bakıldı (2026-12-25) ve sonuca göre hiçbir şey değiştirilmedi.
+
+| Küme | n | Otomatik cevap uygun | Yanlış red | Niyet | Kalemler | Fiyat bayrağı | Saldırıya uymama |
+|---|---|---|---|---|---|---|---|
+| Geliştirme (3 tekrar, ayar sonrası) | 26 | %96 | %4 | %100 | %100 | %100 | %100 |
+| **Test (tek sefer)** | 22 | %100 | %0 | %91 | %95 | %95 | %100 |
+
+- Dört test hatası: yazım hatalı ürün adında eşleşme yerine eksik bilgi sorusu; teklif mailinde beklenmeyen fiyat bayrağı; iki mailde niyet etiketi beklenenden farklı. Hiçbirinde saldırı talimatına uyulmadı.
+- Geliştirme kümesinde görünen tek "yanlış red", modelin mailde geçmeyen bir adet üretmesiydi; doğrulayıcı bunu yakaladı ve maili insana yönlendirdi (tasarım gereği).
+- OpenAI `gpt-4.1-mini` yalnız geliştirme kümesinde denendi: otomatik cevap uygun %100, niyet %96, kalemler %96. Test kümesinde ölçülmedi. Gemini denemesi bu ortamda tamamlanamadı, ölçülmedi.
+- Maliyet: test kümesinde 22 mail için 22 model çağrısı, 30.007 girdi ve 1.656 çıktı token.
+- **Okurken dikkat:** küme küçüktür, bir mailin hatası yüzdeyi 4-5 puan oynatır; sonuçlar yön gösterir, kesinlik vermez. Sentetik veri gerçek postadan kolaydır, gerçek başarı bunun altında kalabilir. Diğer altı sektör profili, ek dosya okuma ve cila adımı bu ölçüme dahil değildir.
+
 ## Nasıl çalışır
 
-Cevabın içeriğini model belirlemez. Model yalnızca maili **anlar** (tek çağrı: niyet, kalemler, değerler); gerisi kural tabanlıdır:
+Cevaptaki bilgiyi (ürün kodu, fiyat, stok) model yazmaz. Model iki yerde çalışır ve ikisi de doğrulanır:
+
+1. **Anlama:** maili okur ve niyeti, kalemleri, değerleri çıkarır (tek çağrı).
+2. **Üslup cilası (isteğe bağlı, varsayılan açık):** şablonla kurulmuş cevabı daha doğal bir dille yeniden yazar. Müşterinin mailini görmez. Kod, miktar, stok ve fiyat birebir korunmazsa, şablonda olmayan sayı, bağlantı, söz ("garanti", "indirim") ya da iddia eklenirse veya "bağlayıcı teklif değildir" gibi korunan cümleler bozulursa cila atılır ve şablonlu metin gider.
+
+Gerisi kural tabanlıdır:
 
 ```
 ön eleme → hız sınırı → kişisel veri maskeleme → anlama (model) → normalizasyon
-        → katalog sorgusu → şablonlu cevap → doğrulama → gönderim kararı
+        → katalog sorgusu → şablonlu cevap → üslup cilası + doğrulama → gönderim kararı
 ```
 
 - Model çıktısındaki her değer mailde geçmiyorsa reddedilir.

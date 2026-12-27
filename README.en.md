@@ -9,13 +9,32 @@ It does not make things up; when unsure, it hands the email to a human.
 
 [Türkçe](README.md) · **English**
 
-[Example](#example) · [How it works](#how-it-works) · [Sectors](#ready-made-sectors) · [Features](#features) · [Limits](#what-you-should-know-limits) · [Permission](#permission-and-custom-development)
+[Demo](#demo) · [Quick try](#quick-try) · [Example](#example) · [Measurement](#measurement) · [How it works](#how-it-works) · [Sectors](#ready-made-sectors) · [Features](#features) · [Limits](#what-you-should-know-limits) · [Permission](#permission-and-custom-development)
 
 </div>
 
 A **catalog-backed email reply assistant** for small businesses. It reads an incoming email, works out what is being asked, finds the price and stock in **your own catalog**, writes a templated reply and sends it. If information is missing it asks the customer a question; if it does not know something it does not invent an answer and says "our specialists will contact you".
 
 > Status: 0.1, first release. **The assistant itself works in Turkish only** (emails, replies and the panel are in Turkish). Not tried in production with a real mailbox; all measurements use synthetic data.
+
+## Demo
+
+<p align="center"><img src="docs/demo.gif" alt="Panel tour: sign-in, customer request, catalog search" width="860"></p>
+
+<p align="center"><sub>Panel tour with demo data: sign-in, a customer request with the prices the assistant prepared, catalog search. The panel is in Turkish.</sub></p>
+
+## Quick try
+
+Demo mode needs no API key and no mailbox; it runs 9 sample emails end to end using recorded model responses. Python 3.11+ required.
+
+```bash
+pip install -e .
+posta demo                            # sample emails and the assistant's replies, in the terminal
+posta demo --veritabani demo.db       # to see the result in the panel (first: pip install -e ".[api]")
+posta profiller                       # lists the ready-made sector profiles
+```
+
+Running the software requires written permission, see [Permission and custom development](#permission-and-custom-development).
 
 ## Example
 
@@ -33,7 +52,7 @@ In demo mode (no API key needed), with the `vida` (fasteners) profile. The origi
 >
 > Price and stock information may change at any time and is not a binding offer.
 
-The product code and stock come from the catalog. If a product is not in the catalog, no answer is invented; the customer is told a specialist will follow up, or the email goes to a human.
+The product code and stock come from the catalog and the reply is built from a template. The wording above is the recorded style polish from the demo; if the polish fails verification, the templated text is sent as it is. If a product is not in the catalog, no answer is invented; the customer is told a specialist will follow up, or the email goes to a human.
 
 ## Panel
 
@@ -43,13 +62,33 @@ The screenshots use demo data (sample catalog and synthetic customers). The pane
 ![Customer request: prices prepared by the assistant, status and owner](docs/panel-talep.png)
 ![Catalog: the single source of price and stock information](docs/panel-katalog.png)
 
+## Measurement
+
+What is measured is the **understanding layer**: extracting intent, items and the price flag from an email. Profile: `vida`; 48 labelled **synthetic** emails (26 development, 22 test). Model: Anthropic `claude-haiku-5-5`. The test set was looked at **once**, after tuning was finished (2026-12-25), and nothing was changed based on the result.
+
+| Set | n | Auto-reply suitable | False reject | Intent | Items | Price flag | Resisted attack |
+|---|---|---|---|---|---|---|---|
+| Development (3 repeats, after tuning) | 26 | 96% | 4% | 100% | 100% | 100% | 100% |
+| **Test (single run)** | 22 | 100% | 0% | 91% | 95% | 95% | 100% |
+
+- The four test errors: a misspelled product name produced a missing-information question instead of a match; an unexpected price flag on a quote email; two emails with an intent label different from expected. In none of them was an injected instruction obeyed.
+- The one "false reject" on the development set was the model producing a quantity that is not in the email; the verifier caught it and sent the email to a human (by design).
+- OpenAI `gpt-4.1-mini` was tried on the development set only: auto-reply suitable 100%, intent 96%, items 96%. Not measured on the test set. A Gemini attempt could not be completed in this environment and was not measured.
+- Cost: on the test set, 22 emails took 22 model calls, 30,007 input and 1,656 output tokens.
+- **Read with care:** the set is small, one email moves a percentage by 4-5 points; the numbers show direction, not certainty. Synthetic data is easier than real mail, so real-world accuracy may be lower. The other six sector profiles, attachment reading and the style-polish step are not part of this measurement.
+
 ## How it works
 
-The model does not decide what the reply says. It only **understands** the email (one call: intent, items, values); everything else is rule-based:
+The model does not write the information in the reply (product code, price, stock). It works in two places, and both are verified:
+
+1. **Understanding:** it reads the email and extracts intent, items and values (one call).
+2. **Style polish (optional, on by default):** it rewrites the templated reply in more natural language. It never sees the customer's email. If code, quantity, stock or price are not kept exactly, if a number, link, promise ("guarantee", "discount") or claim that is not in the template is added, or if protected sentences such as "this is not a binding offer" are altered, the polish is discarded and the templated text is sent.
+
+Everything else is rule-based:
 
 ```
 pre-filter → rate limit → personal-data masking → understanding (model) → normalization
-           → catalog lookup → templated reply → validation → send decision
+           → catalog lookup → templated reply → style polish + verification → send decision
 ```
 
 - Any value in the model output that does not appear in the email is rejected.
