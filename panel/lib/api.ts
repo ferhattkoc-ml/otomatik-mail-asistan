@@ -145,7 +145,12 @@ export type Measure = {
   reasons: { reason: string; count: number }[];
   fate: Record<"auto" | "draft", Record<"sent" | "cancelled" | "pending" | "sending" | "failed" | "none", number>>;
 };
-export type Weekly = { start: string; end: string; text: string; mails: number; enabled: boolean; last: string };
+export type WeekTotals = { otomatik: number; taslak: number; insana: number; elenen: number };
+export type Weekly = {
+  start: string; end: string; text: string; mails: number; enabled: boolean; last: string;
+  current: { mails: number; needs_reply: number; totals: WeekTotals; fate: Record<"auto" | "draft", Record<string, number>>; topics: { intent: string; total: number; otomatik: number; taslak: number; insana: number }[] };
+  previous: { mails: number; needs_reply: number; totals: WeekTotals };
+};
 export type TotalsRow = { calls: number; input_tokens: number; output_tokens: number; cost: string; unpriced_calls: number };
 export type Usage = {
   days: number; total: TotalsRow; mails: number; cost_per_mail: string | null; currency: string | null;

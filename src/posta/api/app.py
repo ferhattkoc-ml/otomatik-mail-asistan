@@ -974,7 +974,10 @@ def create_app(
     def measure_weekly(_: str = Depends(current_user)) -> dict:
         """Biten son tam haftanın özeti (önceki haftayla karşılaştırmalı)."""
         w = measure.weekly(conn, clock())
-        return {"start": w["start"], "end": w["end"], "text": w["text"], "mails": w["current"]["mails"],
+        cur, prev = w["current"], w["previous"]
+        return {"start": w["start"], "end": w["end"], "text": w["text"], "mails": cur["mails"],
+                "current": {k: cur[k] for k in ("mails", "needs_reply", "totals", "fate", "topics")},
+                "previous": {k: prev[k] for k in ("mails", "needs_reply", "totals")},
                 "enabled": settings.get(measure.WEEKLY_SETTING, "") == "1", "last": settings.get("weekly_summary_note", "")}
 
     @app.put("/api/settings/weekly-summary")
