@@ -64,7 +64,7 @@ Amaç: aynı müşteri ikinci kez yazınca baştan anlatmak zorunda kalmasın.
 - Kural tabanlı; model hafızası yok.
 - Hafıza ham mail değil, kısa kayıttır: ilgilendiği ürünler, açılan talepler. Varsayılan saklama **180 gün**, panelden ayarlanır. Mail içeriği için genel saklama süresi (varsayılan 30 gün) aynen geçerlidir; hafıza onu uzatmaz.
 - Gönderici verisini silme ([docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md)) hafızayı da siler.
-- Panelde görüşme ekranında "bu müşteri daha önce" bölümü.
+- Panelde görüşme ekranında "bu müşteri daha önce" bölümü. (Panel kısmı "Panel yeniden düzenleme" bölümünde, Müşteriler sayfası ve yan panel olarak en son yapılır; Aşama 3'te yalnız arka taraf ve API yapılır.)
 
 **Bitti:** tekrar yazan müşteride önceki talep panelde görünür; silme isteği hafızayı da siler; 180 günü dolan kayıt temizlenir (testli).
 
@@ -101,6 +101,25 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 - Web formu ve WhatsApp, aynı çekirdeği kullanan ek `MailSource` benzeri kaynaklar olarak.
 - Çekirdek kanal bilmez; kanal ayrıntısı bağlayıcıda kalır ([docs/PLAN.md](docs/PLAN.md) ilke 9-10).
 - WhatsApp için resmi iş API'si koşulları ve maliyeti aşama başında araştırılır; çalışmayan bir yol kurulmaz.
+
+## Panel yeniden düzenleme (en son yapılır)
+
+Karar (2026-12-27): panel kalabalıklaştı (İstatistik sayfası çok uzun, Aşama 3 de eklenecek). Bu iş **tüm aşamalardan sonra**, Aşama 0'dan hemen önce yapılır; o zamana kadar yeni ekranlar mevcut sayfalara eklenir, sonra topluca düzenlenir. Amaç: kolay kullanım.
+
+İlkeler:
+- **Tamamen Türkçe.** Ekranda, düğmede, hata mesajında, boş durum metninde İngilizce sözcük kalmaz. Teknik terim gerekiyorsa Türkçesi yazılır ("webhook" yerine "bildirim adresi", "token" yerine "erişim anahtarı" gibi). Son adımda panelin tüm metinleri taranır, İngilizce kalan yer listelenip düzeltilir.
+- **Mevcut stil korunur**, Quantum Command Center'ın yalnız yapısı örnek alınır: liste yerinde kalır, ayrıntı sağdan açılan yan panelde görünür. İki ürünün görünümü karıştırılmaz.
+- **Tek yan panel bileşeni:** müşteri, talep ve giden mail ayrıntıları aynı sağdan açılan panelle gösterilir.
+- **Sayfalar bölünür, her sayfa tek iş yapar.** Uzun sayfa yerine yan menüde ayrı sayfalar.
+
+Yapılacaklar:
+- [ ] **Müşteriler** sayfası (Günlük iş grubunda): solda gönderici listesi (son yazış, mail sayısı, açık talep), sağda yan panel (ilgilendiği ürünler, önceki talepler, konular). Görüşme ekranında yalnız küçük "Bu müşteri daha önce yazmış (3 kez)" bağlantısı; tıklayınca aynı yan panel açılır. (Aşama 3'ün panel kısmı; arka taraf Aşama 3'te yapılır.)
+- [ ] **İstatistik üç sayfaya bölünür** (Raporlar grubunda): Özet (kartlar, giden cevap akıbeti), Konular ve nedenler, Haftalık özet. Firma bilgileri öneri kutusu yerinde kalır.
+- [ ] Talep ve giden mail listelerinde ayrıntı yan panelde açılır.
+- [ ] **Türkçe taraması:** panelin tüm metinleri (düğmeler, etiketler, hata ve boş durum metinleri, yer tutucular) taranır; İngilizce kalan her şey Türkçeleştirilir. Teknik adlar (ör. "SMTP", "IMAP") kalır ama yanında Türkçe açıklama olur.
+- [ ] Yeni yapı tarayıcıda gerçek veriyle gezilir; yeni kullanıcı gözüyle "bunu nereden yaparım" testi yapılır.
+
+**Bitti:** panelde İngilizce metin kalmadı (tarama listesiyle kanıtlı); hiçbir sayfa iki ekran boyundan uzun değil; müşteri, talep ve giden mail ayrıntıları aynı yan panelden açılıyor.
 
 ## Aşama 0: Yayına hazırlık ve ilk sürüm (v0.1) (en sona ertelendi)
 
