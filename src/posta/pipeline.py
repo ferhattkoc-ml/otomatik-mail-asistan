@@ -63,6 +63,7 @@ class Outcome:
     reply_text: str = ""
     handoff: bool = False          # görüşme ayrıca insana (panele) düşüyor
     polished: bool = False
+    codes: list[str] = field(default_factory=list)  # cevapta sözü geçen ürün kodları (müşteri hafızası için)
     stage: Stage | None = None
     request: Request | None = None
 
@@ -220,6 +221,7 @@ class Pipeline:
         outcome = self._enqueue(email, reply, decision_, now, mail_id, conv.key)
         outcome.intent, outcome.polished, outcome.stage, outcome.request = u.intent, polished, stage, request
         outcome.handoff = reply.mode is ReplyMode.HANDOFF
+        outcome.codes = list(reply.facts.get("codes", []))
         outcome.reasons = decision_.reasons + [r for r in reply.reasons if r not in decision_.reasons]
         return outcome
 

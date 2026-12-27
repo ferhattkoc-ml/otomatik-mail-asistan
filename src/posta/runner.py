@@ -17,7 +17,8 @@ from .compose import compose_handoff, usable_name
 from .mail_io import MailSender, MailSource, build_outgoing
 from .mailbox import MailboxError
 from .mailqueue import MailQueue
-from .pipeline import Outcome, Pipeline
+from .memory import CustomerMemory
+from .pipeline import Outcome, Pipeline, Result
 from .policy import FailureAction, RetryPolicy, classify_failure
 from .stats import OutcomeLog
 
@@ -39,10 +40,11 @@ class RunSummary:
 class Runner:
     def __init__(self, pipeline: Pipeline, queue: MailQueue, source: MailSource, sender: MailSender,
                  retry: RetryPolicy = RetryPolicy(), fetch_limit: int = 50, batch_limit: int = 100,
-                 outcomes: OutcomeLog | None = None) -> None:
+                 outcomes: OutcomeLog | None = None, memory: CustomerMemory | None = None) -> None:
         self.p, self.queue, self.source, self.sender = pipeline, queue, source, sender
         self.retry, self.fetch_limit, self.batch_limit = retry, fetch_limit, batch_limit
         self.outcomes = outcomes  # verilirse her mailin sonucu istatistik için kaydedilir
+        self.memory = memory      # verilirse gerçek müşteri mailleri gönderici hafızasına işlenir
 
     def run_once(self, now: datetime) -> RunSummary:
         s = RunSummary()
@@ -78,6 +80,9 @@ class Runner:
                                   intent=outcome.intent.value if outcome.intent else "",
                                   stage=outcome.stage.name if outcome.stage else "", handoff=outcome.handoff,
                                   polished=outcome.polished, reasons=outcome.reasons)
+            if self.memory is not None and outcome.result not in (Result.SKIPPED, Result.RATE_LIMITED):
+                self.memory.record(queued.email.sender, now, intent=outcome.intent.value if outcome.intent else "", codes=outcome.codes,
+                                   request_key=outcome.request.key if outcome.request else "")
             s.processed += 1
             s.results[outcome.result.value] = s.results.get(outcome.result.value, 0) + 1
 
@@ -95,6 +100,8 @@ class Runner:
         self.queue.complete(mail_id, now, f"devir: {reason}")
         if self.outcomes is not None:
             self.outcomes.add(now, result="handed_off", mail_id=mail_id, handoff=True, reasons=[reason])
+        if self.memory is not None:
+            self.memory.record(email.sender, now)
 
 
 def _note(outcome: Outcome) -> str:

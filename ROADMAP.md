@@ -68,6 +68,8 @@ Amaç: aynı müşteri ikinci kez yazınca baştan anlatmak zorunda kalmasın.
 
 **Bitti:** tekrar yazan müşteride önceki talep panelde görünür; silme isteği hafızayı da siler; 180 günü dolan kayıt temizlenir (testli).
 
+**Durum (2026-12-27):** arka taraf yapıldı: `src/posta/memory.py`, çalıştırıcıdan kayıt, 180 gün (ayarlanır) temizlik, gönderici silmeyle birlikte silinme, `GET /api/customers` ve `/api/customers/detail`, Gizlilik sayfasında süre ayarı (testli, tarayıcıda denendi). Kalan: Müşteriler sayfası ve yan panel, "Panel yeniden düzenleme" bölümünde en sonda.
+
 ## Aşama 4: Ek okuma
 
 Amaç: Excel, PDF ve görsel ekli mailler insana düşmesin. Sıra, "model son çare" ilkesine göre kuruldu; her basamak bir öncekinin yetmediği yerde devreye girer.

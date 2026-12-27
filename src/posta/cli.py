@@ -329,6 +329,7 @@ def cmd_connector(args: argparse.Namespace) -> int:
 
 def cmd_privacy(args: argparse.Namespace) -> int:
     """Saklama süresi dolanı temizler veya bir adresin tüm verisini siler; silme kayıtlarını yedek için dışa/içe aktarır."""
+    from .memory import DEFAULT_MEMORY_DAYS
     from .retention import DEFAULT_DAYS, Retention
     from .settings_store import SettingsStore
 
@@ -350,8 +351,10 @@ def cmd_privacy(args: argparse.Namespace) -> int:
     elif args.yeniden_uygula:
         print(f"Silme kayıtları yeniden uygulandı: {retention.apply_tombstones().as_dict()}")
     else:
-        days = SettingsStore(conn).get("retention_days", "")
-        counts = retention.purge_expired(now, args.gun or (int(days) if days.isdigit() else DEFAULT_DAYS))
+        store = SettingsStore(conn)
+        days, mem = store.get("retention_days", ""), store.get("memory_days", "")
+        counts = retention.purge_expired(now, args.gun or (int(days) if days.isdigit() else DEFAULT_DAYS),
+                                         int(mem) if mem.isdigit() else DEFAULT_MEMORY_DAYS)
         print(f"Süresi dolanlar temizlendi: {counts.as_dict()}")
     return 0
 

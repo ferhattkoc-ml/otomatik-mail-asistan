@@ -138,7 +138,7 @@ def api():
 def test_privacy_api_flow_and_audit_has_no_address(api):
     conn, client, h = api
     seed(conn)
-    assert client.get("/api/privacy").json() == {"retention_days": 30, "last_purge": "", "tombstones": 0}
+    assert client.get("/api/privacy").json() == {"retention_days": 30, "memory_days": 180, "last_purge": "", "tombstones": 0}
     assert client.put("/api/privacy/retention", json={"days": 0}, headers=h).status_code == 422
     assert client.put("/api/privacy/retention", json={"days": 14}, headers=h).json() == {"retention_days": 14}
     assert client.post("/api/privacy/forget", json={"email": "yanlis"}, headers=h).status_code == 422

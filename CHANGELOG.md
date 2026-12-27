@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Müşteri hafızası (arka taraf): gönderici başına kısa kayıt (tarihler, mail sayısı, konular, ürün kodları, talep numaraları; metin yok), varsayılan 180 gün saklama (Gizlilik sayfasından ayarlanır), gönderici silmeyle birlikte silinir. `GET /api/customers`, `GET /api/customers/detail`.
 - Cila doğrulaması sıkılaştı: şablonda olmayan iddia (teslim süresi, "en uygun", "her zaman", kalite/sertifika, rezerve) ve olumsuzluk değişimi (var/yok kayması) cilalı metni reddettirir; şablonlu metin gider.
 - Devredilenlerden öğrenme: Firma bilgileri sayfası, "hazır cevap yok" diye size kalan genel soruları konulara eşleyip cevabı boş olan sık konular için yazma önerisi gösterir (kural tabanlı, model çağrısı yok). Cevabı yazılı olduğu halde seçilmeyen konular ayrıca bildirilir.
 - Haftalık özet: biten son tam haftanın (pazartesi-pazar, UTC) sayımları önceki haftayla karşılaştırılarak panelde gösterilir; isteğe bağlı olarak her hafta bildirim webhook'una gönderilir (yalnız sayı ve konu adı, müşteri verisi yok). `GET /api/measure/weekly`, `PUT /api/settings/weekly-summary`.

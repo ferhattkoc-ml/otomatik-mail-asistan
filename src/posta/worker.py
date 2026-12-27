@@ -40,6 +40,7 @@ from .catalog_sync import CatalogSync, SourceFetcher, SyncService
 from .connector import ConnectorService
 from .stock_layer import StockOverlay, StockStore
 from .retention import DEFAULT_DAYS, Retention
+from .memory import DEFAULT_MEMORY_DAYS, CustomerMemory
 from .stats import OutcomeLog, SqliteUsageLog
 from .store import SqliteConversationStore, SqliteRequestStore
 from .templates import Templates
@@ -156,7 +157,7 @@ class Worker:
                             conversations=SqliteConversationStore(self.conn), requests=SqliteRequestStore(self.conn),
                             outbox=Outbox(self.conn), limiter=RateLimiter(self.conn), config=config)
         assert source is not None and sender is not None
-        return Runner(pipeline, MailQueue(self.conn), source, sender, outcomes=OutcomeLog(self.conn)), ""
+        return Runner(pipeline, MailQueue(self.conn), source, sender, outcomes=OutcomeLog(self.conn), memory=CustomerMemory(self.conn)), ""
 
     # --- tur --------------------------------------------------------------------
 
@@ -225,7 +226,8 @@ class Worker:
         if self.settings.get("last_purge_day") == now.date().isoformat():
             return
         raw = self.settings.get("retention_days", "")
-        self.retention.purge_expired(now, int(raw) if raw.isdigit() else DEFAULT_DAYS)
+        mem = self.settings.get("memory_days", "")
+        self.retention.purge_expired(now, int(raw) if raw.isdigit() else DEFAULT_DAYS, int(mem) if mem.isdigit() else DEFAULT_MEMORY_DAYS)
         self.settings.put("last_purge_day", now.date().isoformat())
         self.settings.put("last_purge", now.isoformat(timespec="minutes"))
 

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from .db import epoch, transaction
+from .memory import validate_days as validate_memory_days
 
 DEFAULT_DAYS = 30
 MIN_DAYS, MAX_DAYS = 1, 3650
@@ -48,14 +49,15 @@ class Counts:
     requests: int = 0
     events: int = 0
     other: int = 0
+    memory: int = 0
     details: dict[str, int] = field(default_factory=dict)
 
     def total(self) -> int:
-        return self.mails + self.outbox + self.conversations + self.requests + self.events + self.other
+        return self.mails + self.outbox + self.conversations + self.requests + self.events + self.other + self.memory
 
     def as_dict(self) -> dict[str, int]:
         return {"mails": self.mails, "outbox": self.outbox, "conversations": self.conversations, "requests": self.requests,
-                "events": self.events, "other": self.other}
+                "events": self.events, "other": self.other, "memory": self.memory}
 
 
 class Retention:
@@ -65,7 +67,7 @@ class Retention:
 
     # --- süre dolumu ---------------------------------------------------------
 
-    def purge_expired(self, now: datetime, days: int = DEFAULT_DAYS) -> Counts:
+    def purge_expired(self, now: datetime, days: int = DEFAULT_DAYS, memory_days: int | None = None) -> Counts:
         validate_days(days)
         cutoff = epoch(now - timedelta(days=days))
         n = Counts()
@@ -84,7 +86,13 @@ class Retention:
             n.conversations = self._delete_keys(c, "conversations", stale)
             n.other = self._drop_claims(c, closed + stale)
             n.events = c.execute("DELETE FROM events WHERE at<?", (epoch(now - timedelta(days=EVENT_DAYS)),)).rowcount
+            if memory_days is not None and self._has_table(c, "customer_memory"):  # müşteri hafızası kendi (daha uzun) süresiyle
+                n.memory += c.execute("DELETE FROM customer_memory WHERE last_at<?", (epoch(now - timedelta(days=validate_memory_days(memory_days))),)).rowcount
         return n
+
+    @staticmethod
+    def _has_table(c, name: str) -> bool:
+        return c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
     @staticmethod
     def _delete_keys(c, table: str, keys: list[str]) -> int:
@@ -168,6 +176,11 @@ class Retention:
                 for k in chunk:
                     c.execute("DELETE FROM notif_sent WHERE key LIKE ?", (f"%:{k}%",))
         n.other = self._drop_claims(c, keys)
+        if self._has_table(c, "customer_memory"):  # müşteri hafızası da silinir
+            for row in c.execute("SELECT address FROM customer_memory").fetchall():
+                if matches(row[0]):
+                    c.execute("DELETE FROM customer_memory WHERE address=?", (row[0],))
+                    n.memory += 1
         for row in c.execute("SELECT id, sender FROM events").fetchall():
             if matches(row["sender"]):
                 c.execute("DELETE FROM events WHERE id=?", (row["id"],))

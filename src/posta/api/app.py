@@ -34,6 +34,8 @@ from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_
 from ..health import WorkerStatus
 from ..mailqueue import MailQueue
 from ..notifications import Notifier, validate_webhook_url
+from ..memory import DEFAULT_MEMORY_DAYS, CustomerMemory
+from ..memory import validate_days as validate_memory_days
 from ..retention import DEFAULT_DAYS, Retention, validate_days
 from ..outbox import Outbox, OutboxEntry, OutboxKind, OutboxStatus
 from ..policy import AutoSendSettings
@@ -857,8 +859,45 @@ def create_app(
 
     @app.get("/api/privacy")
     def privacy(_: str = Depends(admin_read)) -> dict:
-        return {"retention_days": _retention_days(), "last_purge": settings.get("last_purge", ""),
+        return {"retention_days": _retention_days(), "memory_days": _memory_days(), "last_purge": settings.get("last_purge", ""),
                 "tombstones": len(retention.export_tombstones())}
+
+    def _memory_days() -> int:
+        raw = settings.get("memory_days", "")
+        return int(raw) if raw.isdigit() else DEFAULT_MEMORY_DAYS
+
+    @app.put("/api/privacy/memory-days")
+    def set_memory_days(body: RetentionBody, user: str = Depends(admin_guard)) -> dict:
+        old = _memory_days()
+        settings.put("memory_days", str(validate_memory_days(body.days)))
+        audit.add(clock(), user, "privacy.memory_days", "", str(old), str(body.days))
+        return {"memory_days": body.days}
+
+    memory = CustomerMemory(conn)
+
+    def _memory_view(m) -> dict:
+        reqs = []
+        for key in reversed(m.requests):
+            row = conn.execute("SELECT status, created_at FROM requests WHERE key=?", (key,)).fetchone()
+            reqs.append({"key": key, "status": row["status"] if row else "", "created_at": row["created_at"] if row else 0, "exists": row is not None})
+        return {"address": m.address, "first_at": m.first_at, "last_at": m.last_at, "mails": m.mails,
+                "topics": dict(sorted(m.topics.items(), key=lambda kv: -kv[1])),
+                "products": [{"code": k, "count": v} for k, v in sorted(m.products.items(), key=lambda kv: (-kv[1], kv[0]))],
+                "requests": reqs}
+
+    @app.get("/api/customers")
+    def customers(q: str = "", _: str = Depends(current_user)) -> dict:
+        """Müşteri hafızası: gönderici başına kısa kayıt (mail içeriği değil). Son yazışa göre."""
+        items = memory.list(q)
+        return {"memory_days": _memory_days(),
+                "items": [{"address": m.address, "last_at": m.last_at, "mails": m.mails, "requests": len(m.requests)} for m in items]}
+
+    @app.get("/api/customers/detail")
+    def customer_detail(address: str, _: str = Depends(current_user)) -> dict:
+        m = memory.get(address)
+        if m is None:
+            raise HTTPException(404, "bu adres için hafıza kaydı yok")
+        return _memory_view(m)
 
     @app.put("/api/privacy/retention")
     def set_retention(body: RetentionBody, user: str = Depends(admin_guard)) -> dict:
@@ -869,7 +908,7 @@ def create_app(
 
     @app.post("/api/privacy/purge")
     def purge_now(user: str = Depends(admin_guard)) -> dict:
-        counts = retention.purge_expired(clock(), _retention_days())
+        counts = retention.purge_expired(clock(), _retention_days(), _memory_days())
         settings.put("last_purge", clock().isoformat(timespec="minutes"))
         audit.add(clock(), user, "privacy.purge", "", "", str(counts.total()))
         return counts.as_dict()

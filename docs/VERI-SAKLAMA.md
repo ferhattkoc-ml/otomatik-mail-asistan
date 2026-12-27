@@ -30,6 +30,15 @@ yakalayamaz (sınırlar README'de listelenir).
   **açık (kapanmamış) talepler** silinmez; talebi kapatmak sizin kararınızdır.
 - Mailin tekrar işlenmesini önleyen `Message-ID` kaydı kalır (teknik tanımlayıcıdır; mail içeriği değildir).
 
+## Müşteri hafızası
+
+Aynı adres tekrar yazınca yöneticiye "bu müşteri daha önce" bilgisini göstermek için her göndericinin kısa bir kaydı tutulur: adres, ilk ve son yazış tarihi, mail sayısı, konu sayıları (stok, fiyat, teklif...), sözü geçen ürün kodları (en çok 20) ve açılan talep numaraları (en çok 20). **Mail metni, cevap metni, ad ve telefon tutulmaz.** Hafıza müşteriye giden cevabı değiştirmez; yalnız panelde gösterilir.
+
+- **Süre:** son yazıştan itibaren varsayılan **180 gün** (Gizlilik > Müşteri hafızası süresi, 1-3650). Mail içeriğinin genel süresini (varsayılan 30 gün) uzatmaz; mail içeriği o süre dolunca hafıza kaydı durdukça silinir.
+- **Temizlik:** çalıştırıcı günde bir kez, `posta gizlilik` komutu ve "Şimdi temizle" düğmesi süresi dolan hafıza kayıtlarını da siler.
+- **Silme:** bir göndericinin verisini silmek hafıza kaydını da siler; silme kaydından yeniden uygulama da aynı şekilde.
+- Ön elemeye takılan (otomatik, bülten) ve hız sınırına takılan mailler hafızaya girmez.
+
 ## Bir göndericinin verisini silme
 
 Panel: Gizlilik > "Bir göndericinin tüm verisini sil". Komut satırı: `posta gizlilik --adres kisi@ornek.com`.
