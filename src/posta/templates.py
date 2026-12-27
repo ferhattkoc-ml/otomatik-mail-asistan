@@ -56,6 +56,7 @@ TEMPLATE_SPECS: dict[str, frozenset[str]] = {
     "devir": frozenset({"devir"}),
     "baglayici_degil": frozenset(),
     "fiyat_ozel": frozenset({"fiyat"}),
+    "siparis_alindi": frozenset(),
     "teklif_ozel_fiyat": frozenset(),
     "teklif_giris": frozenset(),
     "teklif_kalem": frozenset({"sira", "aciklama", "kod", "miktar", "fiyat", "toplam"}),
@@ -65,6 +66,7 @@ TEMPLATE_SPECS: dict[str, frozenset[str]] = {
 
 # Sonradan eklenen anahtarlar: eski şablon dosyalarında yoksa bu genel metinler kullanılır (dosyalar bozulmasın).
 OPTIONAL_DEFAULTS: dict[str, str] = {
+    "siparis_alindi": "Onayınız için teşekkür ederiz. Siparişiniz ekibimize iletildi; teslimat ve ödeme ayrıntıları için en kısa sürede size dönüş yapılacaktır.",
     "fiyat_ozel": "Size özel birim fiyat: {fiyat}.",
     "teklif_ozel_fiyat": "Bu teklifteki fiyatlar size özel tanımlı fiyatlardır.",
     "teklif_giris": "Talebiniz için hazırladığımız teklif aşağıdadır.",

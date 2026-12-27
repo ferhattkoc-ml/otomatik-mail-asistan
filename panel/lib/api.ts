@@ -1,9 +1,9 @@
 export type Counts = { queued: number; processing: number; done: number; failed: number };
 
 export const STATUS_LABEL: Record<string, string> = {
-  yeni: "Yeni", arandi: "Arandı", teklif_verildi: "Teklif verildi", kapandi: "Kapandı",
+  yeni: "Yeni", arandi: "Arandı", teklif_verildi: "Teklif verildi", siparis_onaylandi: "Sipariş onaylandı", kapandi: "Kapandı",
 };
-export const STATUS_ORDER = ["yeni", "arandi", "teklif_verildi", "kapandi"] as const;
+export const STATUS_ORDER = ["yeni", "arandi", "teklif_verildi", "siparis_onaylandi", "kapandi"] as const;
 
 export type QuotePreview = {
   ok: boolean; text: string; problems: string[]; warnings: string[]; grand_total: string | null; to?: string; outbox_id?: number;

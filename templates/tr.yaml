@@ -22,6 +22,7 @@ sablonlar:
   toplam: "{miktar} adet için toplam: {toplam}."
   genel_toplam: "Genel toplam: {toplam}."
   # Müşteriye özel tanımlı fiyat (panelde "Müşteri fiyatları"); liste fiyatından farklıysa kullanılır
+  siparis_alindi: "Onayınız için teşekkür ederiz. Siparişiniz ekibimize iletildi; teslimat ve ödeme ayrıntıları için en kısa sürede size dönüş yapılacaktır."
   fiyat_ozel: "Size özel birim fiyat: {fiyat}."
 
   # Teklif taslağı (talep kartından, insan onayıyla gider)

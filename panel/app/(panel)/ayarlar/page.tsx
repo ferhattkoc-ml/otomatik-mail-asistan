@@ -19,6 +19,8 @@ export default function SettingsHub() {
       text: "Cevapların kendiliğinden mi gideceği, yoksa onayınızı mı bekleyeceği.", status: s.auto_send.enabled ? "Açık" : "Kapalı" },
     { href: "/ayarlar/katalog-kaynagi", title: "Katalog kaynağı", ok: Boolean(sync),
       text: "Kataloğu elle yüklemek yerine bir adresten veya dosyadan kendiliğinden almak (isteğe bağlı).", status: sync ? "Ayarlı" : "Kullanılmıyor" },
+    { href: "/ayarlar/teklif", title: "Teklif", ok: true,
+      text: "Müşteriye giden teklif metninde yazan geçerlilik süresi.", status: "Ayarlanabilir" },
     { href: "/ayarlar/bildirim", title: "Bildirimler", ok: s.webhook.set,
       text: "Yeni talep ve sorunları Slack gibi bir yere haber verir (isteğe bağlı).", status: s.webhook.set ? `${s.webhook.host} bağlı` : "Kullanılmıyor" },
   ];

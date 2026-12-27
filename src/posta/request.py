@@ -29,6 +29,7 @@ class RequestStatus(str, Enum):
     NEW = "yeni"
     CALLED = "arandi"
     QUOTED = "teklif_verildi"
+    ORDERED = "siparis_onaylandi"
     CLOSED = "kapandi"
 
 

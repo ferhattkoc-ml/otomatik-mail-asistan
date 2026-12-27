@@ -86,14 +86,14 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 
 ## Aşama 5: Teklif ve sipariş akışı
 
-**Durum:** teklif taslağı yapıldı (talep ayrıntı sayfasında "Teklifi hazırla") ve onay bekleyen taslakların metni panelde düzenlenebiliyor; sipariş durumu ve geçerlilik süresi ayarı kaldı. Tarayıcıda gerçek veriyle denendi.
+**Durum: TAMAM.** Teklif taslağı (talep ayrıntı sayfasında "Teklifi hazırla"), taslak metin düzenleme, sipariş onayı ve geçerlilik süresi ayarı kodlandı. Teklif akışı ve düzenleme tarayıcıda gerçek veriyle denendi; sipariş onayı ve süre ayarı yalnız testlerle doğrulandı.
 
 - Toplam tutar kodla hesaplanır (adet x birim fiyat, KDV durumu); model hesap yapmaz.
 - Teklif taslağı panelde hazırlanır; müşteriye giden teklif metni şablonla yazılır. Gönderim varsayılan olarak onaylıdır.
 - Talep kartı durumları: yeni, arandı, teklif verildi, kapandı. Teklif taslağı onaylanınca durum kendiliğinden "teklif verildi" olur.
-- Yapıldı: fiyat ve toplamlar teklif anında katalogdan yeniden okunup hesaplanır; çözülmemiş kalem, eski katalog, fiyatsız ürün ya da geçersiz adet varsa hiç teklif kurulmaz; stok yetersizliği ve fiyat değişikliği uyarı olarak gösterilir. Geçerlilik süresi şimdilik sabit 7 gündür (ayar yok).
+- Yapıldı: fiyat ve toplamlar teklif anında katalogdan yeniden okunup hesaplanır; çözülmemiş kalem, eski katalog, fiyatsız ürün ya da geçersiz adet varsa hiç teklif kurulmaz; stok yetersizliği ve fiyat değişikliği uyarı olarak gösterilir. Geçerlilik süresi panelde Ayarlar > Teklif'ten 1-90 gün arasında ayarlanır (varsayılan 7).
 - Yapıldı: Giden mailler'de onay bekleyen her taslağın metni "Metni düzenle" ile değiştirilebilir (yalnız onaydan önce; düzenlenen taslağa "metin elle düzenlendi" işareti düşer, denetim kaydına metin yazılmaz).
-- Kaldı: sipariş onayı (müşteri "onaylıyorum" dediğinde kart durumu), geçerlilik süresi ayarı.
+- Yapıldı: sipariş onayı. Teklif verilmiş bir talebin konuşmasında müşteri kısa ve açık bir onayla dönerse ("onaylıyorum", "kabul ediyoruz", "sipariş verelim") kart "sipariş onaylandı" olur ve "ekibimize iletildi" cevabı TASLAK olarak insana düşer; kendiliğinden gitmez. Model kullanılmaz, kural tabanlıdır ve temkinlidir: soru, değişiklik isteği, "ama/fakat", olumsuzluk, fiyat/adet konuşması ve 14 kelimeyi aşan metin onay sayılmaz. Onay yalnız talep "teklif verildi" durumundaysa işlenir. Sipariş onaylanmış ya da kapanmış kart, sonradan onaylanan yeni bir teklif taslağıyla geri alınmaz.
 
 **Bitti:** bir talepten teklif taslağı çıkar, rakamlar doğrulanır, insan onayıyla gider.
 

@@ -21,11 +21,12 @@ from enum import Enum
 from .attachments import ReadResult, read_attachments
 from .catalog_source import CatalogSource
 from .customer_prices import resolve as resolve_price
+from .order_confirm import is_order_confirmation
 from .cleaning import clean_email
 from .company_info import InfoTopic
 from .compose import (
     contact_request_line,
-    Reply, ReplyMode, ReplySettings, compose_ack, compose_handoff, compose_reply, info_blocks, usable_name,
+    Reply, ReplyMode, ReplySettings, _empty_facts, compose_ack, compose_handoff, compose_reply, info_blocks, usable_name,
 )
 from .content_kind import ContentKind, classify_content
 from .conversation import ContactInfo, ConversationSettings, Stage, advance, extract_contact, missing_contact_fields
@@ -42,7 +43,7 @@ from .policy import AutoSendSettings, SendAction, SendDecision, decide_send
 from .prefilter import prefilter
 from .profile import Profile
 from .query import ItemStatus, query_items
-from .request import Request, build_request
+from .request import Request, RequestStatus, build_request
 from .sender_auth import verify_sender
 from .store import SqliteConversationStore, SqliteRequestStore
 from .templates import Templates
@@ -135,6 +136,18 @@ class Pipeline:
             return Outcome(Result.SILENT, [g.reason], stage=conv.stage, handoff=True)
 
         name = usable_name(email.sender_name) or (conv.contact.name or None)
+
+        # --- teklife verilen onay: kart "sipariş onaylandı" olur, cevap taslak olarak insana düşer (model çağrılmaz) ---
+        if not content.kinds and is_order_confirmation(cleaned.body):
+            card = self.requests.get(conv.key)
+            if card is not None and str(card["status"]) == RequestStatus.QUOTED.value:
+                self.requests.set_status(conv.key, RequestStatus.ORDERED, now)
+                reply = Reply(self.templates.render("siparis_alindi"), ReplyMode.HANDOFF, ["müşteri teklifi onayladı"], _empty_facts())
+                mark_handed_off(conv, "müşteri teklifi onayladı")
+                reasons = ["müşteri teklifi onayladı: sipariş insan tarafından teyit edilmeli"]
+                if not verify_sender(email, cfg.trusted_auth_servers).auto_send_allowed:
+                    reasons.append("gönderen doğrulanamadı")
+                return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None, force_draft=reasons)
 
         # --- sabit (modelsiz) cevaplar: sınır aşımı, ek/özel tür -----------------
         if g.action is Action.HANDOFF_REPLY:
@@ -277,9 +290,10 @@ class Pipeline:
         return first
 
     def _finish_static(self, email: Email, conv, contact, reply: Reply, now: datetime, waited: int,
-                       mail_id: int | None, *, intent: Intent | None, sender_ok: bool = True) -> Outcome:
+                       mail_id: int | None, *, intent: Intent | None, sender_ok: bool = True,
+                       force_draft: list[str] | None = None) -> Outcome:
         decision_ = self._decide(intent=intent, waited=waited, sender_ok=sender_ok, recipient=email.sender,
-                                 now=now, static=True)
+                                 now=now, static=True, force_draft=force_draft)
         stage = advance(conv, email, intent, settings=self.cfg.conversation, contact=contact,
                         replied=decision_.action is SendAction.SEND, has_items=False)
         if not self.conversations.save_respecting_takeover(conv, now):

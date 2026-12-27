@@ -70,6 +70,10 @@ class CompanyInfoBody(BaseModel):
     topics: list[InfoTopicBody] = Field(max_length=company_info.MAX_TOPICS)
 
 
+class QuoteSettingsBody(BaseModel):
+    validity_days: int = Field(ge=1, le=90)
+
+
 class CustomerPriceBody(BaseModel):
     name: str = Field(max_length=200)
     matches: list[str] = Field(max_length=200)
@@ -427,7 +431,8 @@ def create_app(
         if not company:
             raise HTTPException(409, "önce Ayarlar bölümünden firma adını yazın")
         tpl = templates or load_templates(catalog.profile.template_path or DEFAULT_TEMPLATES)
-        return found, quote_mod.prepare(found, catalog, catalog.profile, tpl, company=company, today=clock().date(), prices=cust_prices)
+        return found, quote_mod.prepare(found, catalog, catalog.profile, tpl, company=company, today=clock().date(), prices=cust_prices,
+                                                                           validity_days=_validity_days())
 
     @app.get("/api/requests/{key:path}/quote")
     def preview_quote(key: str, _: str = Depends(current_user)) -> dict:
@@ -482,6 +487,23 @@ def create_app(
         audit.add(clock(), user, "request.status", key, str(before["status"]), body.status.value)
         return requests_store.get(key) or {}
 
+    def _validity_days() -> int:
+        try:
+            return min(max(int(settings.get("quote_validity_days", "") or quote_mod.QUOTE_VALIDITY_DAYS), 1), 90)
+        except ValueError:
+            return quote_mod.QUOTE_VALIDITY_DAYS
+
+    @app.get("/api/quote-settings")
+    def get_quote_settings(_: str = Depends(admin_read)) -> dict:
+        return {"validity_days": _validity_days(), "default": quote_mod.QUOTE_VALIDITY_DAYS}
+
+    @app.put("/api/quote-settings")
+    def put_quote_settings(body: QuoteSettingsBody, user: str = Depends(admin_guard)) -> dict:
+        old = _validity_days()
+        settings.put("quote_validity_days", str(body.validity_days))
+        audit.add(clock(), user, "settings.quote", "validity_days", str(old), str(body.validity_days))
+        return get_quote_settings(user)
+
     # --- müşteriye özel fiyat (yalnız yönetici) -------------------------------------------------------
 
     def _known_codes() -> set[str] | None:
@@ -532,7 +554,10 @@ def create_app(
         result = _outbox_action(entry_id, "outbox.approve", user, OutboxKind.DRAFT, outbox.approve)
         entry = outbox.get(entry_id)
         if entry is not None and quote_mod.MARKER in entry.reasons and entry.conv_key:
-            try:  # teklif onaylandı: talep kartı "teklif verildi" olur
+            card = requests_store.get(entry.conv_key)
+            try:  # teklif onaylandı: talep kartı "teklif verildi" olur (sipariş onaylanmış ya da kapanmış kart geri alınmaz)
+                if card is not None and str(card["status"]) in (RequestStatus.ORDERED.value, RequestStatus.CLOSED.value):
+                    raise KeyError(entry.conv_key)
                 requests_store.set_status(entry.conv_key, RequestStatus.QUOTED, clock())
                 audit.add(clock(), user, "request.status", entry.conv_key, "", RequestStatus.QUOTED.value)
             except KeyError:

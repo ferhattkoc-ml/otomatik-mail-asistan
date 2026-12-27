@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Empty, Loading, Notice, PageHead, Table } from "@/components/ui";
 import { api, RequestRow, STATUS_LABEL, STATUS_ORDER, Unauthorized } from "@/lib/api";
 
-const TONE: Record<string, string> = { yeni: "warn", arandi: "accent", teklif_verildi: "accent", kapandi: "ok" };
+const TONE: Record<string, string> = { yeni: "warn", arandi: "accent", teklif_verildi: "accent", siparis_onaylandi: "ok", kapandi: "ok" };
 
 export default function RequestsPage() {
   const [rows, setRows] = useState<RequestRow[] | null>(null);
