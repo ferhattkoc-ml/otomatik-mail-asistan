@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from .. import company_info, learning, measure
 from .. import quote as quote_mod
 from ..customer_prices import CustomerPrices, PriceError
+from .. import web_form
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
@@ -68,6 +69,18 @@ class InfoTopicBody(BaseModel):
 
 class CompanyInfoBody(BaseModel):
     topics: list[InfoTopicBody] = Field(max_length=company_info.MAX_TOPICS)
+
+
+class WebFormBody(BaseModel):
+    name: str = Field(default="", max_length=200)
+    email: str = Field(max_length=300)
+    message: str = Field(max_length=20000)
+    website: str = Field(default="", max_length=200)  # gizli tuzak alanı: insan doldurmaz
+
+
+class WebFormSettingsBody(BaseModel):
+    enabled: bool
+    origins: list[str] = Field(default_factory=list, max_length=100)
 
 
 class QuoteSettingsBody(BaseModel):
@@ -277,6 +290,7 @@ def create_app(
     audit = AuditLog(conn)
     claims = Claims(conn)
     cust_prices = CustomerPrices(conn)
+    form_guard = web_form.FormGuard(conn)
     requests_store, convs, outbox, queue = (SqliteRequestStore(conn), SqliteConversationStore(conn),
                                             Outbox(conn), MailQueue(conn))
     app = FastAPI(title="Posta Asistan API", version="0.1.0", docs_url=None, redoc_url=None,
@@ -503,6 +517,69 @@ def create_app(
         settings.put("quote_validity_days", str(body.validity_days))
         audit.add(clock(), user, "settings.quote", "validity_days", str(old), str(body.validity_days))
         return get_quote_settings(user)
+
+    # --- web formu kanalı (Aşama 7) -------------------------------------------------------------------
+
+    def _form_settings() -> dict:
+        try:
+            origins = json.loads(settings.get("web_form_origins", "[]") or "[]")
+        except ValueError:
+            origins = []
+        return {"enabled": settings.get("web_form_enabled", "") == "1", "origins": origins if isinstance(origins, list) else []}
+
+    @app.get("/api/web-form-settings")
+    def get_web_form_settings(_: str = Depends(admin_read)) -> dict:
+        return _form_settings()
+
+    @app.put("/api/web-form-settings")
+    def put_web_form_settings(body: WebFormSettingsBody, user: str = Depends(admin_guard)) -> dict:
+        try:
+            origins = web_form.normalize_origins(body.origins)
+        except web_form.FormError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if body.enabled and not origins:
+            raise HTTPException(422, "formu açmak için en az bir site adresi yazın")
+        old = _form_settings()
+        settings.put("web_form_enabled", "1" if body.enabled else "0")
+        settings.put("web_form_origins", json.dumps(origins))
+        audit.add(clock(), user, "settings.web_form", "web_form", "açık" if old["enabled"] else "kapalı", "açık" if body.enabled else "kapalı")
+        return _form_settings()
+
+    def _cors(origin: str | None) -> dict[str, str]:
+        return {"Access-Control-Allow-Origin": origin, "Vary": "Origin"} if origin else {"Vary": "Origin"}
+
+    def _form_origin(request: Request) -> str | None:
+        """Form açık değilse 404, Origin tanımlı değilse 403. Origin başlığı olmayan (tarayıcı dışı) istek reddedilir."""
+        cfg = _form_settings()
+        if not cfg["enabled"]:
+            raise HTTPException(404, "form kapalı")
+        origin = (request.headers.get("origin") or "").strip().lower().rstrip("/")
+        if origin not in cfg["origins"]:
+            raise HTTPException(403, "bu siteden gönderim kabul edilmiyor")
+        return origin
+
+    @app.options("/api/public/web-form")
+    def web_form_preflight(request: Request) -> Response:
+        origin = _form_origin(request)
+        return Response(status_code=204, headers={**_cors(origin), "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type",
+                                                  "Access-Control-Max-Age": "600"})
+
+    @app.post("/api/public/web-form")
+    def web_form_submit(body: WebFormBody, request: Request) -> Response:
+        origin = _form_origin(request)
+        headers = _cors(origin)
+        now = clock()
+        ip = request.client.host if request.client else ""
+        if not form_guard.allow(ip, now):
+            return Response(json.dumps({"detail": "çok sık gönderim; lütfen biraz sonra tekrar deneyin"}), 429, headers=headers, media_type="application/json")
+        if body.website.strip():  # bot: kabul edilmiş gibi yanıtla, at
+            return Response(json.dumps({"ok": True}), 200, headers=headers, media_type="application/json")
+        try:
+            mail = web_form.build_email(body.name, body.email, body.message)
+        except web_form.FormError as exc:
+            return Response(json.dumps({"detail": str(exc)}), 422, headers=headers, media_type="application/json")
+        queue.enqueue(mail, now)
+        return Response(json.dumps({"ok": True}), 200, headers=headers, media_type="application/json")
 
     # --- müşteriye özel fiyat (yalnız yönetici) -------------------------------------------------------
 

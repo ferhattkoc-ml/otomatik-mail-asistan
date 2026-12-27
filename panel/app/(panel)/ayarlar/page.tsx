@@ -21,6 +21,8 @@ export default function SettingsHub() {
       text: "Kataloğu elle yüklemek yerine bir adresten veya dosyadan kendiliğinden almak (isteğe bağlı).", status: sync ? "Ayarlı" : "Kullanılmıyor" },
     { href: "/ayarlar/teklif", title: "Teklif", ok: true,
       text: "Müşteriye giden teklif metninde yazan geçerlilik süresi.", status: "Ayarlanabilir" },
+    { href: "/ayarlar/web-formu", title: "Web formu", ok: false,
+      text: "Sitenizdeki iletişim formundan gelen mesajları da aynı hattan geçirir (isteğe bağlı).", status: "Ayarlardan açılır" },
     { href: "/ayarlar/bildirim", title: "Bildirimler", ok: s.webhook.set,
       text: "Yeni talep ve sorunları Slack gibi bir yere haber verir (isteğe bağlı).", status: s.webhook.set ? `${s.webhook.host} bağlı` : "Kullanılmıyor" },
   ];
