@@ -117,6 +117,8 @@ export default function LoginPage() {
     setGreet(h < 6 ? "İyi geceler" : h < 12 ? "Günaydın" : h < 18 ? "İyi günler" : "İyi akşamlar");
     setDate(now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" }));
     setDark(document.documentElement.getAttribute("data-theme") === "dark" || (!document.documentElement.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches));
+    // Geçerli bir oturum zaten varsa (çerez eski değilse) giriş formunu göstermeden panele geç.
+    fetch("/api/me").then((r) => { if (r.ok) window.location.href = "/"; }).catch(() => undefined);
     fetch("/api/login/options").then((r) => r.json()).then((o) => setMailReset(!!o.reset_by_mail)).catch(() => setMailReset(false));
     try {
       const saved = localStorage.getItem(USER_KEY);
