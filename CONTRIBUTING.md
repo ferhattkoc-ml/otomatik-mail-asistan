@@ -1,5 +1,7 @@
 # Katkı rehberi
 
+**Lisans notu:** bu depo açık kaynak değil, kaynağı görülebilir ve tüm hakları saklıdır ([LICENSE](LICENSE)). Katkı göndermeden önce telif hakkı sahibinden yazılı izin alın; gönderilen katkı LICENSE'ın 5. maddesindeki koşullarla kabul edilir.
+
 ## Kurulum ve test
 
 ```bash

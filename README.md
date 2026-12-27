@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/ferhattkoc-ml/otomatik-mail-asistan/actions/workflows/ci.yml/badge.svg)](https://github.com/ferhattkoc-ml/otomatik-mail-asistan/actions/workflows/ci.yml)
 
-Küçük işletmeler için açık kaynak, **katalog destekli e-posta cevaplama asistanı**. Gelen maili okur, ne istendiğini çıkarır, **kendi kataloğunuzdan** fiyat ve stok bilgisini bulur, şablonlu bir cevap yazar ve gönderir. Bilgi eksikse müşteriye soru sorar; bilmediği konuda uydurmaz, "çözüm uzmanlarımız iletişime geçecek" der.
+Küçük işletmeler için **katalog destekli e-posta cevaplama asistanı**. Gelen maili okur, ne istendiğini çıkarır, **kendi kataloğunuzdan** fiyat ve stok bilgisini bulur, şablonlu bir cevap yazar ve gönderir. Bilgi eksikse müşteriye soru sorar; bilmediği konuda uydurmaz, "çözüm uzmanlarımız iletişime geçecek" der.
 
 Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yaml`: alanlar, eşanlamlılar, birimler). Yedi hazır sektör var; `posta profiller` ile listelenir, `--profil <ad>` (Docker'da `POSTA_PROFIL`) ile seçilir:
 
@@ -60,4 +60,4 @@ Panel ve Docker: [docs/KURULUM.md](docs/KURULUM.md).
 
 ## Katkı ve lisans
 
-[ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) · MIT lisansı ([LICENSE](LICENSE)).
+[ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) · Lisans: kaynağı görülebilir, tüm hakları saklı ([LICENSE](LICENSE)). Kod okunabilir ve incelenebilir; **çalıştırmak, kopyalamak, değiştirmek, entegre etmek ve dağıtmak yazılı izin gerektirir.** Açık kaynak değildir.

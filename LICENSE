@@ -1,21 +1,39 @@
-MIT License
+posta-asistan: Kaynağı Görülebilir, Tüm Hakları Saklı Lisans
+Source-Available, All Rights Reserved License
 
-Copyright (c) 2026 posta-asistan contributors
+Telif hakkı (c) 2026 [TELİF HAKKI SAHİBİ: AD SOYAD, YAYIMLAMADAN ÖNCE YAZILACAK]. Tüm hakları saklıdır.
+Copyright (c) 2026 [COPYRIGHT HOLDER: FULL NAME, TO BE FILLED IN BEFORE PUBLISHING]. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Bu yazılım AÇIK KAYNAK DEĞİLDİR. Kaynak kodu yalnızca incelenebilsin diye görünür tutulur.
+This software is NOT open source. The source code is made visible for inspection only.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Serbest olan / Permitted without permission
+   Kaynak kodu okumak ve incelemek. / Reading and inspecting the source code.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Yazılı izin gerektirenler / Require prior written permission of the copyright holder
+   a) yazılımı çalıştırmak (deneme ve değerlendirme amaçlı olsa bile) / running the software (including for trial or evaluation);
+   b) kodu veya bir bölümünü kopyalamak / copying the code or any part of it;
+   c) kodu değiştirmek, türev çalışma yapmak, başka bir adla veya markayla kullanmak / modifying it, creating derivative works, or using it under another name or brand;
+   d) kendi sistemine veya ürününe entegre etmek / integrating it into your own systems or products;
+   e) dağıtmak, yeniden yayımlamak, kiralamak, hizmet olarak sunmak veya satmak / distributing, republishing, renting, offering as a service, or selling.
+
+3. Yazılı izin, telif hakkı sahibinden alınır; izin verilmediyse yukarıdaki işlemlerin hiçbiri yapılamaz.
+   Permission is obtained from the copyright holder. Where none has been granted, none of the acts in section 2 may be performed.
+
+4. Barındırma platformu istisnası / Hosting platform exception
+   Kod GitHub gibi bir platformda herkese açık yayımlanırsa, platformun hizmet şartlarının kullanıcılara tanıdığı sınırlı haklar (kodu o platformda görüntüleme ve platform içinde fork'lama) bu lisansla genişletilmez; bu haklar yalnızca platform içindedir ve yukarıdaki 2. maddedeki işlemlere izin vermez.
+   If the code is published publicly on a platform such as GitHub, the limited rights granted to users by that platform's terms of service (viewing the code there and forking it within the platform) are not extended by this license and do not permit any act listed in section 2.
+
+5. Katkılar / Contributions
+   Bu depoya katkı gönderen kişi, katkısının kendisine ait olduğunu ve telif hakkı sahibinin onu bu lisans veya değiştirilmiş başka bir lisansla kullanma, değiştirme, dağıtma ve lisanslama hakkına sahip olmasını kabul eder.
+   By submitting a contribution you confirm it is yours to give and grant the copyright holder the right to use, modify, distribute and license it under this or any other license.
+
+6. Garanti yoktur / No warranty
+   YAZILIM "OLDUĞU GİBİ" SUNULUR; AÇIK VEYA ZIMNİ HİÇBİR GARANTİ VERİLMEZ. TELİF HAKKI SAHİBİ, YAZILIMDAN DOĞAN HİÇBİR ZARARDAN SORUMLU DEĞİLDİR.
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY DAMAGES ARISING FROM IT.
+
+7. Çelişki / Conflict
+   Türkçe ve İngilizce metin arasında çelişki olursa Türkçe metin esas alınır.
+   In case of conflict between the Turkish and English text, the Turkish text prevails.
+
+İzin talebi için iletişim / Contact for permission requests: [İLETİŞİM, YAYIMLAMADAN ÖNCE YAZILACAK]

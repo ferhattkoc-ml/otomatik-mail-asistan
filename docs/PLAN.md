@@ -1,6 +1,6 @@
 # posta-asistan: Plan
 
-Küçük işletmelerin gelen müşteri maillerini katalog verisiyle cevaplayan, açık kaynak bir asistan.
+Küçük işletmelerin gelen müşteri maillerini katalog verisiyle cevaplayan, bir asistan (kaynağı görülebilir, tüm hakları saklı).
 
 Ürün sektör bağımsızdır. "Katalog", işletmenin sattığı şeylerin özellikli kaydıdır: ürün, plan, hizmet. Sektöre özgü olan her şey bir profil dosyasındadır. Örnek profiller:
 - Bağlantı elemanları: "2 mm çaplı 10 mm uzunlukta vida var mı, üretim yapıyor musunuz?"
@@ -243,4 +243,4 @@ Her faz sonunda ölçüm raporu güncellenir ve repo yayınlanabilir durumda olu
 
 ## Teknik
 
-Python (FastAPI) arka uç, Next.js panel, tek repo. Veritabanı SQLite, sonra Postgres seçeneği. Panelde basit giriş. Lisans MIT. İlk sürüm yalnız Türkçe (arayüz, şablonlar, örnek veriler, belgeler). Dil dosyaları ayrı tutulduğu için İngilizce sonradan eklenir, kodda değişiklik gerektirmez.
+Python (FastAPI) arka uç, Next.js panel, tek repo. Veritabanı SQLite, sonra Postgres seçeneği. Panelde basit giriş. Lisans: kaynağı görülebilir, tüm hakları saklı (bkz. LICENSE). İlk sürüm yalnız Türkçe (arayüz, şablonlar, örnek veriler, belgeler). Dil dosyaları ayrı tutulduğu için İngilizce sonradan eklenir, kodda değişiklik gerektirmez.

@@ -1,7 +1,8 @@
 [project]
 name = "posta-asistan"
 version = "0.1.0"
-description = "Küçük işletmeler için açık kaynak, katalog destekli e-posta cevaplama asistanı"
+description = "Küçük işletmeler için katalog destekli e-posta cevaplama asistanı"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6", "pydantic>=2"]
 
