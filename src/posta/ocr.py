@@ -33,7 +33,7 @@ class OcrError(Exception):
 def _row_score(img) -> float:
     """Satır satır ortalama parlaklığın değişintisi: yazı satırları yatay hizalıysa en yüksektir."""
     from PIL import Image
-    col = list(img.resize((1, img.height), Image.BOX).getdata())
+    col = img.convert("L").resize((1, img.height), Image.BOX).tobytes()
     mean = sum(col) / len(col)
     return sum((v - mean) ** 2 for v in col)
 
