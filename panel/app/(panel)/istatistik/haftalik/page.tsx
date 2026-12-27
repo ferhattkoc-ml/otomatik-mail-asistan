@@ -32,6 +32,15 @@ function csv(w: Weekly): string {
   return "\uFEFF" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
 }
 
+/** Tarayıcının yazdırma penceresi açılır; "PDF olarak kaydet" seçilince dosya adı özetin adı olur. */
+function savePdf(w: Weekly) {
+  const old = document.title;
+  document.title = `haftalik-ozet-${w.start}`;
+  const restore = () => { document.title = old; window.removeEventListener("afterprint", restore); };
+  window.addEventListener("afterprint", restore);
+  window.print();
+}
+
 function download(w: Weekly) {
   const url = URL.createObjectURL(new Blob([csv(w)], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -54,7 +63,12 @@ export default function StatsWeekly() {
       <PageHead title="Haftalık özet" lead={`Geçen hafta (${dm(w.start)} - ${dm(w.end)}) sayılarla. İsterseniz her hafta bir bildirim adresine de gönderilir.`} />
       {c.mails === 0 ? <Empty title="Geçen hafta işlenen mail yok">Mail geldikçe özet burada oluşur.</Empty> : (
         <>
-          <div className="actions" style={{ marginTop: 0 }}><button className="primary" onClick={() => download(w)}>Özeti indir (Excel)</button></div>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <button className="primary" onClick={() => savePdf(w)}>PDF olarak indir</button>
+            <button onClick={() => download(w)}>Excel olarak indir</button>
+          </div>
+          <p className="help noprint" style={{ marginTop: -8 }}>PDF için açılan pencerede hedef olarak &quot;PDF olarak kaydet&quot; seçin.</p>
+          <p className="print-only" style={{ margin: "0 0 12px" }}><strong>Posta Asistan haftalık özet</strong>, {dm(w.start)} - {dm(w.end)}.{w.end.slice(0, 4)}</p>
           <section className="cards" aria-label="Geçen haftanın sayıları">
             <Stat label="İşlenen mail" value={c.mails} hint={delta(c.mails, p.mails) || `${c.needs_reply} tanesi cevap gerektirdi`} />
             <Stat label="Asistanın cevapladığı" value={c.totals.otomatik} hint={delta(c.totals.otomatik, p.totals.otomatik)} />
@@ -83,7 +97,7 @@ export default function StatsWeekly() {
           <p className="help">Bunlar sayımdır; cevapların doğru olup olmadığını göstermez.</p>
         </>
       )}
-      <p className="help">
+      <p className="help noprint">
         {w.enabled ? "Bu özet her hafta bildirim adresinize de gönderilir." : <>İsterseniz bu özet her hafta bir bildirim adresine gönderilir: <Link href="/ayarlar/bildirim">Ayarlar, Bildirimler</Link>.</>}
         {w.last && <> Son gönderim: {w.last}</>}
       </p>

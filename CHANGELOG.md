@@ -4,7 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
-- Haftalık özet sayfası: düz metin yerine sayı kartları (önceki haftayla fark), giden cevaplar ve size en çok kalan konular tabloları; "Özeti indir (Excel)" ile CSV dosyası olarak indirilir.
+- Haftalık özet sayfası: düz metin yerine sayı kartları (önceki haftayla fark), giden cevaplar ve size en çok kalan konular tabloları; "PDF olarak indir" (yazdırma penceresinden PDF kaydı; sade, tek sayfa çıktı) ve "Excel olarak indir" (CSV) düğmeleri.
 - Etkinlik geçmişi: kod tabanındaki adlar (`outbox:12`, `admin`, `true`, `draft/pending`, `rol #3` gibi) ekranda Türkçe gösterilir; eksik olay adları (rol, toplu düzenleme, davet, parola kodu) eklendi; ayrıntı sütununda hedef ve değişiklik birlikte görünür.
 - Özel roller: yönetici kendi rolünü adlandırıp (örn. "Stok sorumlusu") on iki alandan her biri için Yok / Görüntüle / Düzenle izni verebilir; kullanıcıya rol atanır. Kullanıcılar sayfasına "Roller ve yetkiler" sekmesi, rol kartları ve izin düzenleyici yan paneli eklendi. İzinler yalnız menüde değil API'de zorlanır (eşlemesi olmayan uç özel rol için kapalıdır); kullanıcı ve rol yönetimi hiçbir özel role verilemez; rol değişikliği açık oturumda hemen geçerli olur; atanmış kullanıcısı olan rol silinemez. Yerleşik Yönetici ve Operatör davranışı değişmedi.
 - Firma bilgileri: "Kendi sorularınız (isteğe bağlı)" ayrı bölümü; sayfanın altına gömülü düğme yerine yeni soru alanı, tek tıkla eklenen örnek sorular (numune, minimum sipariş, garanti vb.), yeni sorunun cevap alanına otomatik odak ve sabit Kaydet çubuğu.
