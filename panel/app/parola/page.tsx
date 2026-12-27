@@ -11,6 +11,7 @@ export default function PasswordPage() {
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
 
   useEffect(() => {
     api<Me>("/api/me").then(setMe).catch((e) => { if (e instanceof Unauthorized) window.location.href = "/login"; });
@@ -32,28 +33,36 @@ export default function PasswordPage() {
   }
 
   if (!me) return null;
+  const type = show ? "text" : "password";
   return (
-    <main className="login">
-      <form onSubmit={submit}>
-        <Brand href="/" />
+    <main className="solo">
+      <form onSubmit={submit} className="solo-card">
+        <div className="solo-brand"><Brand href="/" /></div>
         <h1>{me.must_change ? "Yeni parola belirleyin" : "Parolamı değiştir"}</h1>
-        {me.must_change && <p className="hint" style={{ margin: "4px 0 20px" }}>Geçici parolayla girdiniz. Devam etmek için kendi parolanızı belirleyin.</p>}
+        <p className="login-lead">{me.must_change ? "Geçici parolayla girdiniz. Devam etmek için kendi parolanızı belirleyin." : "Güvenliğiniz için parolayı düzenli aralıklarla yenileyin."}</p>
         <div className="field">
           <label htmlFor="current">{me.must_change ? "Geçici parola" : "Mevcut parola"}</label>
-          <input id="current" name="current" type="password" autoComplete="current-password" required />
+          <input id="current" name="current" type={type} autoComplete="current-password" required autoFocus />
         </div>
         <div className="field">
-          <label htmlFor="new">Yeni parola (en az 12 karakter)</label>
-          <input id="new" name="new" type="password" autoComplete="new-password" minLength={12} required />
+          <label htmlFor="new">Yeni parola</label>
+          <input id="new" name="new" type={type} autoComplete="new-password" minLength={12} required aria-describedby="new-help" />
+          <p id="new-help" className="help">En az 12 karakter; eskisinden farklı olmalı.</p>
         </div>
         <div className="field">
           <label htmlFor="again">Yeni parola (tekrar)</label>
-          <input id="again" name="again" type="password" autoComplete="new-password" minLength={12} required />
+          <input id="again" name="again" type={type} autoComplete="new-password" minLength={12} required />
         </div>
-        {error && <div className="notice error" role="alert">{error}</div>}
-        {done && <div className="notice ok" role="status">Parola değiştirildi. Diğer oturumlarınız kapatıldı.</div>}
-        <button className="primary" type="submit" disabled={busy} style={{ width: "100%" }}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
-        {!me.must_change && <p><Link href="/">Panele dön</Link></p>}
+        <label className="check solo-show"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Parolaları göster</label>
+        <div aria-live="polite">
+          {error && <div className="notice error" role="alert">{error}</div>}
+          {done && <div className="notice ok" role="status">Parola değiştirildi. Diğer oturumlarınız kapatıldı.</div>}
+        </div>
+        <button className="primary solo-submit" type="submit" disabled={busy}>
+          {busy && <span className="spinner" aria-hidden="true" />}
+          {busy ? "Kaydediliyor…" : "Kaydet"}
+        </button>
+        {!me.must_change && <p className="solo-back"><Link href="/">Panele dön</Link></p>}
       </form>
     </main>
   );
