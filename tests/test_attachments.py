@@ -341,3 +341,34 @@ def test_tesseract_yoksa_ocr_hazir_degil(monkeypatch):
     import posta.ocr as o
     monkeypatch.setattr(o.shutil, "which", lambda name: None)
     assert o.available() is False and o.default_engine() is None
+
+
+def test_on_islem_egri_ve_kucuk_goruntuyu_duzeltir():
+    from PIL import Image, ImageDraw
+    from posta.ocr import TARGET_WIDTH, _row_score, prepare
+    img = Image.new("L", (400, 120), 255)
+    d = ImageDraw.Draw(img)
+    for y in (20, 50, 80):
+        d.rectangle((20, y, 380, y + 10), fill=0)                     # üç yatay "yazı satırı"
+    tilted = img.rotate(4, fillcolor=255)
+    out = prepare(tilted)
+    assert out.width >= TARGET_WIDTH and out.mode == "L"
+    straight = prepare(img)
+    assert _row_score(out.resize((400, 120))) > 0.7 * _row_score(straight.resize((400, 120)))   # eğrilik büyük ölçüde giderildi
+
+
+@pytest.mark.skipif(not __import__("posta.ocr", fromlist=["x"]).available(), reason="Tesseract kurulu değil")
+def test_gercek_tesseract_egri_siparisi_okur(profile, catalog):
+    import posta.ocr as o
+    from PIL import Image, ImageDraw, ImageFont
+    img = Image.new("L", (900, 300), 255)
+    d = ImageDraw.Draw(img)
+    font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 30) if Path("/System/Library/Fonts/Helvetica.ttc").exists() else None
+    if font is None:
+        pytest.skip("yazı tipi yok")
+    for i, t in enumerate(["Kod          Adet", "V-0210       500", "V-0316       20"]):
+        d.text((40, 30 + i * 70), t, font=font, fill=0)
+    buf = io.BytesIO()
+    img.rotate(3, fillcolor=255).save(buf, "PNG")
+    r = read_attachments(email_with(att("e.png", buf.getvalue())), profile, catalog, o.default_engine())
+    assert r.ok and [i["adet"] for i in r.items] == ["500", "20"]

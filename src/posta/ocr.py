@@ -12,6 +12,8 @@ from typing import Protocol
 
 MIN_LINE_CONFIDENCE = 70.0   # bunun altındaki satır "okunamadı" sayılır
 MAX_PIXELS = 25_000_000      # çok büyük görüntü açılmaz
+TARGET_WIDTH = 1600          # daha dar görüntü büyütülür
+MAX_SKEW = 10                # derece; bundan fazla eğri sayfa düzeltilmez
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,38 @@ class Engine(Protocol):
 
 class OcrError(Exception):
     """Görüntü çözülemedi ya da motor hata verdi (ayrıntı yazılmaz)."""
+
+
+def _row_score(img) -> float:
+    """Satır satır ortalama parlaklığın değişintisi: yazı satırları yatay hizalıysa en yüksektir."""
+    from PIL import Image
+    col = list(img.resize((1, img.height), Image.BOX).getdata())
+    mean = sum(col) / len(col)
+    return sum((v - mean) ** 2 for v in col)
+
+
+def _deskew(img):
+    from PIL import Image
+    small = img.copy()
+    small.thumbnail((600, 600))
+    best, best_angle = -1.0, 0.0
+    for step in range(-MAX_SKEW * 2, MAX_SKEW * 2 + 1):   # yarım derecelik adımlar
+        angle = step / 2
+        score = _row_score(small.rotate(angle, resample=Image.BILINEAR, fillcolor=255))
+        if score > best:
+            best, best_angle = score, angle
+    return img if best_angle == 0 else img.rotate(best_angle, resample=Image.BICUBIC, expand=True, fillcolor=255)
+
+
+def prepare(img):
+    """Tesseract için ön işlem: gri, kontrast, eğriliği düzeltme, küçük görüntüyü büyütme. İçeriği değiştirmez, yalnız okunabilirliği artırır."""
+    from PIL import Image, ImageFilter, ImageOps
+    img = ImageOps.autocontrast(img.convert("L"))
+    if img.width < TARGET_WIDTH:
+        scale = TARGET_WIDTH / img.width
+        img = img.resize((TARGET_WIDTH, max(1, round(img.height * scale))), Image.LANCZOS)
+    img = img.filter(ImageFilter.MedianFilter(3))           # tuz-biber gürültüsü
+    return _deskew(img)
 
 
 class TesseractEngine:
@@ -44,7 +78,7 @@ class TesseractEngine:
             Image.MAX_IMAGE_PIXELS = MAX_PIXELS
             img = Image.open(io.BytesIO(image))
             img.load()
-            data = self._t.image_to_data(img.convert("L"), lang=self.lang, output_type=self._t.Output.DICT, timeout=30)
+            data = self._t.image_to_data(prepare(img), lang=self.lang, output_type=self._t.Output.DICT, timeout=30)
         except Exception:  # noqa: BLE001 - bozuk görüntü, zaman aşımı vb.
             raise OcrError("görüntü okunamadı") from None
         lines: dict[tuple[int, int, int], list[tuple[str, float]]] = {}
