@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 
+from .attachments import ReadResult, read_attachments
 from .catalog_source import CatalogSource
 from .cleaning import clean_email
 from .company_info import InfoTopic
@@ -25,7 +26,7 @@ from .compose import (
     contact_request_line,
     Reply, ReplyMode, ReplySettings, compose_ack, compose_handoff, compose_reply, info_blocks, usable_name,
 )
-from .content_kind import classify_content
+from .content_kind import ContentKind, classify_content
 from .conversation import ContactInfo, ConversationSettings, Stage, advance, extract_contact, missing_contact_fields
 from .handoff import Action, Limits, gate, mark_handed_off
 from .limits import RateLimiter
@@ -35,7 +36,7 @@ from .model_client import ModelClient
 from .models import Email
 from .outbox import Outbox
 from .polish import DEFAULT_TONE, polish
-from .policy import AutoSendSettings, SendAction, decide_send
+from .policy import AutoSendSettings, SendAction, SendDecision, decide_send
 from .prefilter import prefilter
 from .profile import Profile
 from .query import ItemStatus, query_items
@@ -43,7 +44,8 @@ from .request import Request, build_request
 from .sender_auth import verify_sender
 from .store import SqliteConversationStore, SqliteRequestStore
 from .templates import Templates
-from .understanding import Intent, understand
+from .understanding import Intent, Understanding, understand
+from .understanding import Item as UItem
 
 
 class Result(str, Enum):
@@ -132,10 +134,18 @@ class Pipeline:
             reply = compose_handoff(self.profile, self.templates, cfg.reply, name, g.reason)
             mark_handed_off(conv, g.reason)
             return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None)
+        from_attachment: ReadResult | None = None
+        attachment_note: list[str] = []
         if content.handoff:
-            reply = (compose_ack(self.templates, cfg.reply, name) if content.ack_reply
-                     else compose_handoff(self.profile, self.templates, cfg.reply, name, "ek veya özel tür"))
-            return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None)
+            read = self._read_attachment_items(email, content)
+            if read is not None and read.ok:
+                from_attachment = read
+            else:
+                reply = (compose_ack(self.templates, cfg.reply, name) if content.ack_reply
+                         else compose_handoff(self.profile, self.templates, cfg.reply, name, "ek veya özel tür"))
+                if read is not None and read.reasons:  # okunamayan ekin nedeni yalnız taslaktaki nedenler listesine gider
+                    reply = Reply(reply.text, reply.mode, reply.reasons + [f"ek okunamadı: {r}" for r in read.reasons[:3]], reply.facts)
+                return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None)
 
         auth = verify_sender(email, cfg.trusted_auth_servers)
 
@@ -146,27 +156,33 @@ class Pipeline:
             return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
                                        sender_ok=auth.auto_send_allowed)
 
-        # --- maskeleme ve anlama -------------------------------------------------
-        names = [n for n in (email.sender_name, conv.contact.name, contact.name) if n]
-        if cfg.masking:
-            prepared = prepare_for_model(cleaned.body, names=names)
-            if not prepared.ok:
+        if from_attachment is not None:  # ek tablosundan kuralla okunan kalemler: model çağrılmaz, metin dışarı çıkmaz
+            u = Understanding(Intent.QUANTITY_OR_QUOTE, [UItem(dict(f), True) for f in from_attachment.items])
+            attachment_note = ["ekten okunan kalemler: onayınız gerekir"]
+            if cleaned.body.strip():
+                attachment_note.append("mail metni ek okumada kullanılmadı; metni de kontrol edin")
+        else:
+            # --- maskeleme ve anlama -------------------------------------------------
+            names = [n for n in (email.sender_name, conv.contact.name, contact.name) if n]
+            if cfg.masking:
+                prepared = prepare_for_model(cleaned.body, names=names)
+                if not prepared.ok:
+                    reply = compose_handoff(self.profile, self.templates, cfg.reply, name,
+                                            f"kişisel veri maskelenemedi ({prepared.reason})")
+                    return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
+                                               sender_ok=auth.auto_send_allowed)
+                model_text = prepared.text
+            else:
+                model_text = cleaned.body
+
+            info_questions = {tid: t.question for tid, t in cfg.info.items()}
+            understood = understand(self.model, self.profile, model_text, topics=info_questions or None)
+            if not understood.ok or understood.understanding is None:
                 reply = compose_handoff(self.profile, self.templates, cfg.reply, name,
-                                        f"kişisel veri maskelenemedi ({prepared.reason})")
+                                        f"mail anlaşılamadı ({understood.reason})")
                 return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
                                            sender_ok=auth.auto_send_allowed)
-            model_text = prepared.text
-        else:
-            model_text = cleaned.body
-
-        info_questions = {tid: t.question for tid, t in cfg.info.items()}
-        understood = understand(self.model, self.profile, model_text, topics=info_questions or None)
-        if not understood.ok or understood.understanding is None:
-            reply = compose_handoff(self.profile, self.templates, cfg.reply, name,
-                                    f"mail anlaşılamadı ({understood.reason})")
-            return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
-                                       sender_ok=auth.auto_send_allowed)
-        u = understood.understanding
+            u = understood.understanding
 
         # --- sorgu ve cevap ------------------------------------------------------
         contact_missing: list[str] = []
@@ -203,7 +219,8 @@ class Pipeline:
 
         # --- gönderim kararı, sonra görüşme/talep güncellemesi -------------------
         decision_ = self._decide(intent=u.intent, waited=waited_seconds, sender_ok=auth.auto_send_allowed,
-                                 recipient=email.sender, now=now, static=u.intent is Intent.COMPLAINT)
+                                 recipient=email.sender, now=now, static=u.intent is Intent.COMPLAINT,
+                                 force_draft=attachment_note)
         has_items = bool(query and any(r.status is not ItemStatus.NEEDS_INFO for r in query.items))
         stage = advance(conv, email, u.intent, settings=cfg.conversation, contact=contact,
                         replied=decision_.action is SendAction.SEND, has_items=has_items)
@@ -227,9 +244,18 @@ class Pipeline:
 
     # ------------------------------------------------------------------
 
+    def _read_attachment_items(self, email: Email, content) -> ReadResult | None:
+        """Yalnız "tek başına ek" olan mailde (iletme, yalnız görsel, boş mail değil) ekten kalem okumayı dener."""
+        if content.kinds != frozenset({ContentKind.ATTACHMENT}):
+            return None
+        return read_attachments(email, self.profile, self.catalog)
+
     def _decide(self, *, intent: Intent | None, waited: int, sender_ok: bool, recipient: str, now: datetime,
-                static: bool = False):
+                static: bool = False, force_draft: list[str] | None = None):
         settings = self.cfg.send
+        if force_draft:  # ekten okunan kalemler hiçbir zaman otomatik gitmez; otomatik gönderim kotası da harcanmaz
+            first = decide_send(settings, intent=intent, waited_seconds=waited, sender_allowed=sender_ok, static_reply=static)
+            return SendDecision(SendAction.DRAFT, 0, first.reasons + [r for r in force_draft if r not in first.reasons])
         first = decide_send(settings, intent=intent, waited_seconds=waited, sender_allowed=sender_ok,
                             static_reply=static)
         if first.action is SendAction.SEND and not self.limiter.try_reserve_auto_send(recipient, now).allowed:

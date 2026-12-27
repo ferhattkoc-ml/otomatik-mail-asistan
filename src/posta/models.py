@@ -10,6 +10,9 @@ class Attachment(BaseModel):
     content_type: str = ""
     size: int = 0
     inline: bool = False  # Content-Disposition: inline (ör. imza logosu)
+    # Okunabilir ekin (xlsx/csv/pdf, sınırlı boyut) base64 içeriği; yoksa boş. Mail içeriğiyle aynı saklama süresine tabidir (süre dolunca/gönderici
+    # silinince email_json ile birlikte gider). Hiçbir API cevabına girmez.
+    data: str = Field(default="", repr=False)
 
 
 class Email(BaseModel):

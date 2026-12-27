@@ -7,7 +7,7 @@
 
 | Veri | Nerede | İçerik |
 |---|---|---|
-| Gelen mail | kuyruk (`mails.email_json`) | gönderen, konu, metin, başlıklar |
+| Gelen mail | kuyruk (`mails.email_json`) | gönderen, konu, metin, başlıklar; okunabilir ekler (xlsx/csv/pdf, en çok 5 MB) içeriğiyle |
 | Giden mail / taslak | `outbox` | alıcı, konu, gövde, başlıklar |
 | Görüşme | `conversations` | iletişim bilgisi (ad, e-posta, telefon, firma), aşama, sayaçlar |
 | Talep kartı | `requests` | iletişim bilgisi, istenen kalemler, durum |

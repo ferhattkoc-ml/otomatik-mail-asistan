@@ -34,6 +34,7 @@ from email.utils import formatdate, getaddresses, parseaddr
 from typing import Callable
 
 from .mail_io import MailSendError, OutgoingMail
+from . import attachments
 from .models import Attachment, Email
 from .oauth import OAuthError
 from .reply import normalize_message_id
@@ -146,6 +147,7 @@ def _first_headers(msg: Message) -> dict[str, str]:
 
 def _attachments(msg: Message) -> list[Attachment]:
     found: list[Attachment] = []
+    taken = stored = 0
     for part in msg.walk():
         if part.is_multipart():
             continue
@@ -154,7 +156,11 @@ def _attachments(msg: Message) -> list[Attachment]:
         ctype = part.get_content_type()
         if disposition == "attachment" or filename or ctype == "message/rfc822":
             payload = part.get_payload(decode=True) or b""
-            found.append(Attachment(filename=filename, content_type=ctype, size=len(payload), inline=disposition == "inline"))
+            att = Attachment(filename=filename, content_type=ctype, size=len(payload), inline=disposition == "inline")
+            if disposition != "inline" and attachments.storable(att, taken, stored):  # yalnız okunabilir türler, sınırlar içinde
+                att.data = attachments.encode(payload)
+                taken, stored = taken + att.size, stored + 1
+            found.append(att)
     return found
 
 

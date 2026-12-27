@@ -72,9 +72,11 @@ Amaç: aynı müşteri ikinci kez yazınca baştan anlatmak zorunda kalmasın.
 
 ## Aşama 4: Ek okuma
 
+**Durum:** 1. basamak yapıldı (Excel `.xlsx`, CSV, metin katmanlı PDF; `pip install "posta-asistan[ek]"`). 2. ve 3. basamak sırada.
+
 Amaç: Excel, PDF ve görsel ekli mailler insana düşmesin. Sıra, "model son çare" ilkesine göre kuruldu; her basamak bir öncekinin yetmediği yerde devreye girer.
 
-1. **Excel/CSV ve PDF metin katmanı:** kuralla okunur, kalemler çıkarılır. Modelsiz, dışarı veri çıkmaz.
+1. **Excel/CSV ve PDF metin katmanı (YAPILDI):** kuralla okunur, kalemler çıkarılır. Modelsiz, dışarı veri çıkmaz. Tablo başlıkları profil alanlarına ve "kod/adet" eşanlamlılarına bağlanır; hep ya da hiç: bir satırdan bile emin olunmazsa hiçbir kalem alınmaz, mail eskisi gibi devredilir. Ekten okunan kalem hiçbir zaman otomatik gitmez, taslağa düşer.
 2. **Yerel OCR (Tesseract, Türkçe):** taranmış sayfa ve görsel için. İsteğe bağlı ek paket; veri sunucudan çıkmaz. Bozuk tarama, el yazısı ve karmaşık tablolarda hata yapabilir; emin olunmayan satır insana devredilir.
 3. **Dış görsel model:** yalnız 1 ve 2 işe yaramazsa, **varsayılan kapalı**. Maskeleme görüntüye uygulanamaz: ekteki ad, adres, TC gibi bilgiler sağlayıcıya gider. Bu yüzden açmak için ayarda bu durumu söyleyen açık uyarı ve yönetici onayı gerekir. Sayfa ve boyut sınırı vardır, yalnız ek okumada kullanılır, çıktısı şemalı kalem listesidir; fiyat ve stok yine yalnız katalogdan gelir.
 
