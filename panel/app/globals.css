@@ -447,10 +447,11 @@ tr.picked td { background: var(--accent-soft); }
 .lowform input { max-width: 160px; }
 
 /* Ürün düzenle sayfası */
-.specchips { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0; }
-.specchips li { display: flex; flex-direction: column; gap: 2px; min-width: 96px; padding: 10px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-.specchips span { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
-.specchips strong { font-size: 17px; }
-.editgrid { max-width: 640px; margin-top: var(--space-5); }
+.editgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-5); align-items: start; margin-top: var(--space-5); }
 .editgrid .card { margin: 0; }
 .editgrid h3 { margin: 0 0 var(--space-4); }
+.proplist { margin: 0; }
+.proplist > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: 10px 0; border-bottom: 1px solid var(--border); }
+.proplist > div:last-child { border-bottom: 0; }
+.proplist dt { color: var(--text-muted); }
+.proplist dd { margin: 0; font-weight: 600; text-align: right; }

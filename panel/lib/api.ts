@@ -224,3 +224,9 @@ export function errorText(e: unknown, fallback: string): string {
 }
 
 export type StockDisplayView = { mode: string; low: number; modes: { id: string; label: string }[] };
+
+/** Katalog metin değerini gösterim için Türkçe kurala göre baş harfi büyük yazar ("cıvata" → "Cıvata"). Veri değişmez. */
+export function cap(value: unknown): string {
+  const t = value === null || value === undefined ? "" : String(value).trim();
+  return t ? t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1) : "";
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BulkEdit } from "@/components/CatalogBulk";
 import { Empty, Loading, Notice, PageHead, SidePanel, Stat, Table } from "@/components/ui";
-import { api, CatalogColumn, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
+import { api, cap, CatalogColumn, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
 
 export default function CatalogPage() {
   const [state, setState] = useState<CatalogState | null>(null);
@@ -89,7 +89,7 @@ export default function CatalogPage() {
       </button>
     </th>
   );
-  const fmtVal = (v: string | number | null | undefined) => v === null || v === undefined || v === "" ? <span className="muted">—</span> : typeof v === "number" ? v.toLocaleString("tr-TR") : v;
+  const fmtVal = (v: string | number | null | undefined) => v === null || v === undefined || v === "" ? <span className="muted">—</span> : typeof v === "number" ? v.toLocaleString("tr-TR") : cap(v);
   const money = (i: CatalogItem) => `${Number(i.price!.amount).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${i.price!.currency}${i.price!.vat_status === "haric" ? " + KDV" : ""}`;
   function exportCsv() {
     const esc = (v: unknown) => { const t = v === null || v === undefined ? "" : String(v); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -152,7 +152,7 @@ export default function CatalogPage() {
             <label htmlFor={`f-${c.name}`}>{c.label}</label>
             <select id={`f-${c.name}`} value={filters[c.name] ?? ""} onChange={(e) => setFilters({ ...filters, [c.name]: e.target.value })}>
               <option value="">Hepsi</option>
-              {choices[c.name].map((v) => <option key={v} value={v}>{v}</option>)}
+              {choices[c.name].map((v) => <option key={v} value={v}>{cap(v)}</option>)}
             </select>
           </div>
         ))}
@@ -264,7 +264,7 @@ function Detail({ item, cols, low, hasStock, hasPrice, onClose, onSaved }: {
   return (
     <SidePanel title={item.code} subtitle="Ürün ayrıntısı" onClose={onClose}>
       <table style={{ border: 0 }}><tbody>
-        {cols.map((c) => <tr key={c.name}><td className="muted" style={{ padding: "6px 16px 6px 0" }}>{c.label}</td><td style={{ padding: "6px 0" }}>{item.values[c.name] ?? dash}</td></tr>)}
+        {cols.map((c) => <tr key={c.name}><td className="muted" style={{ padding: "6px 16px 6px 0" }}>{c.label}</td><td style={{ padding: "6px 0" }}>{item.values[c.name] === null || item.values[c.name] === undefined ? dash : cap(item.values[c.name])}</td></tr>)}
         {hasStock && <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Stok</td><td style={{ padding: "6px 0" }}>
           {item.stock === null ? dash : item.stock === 0 ? <span className="badge danger">tükendi</span> : <>{item.stock.toLocaleString("tr-TR")} {low && <span className="badge warn">az kaldı</span>}</>}</td></tr>}
         {hasPrice && <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Birim fiyat</td><td style={{ padding: "6px 0" }}>

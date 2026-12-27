@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import { Loading, Notice, PageHead, Stat } from "@/components/ui";
-import { api, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
+import { api, cap, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
 
 function Edit() {
   const code = useSearchParams().get("kod") ?? "";
@@ -48,13 +48,6 @@ function Edit() {
         lead="Yalnız stok ve fiyat buradan değiştirilir. Diğer özellikleri değiştirmek için CSV dosyasını güncelleyip yeniden yükleyin." />
       {error && <Notice kind="error">{error}</Notice>}
 
-      <ul className="specchips" aria-label="Ürün özellikleri">
-        {cols.map((c) => {
-          const v = item.values[c.name];
-          return <li key={c.name}><span>{c.label}</span><strong>{v === null || v === undefined || v === "" ? "—" : String(v)}</strong></li>;
-        })}
-      </ul>
-
       <section className="cards" aria-label="Güncel durum">
         {state.has_stock && <Stat label="Stok" value={item.stock === null ? "—" : item.stock === 0 ? <span style={{ color: "var(--danger)" }}>Tükendi</span> : tr(item.stock, 0, 3)} hint={item.stock === null ? "stok bilinmiyor" : "şu anki adet"} />}
         {state.has_price && <Stat label="Birim fiyat" value={<span style={{ fontSize: 24 }}>{item.price ? money(item.price.amount) : "—"}</span>} hint="şu anki fiyat" />}
@@ -62,6 +55,14 @@ function Edit() {
       </section>
 
       <div className="editgrid">
+        <div className="card">
+          <h3>Ürün özellikleri</h3>
+          <dl className="proplist">
+            {cols.map((c) => (
+              <div key={c.name}><dt>{c.label}</dt><dd>{item.values[c.name] === null || item.values[c.name] === undefined || item.values[c.name] === "" ? <span className="muted">—</span> : cap(item.values[c.name])}</dd></div>
+            ))}
+          </dl>
+        </div>
         <form className="card" onSubmit={save}>
           <h3>Değişiklik</h3>
           {state.has_stock && <div className="field"><label htmlFor="stock">Yeni stok adedi</label>
