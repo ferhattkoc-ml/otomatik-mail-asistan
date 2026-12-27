@@ -265,3 +265,7 @@ summary { cursor: pointer; min-height: 32px; color: var(--accent); }
 @keyframes sidepanel-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .rowlink { background: none; border: 0; padding: 0; min-height: 0; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
 .rowlink:hover { text-decoration: underline; }
+.sidepanel .tablewrap table { min-width: 0; }
+.sidepanel .tablewrap th, .sidepanel .tablewrap td { padding-left: 12px; padding-right: 12px; }
+.sidepanel h3 { margin-top: var(--space-5); }
+.sidepanel .tablewrap { margin-bottom: var(--space-2); }

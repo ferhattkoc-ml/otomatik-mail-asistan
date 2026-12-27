@@ -49,7 +49,7 @@ export default function CostPage() {
         <Stat label="Toplam maliyet" value={unpriced && u.total.cost === "0" ? "—" : money(u.total.cost, cur)} hint={unpriced ? "fiyat girilince hesaplanır" : undefined} />
         <Stat label="Mail başına" value={u.cost_per_mail ? money(u.cost_per_mail, cur) : "—"} hint={`${u.mails} mail işlendi`} />
         <Stat label="Yapay zekâ çağrısı" value={nf.format(u.total.calls)} />
-        <Stat label="Okunan / yazılan token" value={<span style={{ fontSize: 22 }}>{nf.format(u.total.input_tokens)}</span>} hint={`${nf.format(u.total.output_tokens)} yazılan`} />
+        <Stat label="Okunan / yazılan metin birimi (token)" value={<span style={{ fontSize: 22 }}>{nf.format(u.total.input_tokens)}</span>} hint={`${nf.format(u.total.output_tokens)} yazılan`} />
       </section>
 
       <div className="two">
@@ -64,7 +64,7 @@ export default function CostPage() {
       ) : (
         <>
           <h2>Elle girilen fiyatlar</h2>
-          <p className="help" style={{ marginTop: -4 }}>Katalogdaki modeller için fiyat girmeniz gerekmez. Burası, listede olmayan modeller ya da özel anlaşmalı fiyatlar içindir (1 milyon token için girdi ve çıktı).</p>
+          <p className="help" style={{ marginTop: -4 }}>Katalogdaki modeller için fiyat girmeniz gerekmez. Burası, listede olmayan modeller ya da özel anlaşmalı fiyatlar içindir (1 milyon metin birimi (token) için girdi ve çıktı).</p>
           <Table><thead><tr><th>Model</th><th className="num">Girdi</th><th className="num">Çıktı</th><th>Birim</th><th></th></tr></thead>
             <tbody>{prices.map((p) => (
               <tr key={p.model}><td>{p.model}</td><td className="num">{p.input_per_mtok}</td><td className="num">{p.output_per_mtok}</td><td>{p.currency}</td>
@@ -83,7 +83,7 @@ function Breakdown({ rows, cur, label = (k: string) => k }: { rows: Record<strin
   const entries = Object.entries(rows);
   if (entries.length === 0) return <Empty title="Bu dönemde çağrı yok" />;
   return (
-    <Table><thead><tr><th></th><th className="num">Çağrı</th><th className="num">Token</th><th className="num">Maliyet</th></tr></thead>
+    <Table><thead><tr><th></th><th className="num">Çağrı</th><th className="num">Metin birimi (token)</th><th className="num">Maliyet</th></tr></thead>
       <tbody>{entries.map(([k, t]) => (
         <tr key={k}><td>{label(k)}</td><td className="num">{nf.format(t.calls)}</td><td className="num">{nf.format(t.input_tokens + t.output_tokens)}</td>
           <td className="num">{t.unpriced_calls === t.calls ? <span className="hint">fiyat yok</span> : money(t.cost, cur)}{t.unpriced_calls > 0 && t.unpriced_calls < t.calls ? " *" : ""}</td></tr>

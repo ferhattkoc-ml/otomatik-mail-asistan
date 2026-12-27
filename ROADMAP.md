@@ -129,13 +129,14 @@ Karar (2026-12-27): panel kalabalıklaştı (İstatistik sayfası çok uzun, Aş
 - **Sayfalar bölünür, her sayfa tek iş yapar.** Uzun sayfa yerine yan menüde ayrı sayfalar.
 
 Yapılacaklar:
-- [ ] **Müşteriler** sayfası (Günlük iş grubunda): solda gönderici listesi (son yazış, mail sayısı, açık talep), sağda yan panel (ilgilendiği ürünler, önceki talepler, konular). Görüşme ekranında yalnız küçük "Bu müşteri daha önce yazmış (3 kez)" bağlantısı; tıklayınca aynı yan panel açılır. (Aşama 3'ün panel kısmı; arka taraf Aşama 3'te yapılır.)
-- [ ] **İstatistik üç sayfaya bölünür** (Raporlar grubunda): Özet (kartlar, giden cevap akıbeti), Konular ve nedenler, Haftalık özet. Firma bilgileri öneri kutusu yerinde kalır.
-- [ ] Talep ve giden mail listelerinde ayrıntı yan panelde açılır.
-- [ ] **Türkçe taraması:** panelin tüm metinleri (düğmeler, etiketler, hata ve boş durum metinleri, yer tutucular) taranır; İngilizce kalan her şey Türkçeleştirilir. Teknik adlar (ör. "SMTP", "IMAP") kalır ama yanında Türkçe açıklama olur.
-- [ ] Yeni yapı tarayıcıda gerçek veriyle gezilir; yeni kullanıcı gözüyle "bunu nereden yaparım" testi yapılır.
+- [x] **Müşteriler** sayfası (Günlük iş grubunda): gönderici listesi ve sağdan açılan yan panel (ilgilendiği ürünler, konular, önceki talepler). Talep ayrıntısında "Bu müşterinin önceki yazışmalarına bak" bağlantısı aynı paneli açar (`/musteriler?adres=`).
+- [x] **İstatistik üç sayfaya bölündü** (Raporlar grubunda): Özet, Konular ve nedenler, Haftalık özet. Firma bilgileri öneri kutusu yerinde kaldı.
+- [x] Talep listesinde müşteri ayrıntısı ve giden mail listesinde gelen mail/cevap ayrıntısı aynı yan panel bileşeninde (`SidePanel`) açılır; Esc ile kapanır. Talep ayrıntı sayfası da aynı `RequestDetail` bileşenini kullanır.
+- [x] **Türkçe taraması:** webhook, jeton, "REST adresi", "token" gibi ekranda görünen sözcükler Türkçeleştirildi ya da yanına Türkçe açıklama eklendi; Etkinlik geçmişindeki 17 eksik işlem kodu Türkçe etiketlendi. Kalanlar bilerek: dış sitelerin kendi menü adları (Slack'in "Incoming Webhook", Google'ın "Get API key"), teknik kısaltmalar (IMAP, SMTP, OAuth, CSV, API) yanlarında Türkçe açıklamayla, "token" yalnız parantez içinde "metin birimi (token)".
+- [x] Yeni yapı tarayıcıda geçici veritabanıyla gezildi: 15 sayfanın hepsi iki ekran boyunu aşmıyor (en uzunu Web formu, 1,5 ekran); üç yan panel (talep, giden mail, müşteri) açılıp kapanıyor; dar ekranda (390 px) panel sığıyor.
+- [ ] Yeni kullanıcı gözüyle "bunu nereden yaparım" testi: bir insan tarafından yapılmadı; yalnız ben gezdim.
 
-**Bitti:** panelde İngilizce metin kalmadı (tarama listesiyle kanıtlı); hiçbir sayfa iki ekran boyundan uzun değil; müşteri, talep ve giden mail ayrıntıları aynı yan panelden açılıyor.
+**Bitti (insan testi hariç):** panelde İngilizce metin kalmadı (tarama listesiyle kanıtlı); hiçbir sayfa iki ekran boyundan uzun değil; müşteri, talep ve giden mail ayrıntıları aynı yan panelden açılıyor.
 
 ## Aşama 0: Yayına hazırlık ve ilk sürüm (v0.1) (en sona ertelendi)
 

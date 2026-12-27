@@ -38,7 +38,7 @@ function Form() {
   return (
     <>
       <PageHead back={{ href: "/maliyet", label: "Maliyet" }} title={editing ? `${editing} fiyatı` : "Model fiyatı ekle"}
-        lead="Fiyatlar 1 milyon token içindir. Girdiğiniz anda geçmiş çağrıların maliyeti de buna göre hesaplanır." />
+        lead="Fiyatlar 1 milyon metin birimi (token) içindir. Girdiğiniz anda geçmiş çağrıların maliyeti de buna göre hesaplanır." />
       {error && <Notice kind="error">{error}</Notice>}
       <form className="card" onSubmit={save}>
         <div className="formgrid">
@@ -47,9 +47,9 @@ function Form() {
             <datalist id="models">{models.map((m) => <option key={m} value={m} />)}</datalist>
             <p className="help">{models.length ? "Kullandığınız modeller listeden seçilebilir." : "Servisin verdiği tam model adı."}</p></div>
           <div className="field"><label htmlFor="i">Girdi fiyatı</label><input id="i" name="input" required inputMode="decimal" defaultValue={row?.input_per_mtok ?? ""} placeholder="örn. 1.00" />
-            <p className="help">Okunan metin için, 1 milyon token.</p></div>
+            <p className="help">Okunan metin için, 1 milyon metin birimi.</p></div>
           <div className="field"><label htmlFor="o">Çıktı fiyatı</label><input id="o" name="output" required inputMode="decimal" defaultValue={row?.output_per_mtok ?? ""} placeholder="örn. 5.00" />
-            <p className="help">Yazılan cevap için, 1 milyon token.</p></div>
+            <p className="help">Yazılan cevap için, 1 milyon metin birimi.</p></div>
           <div className="field"><label htmlFor="cur">Para birimi</label><input id="cur" name="currency" defaultValue={row?.currency ?? "USD"} maxLength={5} /></div>
         </div>
         <details><summary>Gelişmiş: önbellekli girdi fiyatı</summary>

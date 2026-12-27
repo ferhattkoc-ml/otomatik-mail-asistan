@@ -5,7 +5,7 @@ import { Loading, Notice, PageHead } from "@/components/ui";
 import { send } from "@/lib/api";
 import { useSettings } from "@/lib/useSettings";
 
-const KIND_NAMES: Record<string, string> = { csv_url: "İnternetteki bir CSV dosyası (https adresi)", rest: "Bir programın JSON çıktısı (REST adresi)", db: "Sunucudaki bir veritabanı (SQLite)", csv_file: "Sunucudaki bir CSV dosyası", webhook: "Başka bir sistem bize göndersin (webhook)" };
+const KIND_NAMES: Record<string, string> = { csv_url: "İnternetteki bir CSV dosyası (https adresi)", rest: "Bir programın JSON çıktısı (adres üzerinden)", db: "Sunucudaki bir veritabanı (SQLite)", csv_file: "Sunucudaki bir CSV dosyası", webhook: "Başka bir sistem bize göndersin (otomatik gönderim)" };
 const STATUS: Record<string, string> = { uygulandi: "Uygulandı", degisiklik_yok: "Değişiklik yok", bekliyor: "Onayınızı bekliyor", hata: "Hata" };
 
 export default function CatalogSourceSettings() {
@@ -78,15 +78,15 @@ export default function CatalogSourceSettings() {
 
       {kind === "webhook" && (
         <div className="card" style={{ marginTop: 16 }}>
-          <h3>Webhook jetonu</h3>
-          <p>Diğer sisteminiz kataloğu <code>POST /api/catalog/webhook</code> adresine CSV veya JSON olarak gönderir; başlıkta <code>Authorization: Bearer &lt;jeton&gt;</code> bulunur.</p>
+          <h3>Gönderim anahtarı</h3>
+          <p>Diğer sisteminiz kataloğu <code>POST /api/catalog/webhook</code> adresine CSV veya JSON olarak gönderir; başlıkta <code>Authorization: Bearer &lt;anahtar&gt;</code> bulunur.</p>
           <button disabled={busy || !s.secrets.ready} onClick={async () => {
-            if (sync.webhook_token_set && !confirm("Yeni jeton üretilirse eskisi geçersiz olur. Devam edilsin mi?")) return;
+            if (sync.webhook_token_set && !confirm("Yeni anahtar üretilirse eskisi geçersiz olur. Devam edilsin mi?")) return;
             setBusy(true); setError(""); setMessage("");
-            try { const r = await send<{ token: string }>("POST", "/api/settings/catalog-sync/token", {}); setToken(r.token); await load(); } catch { setError("Jeton üretilemedi."); }
+            try { const r = await send<{ token: string }>("POST", "/api/settings/catalog-sync/token", {}); setToken(r.token); await load(); } catch { setError("Anahtar üretilemedi."); }
             setBusy(false);
-          }}>{sync.webhook_token_set ? "Jetonu yenile" : "Jeton üret"}</button>
-          {token && <Notice kind="warn" title="Jetonu şimdi kopyalayın, bir daha gösterilmez"><code>{token}</code></Notice>}
+          }}>{sync.webhook_token_set ? "Anahtarı yenile" : "Anahtar üret"}</button>
+          {token && <Notice kind="warn" title="Anahtarı şimdi kopyalayın, bir daha gösterilmez"><code>{token}</code></Notice>}
         </div>
       )}
     </>
