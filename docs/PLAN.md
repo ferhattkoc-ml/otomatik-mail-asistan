@@ -31,7 +31,7 @@ Amaç: GitHub'da kullanılabilir, ölçülmüş ve temiz bir portföy projesi. K
 |---|---|---|
 | 0. Ön eleme | Bülten, reklam, otomatik cevap, noreply, geri dönen (bounce) ve tatil cevapları başlık ve kurallarla ayıklanır | Hayır |
 | 0b. Gönderen doğrulama | Gelen mailin SPF/DKIM/DMARC sonucu (`Authentication-Results`) kontrol edilir. Başarısız veya sahte görünen maile otomatik cevap gitmez | Hayır |
-| 0c. Ek ve özel türler | Ek dosya, iletilmiş mail, yalnız görsel içeren mail tespit edilir. Ek varsa "ekinizi aldık" cevabı ve devir, ek içeriği okunmaz | Hayır |
+| 0c. Ek ve özel türler | Ek dosya, iletilmiş mail, yalnız görsel içeren mail tespit edilir. Ek varsa "ekinizi aldık" cevabı ve devir (ilk sürümde ek içeriği okunmaz; Excel/CSV/PDF ve OCR ile okuma Aşama 4'te eklendi, bkz. ROADMAP) | Hayır |
 | 1. Temizlik | Alıntı geçmiş, imza, HTML atılır | Hayır |
 | 1b. Maskeleme | Telefon, e-posta, TC kimlik, IBAN, kart no yer tutucuya çevrilir, eşleşme yerelde kalır | Hayır |
 | 2. Anlama | Tek çağrıda niyet ve kalemler JSON olarak çıkarılır. Bir mailde birden çok kalem olabilir, her kalem için alanlar (çap, boy, malzeme) ayrı çıkarılır | Küçük model |
@@ -152,7 +152,7 @@ Fiyat veya stok eskiyse ya da güncelleniyorsa, ekip bunu panelden düzeltir; ko
 ## Gelen mail güvenilirliği
 
 - **Gönderen doğrulama:** `Authentication-Results` başlığında SPF/DKIM/DMARC başarısızsa veya başlık yoksa otomatik cevap gitmez, mail taslağa düşer ve panelde "gönderen doğrulanamadı" etiketi görünür. Amaç: başkasının adresiyle yazan sahte mailin masum kişiye cevap yağdırmasını (backscatter) önlemek. Alan adı bazlı güvenilir liste ayardan eklenebilir.
-- **Ekler ve özel türler:** Ek dosyalar açılmaz ve içeriği okunmaz (güvenlik ve maliyet). Ek varsa müşteriye "ekinizi aldık, ekibimiz inceleyecek" cevabı gider ve görüşme devire düşer. İletilmiş mailler, yalnız görsel içeren mailler, geri dönen mailler ve tatil cevapları ön elemede ayrılır.
+- **Ekler ve özel türler:** İlk sürümde ek dosyalar açılmaz ve içeriği okunmaz (güvenlik ve maliyet); sonradan eklenen kuralla okuma ROADMAP Aşama 4'tedir ve okunamayan ek yine devredilir. Ek varsa müşteriye "ekinizi aldık, ekibimiz inceleyecek" cevabı gider ve görüşme devire düşer. İletilmiş mailler, yalnız görsel içeren mailler, geri dönen mailler ve tatil cevapları ön elemede ayrılır.
 - **Mail bombası ve maliyet saldırısı:** Gönderen başına ve alan adı başına hız sınırı, günlük bütçe tavanı. Aşılırsa asistan susar, panelde uyarı çıkar.
 
 ## Mail kutusu bağlantısı

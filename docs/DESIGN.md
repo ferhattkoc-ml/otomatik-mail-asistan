@@ -66,13 +66,18 @@ Kurallar:
 
 | Ekran | Amaç | Ana eylem |
 |---|---|---|
-| Bugün | Bugün ne oldu: gönderilen, taslak, devredilen, maliyet | Taslaklara git |
-| Talepler | Asistanın hazırladığı talepler: ürün, adet, toplam, iletişim bilgisi, görüşme geçmişi | Ara / Yaz / Durumu değiştir (yeni, arandı, teklif verildi, kapandı) |
-| Kuyruk | Taslak ve devir bekleyen mailler (istisnalar) | Gönder / Düzenle / Devret |
-| Katalog | Ürün, plan veya hizmet kayıtları | İçe aktar (CSV), düzenle |
-| İstatistik | Cevap sayıları, oranlar, cevap süresi | Tarih aralığı seç |
-| Maliyet | Model, token, günlük ve mail başına maliyet | Bütçe tavanı belirle |
-| Ayarlar | Profil, devir kişileri, fiyat gösterimi, otomatik gönderim, model, mail hesabı | Kaydet |
+| Bugün | Bekleyen işlerin özeti: yeni talep, onay bekleyen cevap, gönderilemeyen | Taslaklara git |
+| Müşteri talepleri | Asistanın hazırladığı talepler: ürün, adet, toplam, iletişim bilgisi, görüşme geçmişi | Ara / Durumu değiştir (yeni, arandı, teklif verildi, sipariş onaylandı, kapandı) |
+| Giden mailler | Onay bekleyen taslaklar ve gönderilemeyenler | Onayla ve gönder / Düzenle / Sil |
+| Müşteriler | Yazan kişiler, mail ve talep sayısı | Adrese göre ara |
+| Katalog | Ürün kayıtları: arama, sıralama, süzgeç, ayrıntı paneli | CSV yükle, toplu fiyat/stok düzenle, CSV indir |
+| Stok programı, Firma bilgileri, Müşteri fiyatları | Katalog dışındaki ürün bilgisi kaynakları | Bağla / Cevap yaz / Fiyat tanımla |
+| İstatistik, Haftalık özet | Sayılar, konular, neden dağılımı; haftalık kartlar | Dönem seç, PDF veya Excel indir |
+| Maliyet | İş ve model başına maliyet, günlük döküm | Dönem seç, fiyat gir |
+| Kullanıcılar ve roller | Kullanıcı listesi; hazır ve özel roller, alan alan izin | Rol oluştur, kullanıcıya ata |
+| Yapay zekâ servisi | Sağlayıcı, model, anahtar, iş başına model | Seç, anahtarı gir |
+| Ayarlar | Mail kutusu, otomatik gönderim, katalog kaynağı, teklif, web formu, bildirimler | Kaydet |
+| Gizlilik, Etkinlik geçmişi | Saklama süresi, veri silme; kim ne yaptı | Süre belirle / Gönderici verisini sil |
 
 ## Erişilebilirlik
 

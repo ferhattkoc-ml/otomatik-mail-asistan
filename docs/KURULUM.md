@@ -27,7 +27,7 @@ Katalog, panelde "Ürün ekle" formu ve müşteriye sorulacak sorular seçilen p
 
 ### Gerçek posta kutusu
 
-1. Panel > Ayarlar: model sağlayıcısı + API anahtarı, mail kutusu (IMAP/SMTP veya Google/Microsoft OAuth), firma adı.
+1. Panel > **Yapay zekâ servisi** (menüde Ayarlar'ın üstünde): model sağlayıcısı, model ve API anahtarı. Panel > **Ayarlar > Mail kutusu**: IMAP/SMTP veya Google/Microsoft OAuth ve firma adı.
 2. Çalıştırıcıyı başlatın: `docker compose --profile calistirici up -d`.
 3. Başlamadan önce `docs/EPOSTA-GUVENLIGI.md` (SPF/DKIM/DMARC) ve `docs/VERI-SAKLAMA.md` dosyalarını okuyun. Cevapların otomatik gitmesini istemiyorsanız `.env`'de `POSTA_OTOMATIK_GONDERIM=0` yapın.
 

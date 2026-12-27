@@ -44,6 +44,6 @@ Ayakkabı, matbaa, telefon aksesuarı, mobilya ve otomotiv profilleri **ölçül
 ## Ölçülmeyenler
 
 - Gerçek müşteri postası, İngilizce veya karışık dilli mail (ilk sürüm yalnız Türkçe).
-- Ek dosya içeriği (PDF, görsel): okunmaz; ek içeren mail insana devredilir.
+- Ek dosya okuma ölçülmedi: Excel/CSV/PDF metin katmanı ve OCR (Tesseract) kuralla çalışır ve testlidir, ama bu belgedeki anlama ölçümlerine dahil değildir; gerçek tarama veya telefon fotoğrafıyla denenmedi. Okunamayan ek insana devredilir.
 - Gerçek IMAP/SMTP ve OAuth akışları canlı sunucuyla denenmedi; sahte aktarım katmanıyla test edildi.
 - Cila (üslup düzeltme) adımının yazım hatası yakalama sınırı: cila yalnız sayı/ürün kodu gibi doğrulanabilir alanları değiştirmeden üslubu düzeltir, serbest yazım hatalarını her zaman düzeltmez.
