@@ -462,3 +462,14 @@ tr.picked td { background: var(--accent-soft); }
 .stockbox small { font-size: 12px; font-weight: 600; }
 .stockbox.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
 .stockbox.danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+
+/* Katalog tablosu tek ekrana sığar: sıkı hücreler, dar pencerede tarih sütunu gizlenir */
+.cattable { width: 100%; font-size: 14px; }
+.cattable th, .cattable td { padding: 10px 8px; }
+.cattable th { font-size: 12px; }
+.cattable .check-col { width: 28px; padding-left: 12px; }
+.cattable td:last-child { padding-right: 12px; }
+.cattable .stockbox { padding: 3px 9px; gap: 6px; }
+.cattable .btn.small { padding: 4px 10px; min-height: 30px; }
+@media (max-width: 1360px) { .cattable .col-date { display: none; } }
+@media (max-width: 1100px) { .cattable .col-edit { display: none; } .cattable th, .cattable td { padding: 10px 6px; } }

@@ -82,8 +82,8 @@ export default function CatalogPage() {
   useEffect(() => setLimit(100), [query, stockFilter, filters, sort]);
 
   if (!state) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
-  const head = (key: string, label: string, num = false) => (
-    <th key={key} className={num ? "num" : undefined} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+  const head = (key: string, label: string, num = false, extra = "") => (
+    <th key={key} className={[num ? "num" : "", extra].filter(Boolean).join(" ") || undefined} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
       <button className="sortbtn" onClick={() => setSort(sort.key === key ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: 1 })}>
         {label}<span aria-hidden="true">{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</span>
       </button>
@@ -181,8 +181,8 @@ export default function CatalogPage() {
                 {specCols.map((c) => head(c.name, c.label, c.kind === "number"))}
                 {state.has_stock && head("stock", "Stok", true)}
                 {state.has_price && head("price", "Birim fiyat", true)}
-                {head("updated", "Güncelleme")}
-                <th></th>
+                {head("updated", "Güncelleme", false, "col-date")}
+                <th className="col-edit"></th>
               </tr>
             </thead>
             <tbody>
@@ -194,8 +194,8 @@ export default function CatalogPage() {
                   {specCols.map((c) => <td key={c.name} className={c.kind === "number" ? "num" : undefined}>{fmtVal(i.values[c.name])}</td>)}
                   {state.has_stock && <td className="num">{i.stock === null ? <span className="muted">—</span> : i.stock === 0 ? <span className="stockbox danger">Tükendi</span> : isLow(i) ? <span className="stockbox warn"><strong>{i.stock.toLocaleString("tr-TR")}</strong><small>az kaldı</small></span> : i.stock.toLocaleString("tr-TR")}</td>}
                   {state.has_price && <td className="num">{i.price ? money(i) : <span className="muted">—</span>}</td>}
-                  <td>{i.updated ?? <span className="muted">—</span>}</td>
-                  <td className="num"><Link href={`/katalog/duzenle?kod=${encodeURIComponent(i.code)}`} className="btn small">Düzenle</Link></td>
+                  <td className="col-date">{i.updated ?? <span className="muted">—</span>}</td>
+                  <td className="num col-edit"><Link href={`/katalog/duzenle?kod=${encodeURIComponent(i.code)}`} className="btn small">Düzenle</Link></td>
                 </tr>
               ))}
             </tbody>
