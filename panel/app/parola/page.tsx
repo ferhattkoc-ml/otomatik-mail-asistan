@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { AuthHero } from "@/components/AuthHero";
 import { Brand } from "@/components/Brand";
 import { api, Me, send, Unauthorized } from "@/lib/api";
 
@@ -35,9 +36,11 @@ export default function PasswordPage() {
   if (!me) return null;
   const type = show ? "text" : "password";
   return (
-    <main className="solo">
-      <form onSubmit={submit} className="solo-card">
-        <div className="solo-brand"><Brand href="/" /></div>
+    <main className="login">
+      <AuthHero />
+      <section className="login-card" aria-label="Parola">
+      <form onSubmit={submit}>
+        <div className="login-mobile-brand"><Brand href="/" /></div>
         <h1>{me.must_change ? "Yeni parola belirleyin" : "Parolamı değiştir"}</h1>
         <p className="login-lead">{me.must_change ? "Geçici parolayla girdiniz. Devam etmek için kendi parolanızı belirleyin." : "Güvenliğiniz için parolayı düzenli aralıklarla yenileyin."}</p>
         <div className="field">
@@ -58,12 +61,13 @@ export default function PasswordPage() {
           {error && <div className="notice error" role="alert">{error}</div>}
           {done && <div className="notice ok" role="status">Parola değiştirildi. Diğer oturumlarınız kapatıldı.</div>}
         </div>
-        <button className="primary solo-submit" type="submit" disabled={busy}>
+        <button className="primary login-submit" type="submit" disabled={busy}>
           {busy && <span className="spinner" aria-hidden="true" />}
           {busy ? "Kaydediliyor…" : "Kaydet"}
         </button>
         {!me.must_change && <p className="solo-back"><Link href="/">Panele dön</Link></p>}
       </form>
+      </section>
     </main>
   );
 }
