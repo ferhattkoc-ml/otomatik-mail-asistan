@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState } from "react";
-import { Loading, Notice, PageHead } from "@/components/ui";
+import { Loading, Notice, PageHead, Stat } from "@/components/ui";
 import { api, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
 
 function Edit() {
@@ -12,6 +12,8 @@ function Edit() {
   const [state, setState] = useState<CatalogState | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stockText, setStockText] = useState("");
+  const [priceText, setPriceText] = useState("");
 
   useEffect(() => {
     Promise.all([api<CatalogItem[]>(`/api/catalog/items?q=${encodeURIComponent(code)}`), api<CatalogState>("/api/catalog")])
@@ -21,10 +23,9 @@ function Edit() {
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
     const body: Record<string, string> = {};
-    if (f.get("stock") !== null && String(f.get("stock")).trim() !== "") body.stock = String(f.get("stock")).trim();
-    if (f.get("price") !== null && String(f.get("price")).trim() !== "") body.price = String(f.get("price")).trim();
+    if (stockText.trim() !== "") body.stock = stockText.trim();
+    if (priceText.trim() !== "") body.price = priceText.trim();
     if (!Object.keys(body).length) { setError("Değiştirmek için stok veya fiyat yazın."); return; }
     setBusy(true); setError("");
     try {
@@ -34,31 +35,47 @@ function Edit() {
   }
 
   if (!item || !state) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
+  const cols = state.columns.filter((c) => c.kind === "text" || c.kind === "number");
+  const tr = (n: number, min = 0, max = 4) => n.toLocaleString("tr-TR", { minimumFractionDigits: min, maximumFractionDigits: max });
+  const money = (amount: string) => `${tr(Number(amount), 2)} ${item.price?.currency ?? ""}${item.price?.vat_status === "haric" ? " + KDV" : ""}`;
+  const newStock = Number(stockText.replace(",", "."));
+  const newPrice = Number(priceText.replace(",", "."));
+  const stockChanged = stockText.trim() !== "" && Number.isFinite(newStock);
+  const priceChanged = priceText.trim() !== "" && Number.isFinite(newPrice);
   return (
     <>
-      <PageHead back={{ href: "/katalog", label: "Katalog" }} title={`${item.code} düzenle`}
+      <PageHead back={{ href: "/katalog", label: "Katalog" }} title={item.code}
         lead="Yalnız stok ve fiyat buradan değiştirilir. Diğer özellikleri değiştirmek için CSV dosyasını güncelleyip yeniden yükleyin." />
       {error && <Notice kind="error">{error}</Notice>}
-      <div className="split">
+
+      <section className="cards" aria-label="Güncel durum">
+        {state.has_stock && <Stat label="Stok" value={item.stock === null ? "—" : item.stock === 0 ? <span style={{ color: "var(--danger)" }}>Tükendi</span> : tr(item.stock, 0, 3)} hint={item.stock === null ? "stok bilinmiyor" : "şu anki adet"} />}
+        {state.has_price && <Stat label="Birim fiyat" value={<span style={{ fontSize: 24 }}>{item.price ? money(item.price.amount) : "—"}</span>} hint="şu anki fiyat" />}
+        <Stat label="Son güncelleme" value={<span style={{ fontSize: 20 }}>{item.updated ?? "—"}</span>} hint="bu kaydın tarihi" />
+      </section>
+
+      <div className="editgrid">
         <div className="card">
-          <h3>Ürün</h3>
-          <table style={{ border: 0 }}><tbody>
-            {Object.entries(item.values).filter(([, v]) => v !== null).map(([k, v]) => <tr key={k}><td style={{ color: "var(--text-muted)", padding: "6px 0" }}>{k.replace(/_/g, " ")}</td><td style={{ padding: "6px 0" }}>{String(v)}</td></tr>)}
-            <tr><td style={{ color: "var(--text-muted)", padding: "6px 0" }}>Son güncelleme</td><td style={{ padding: "6px 0" }}>{item.updated ?? "-"}</td></tr>
-          </tbody></table>
+          <h3>Ürün özellikleri</h3>
+          <dl className="proplist">
+            {cols.map((c) => (
+              <div key={c.name}><dt>{c.label}</dt><dd>{item.values[c.name] === null || item.values[c.name] === undefined || item.values[c.name] === "" ? <span className="muted">—</span> : String(item.values[c.name])}</dd></div>
+            ))}
+          </dl>
         </div>
         <form className="card" onSubmit={save}>
           <h3>Değişiklik</h3>
-          {state.has_stock && <div className="field"><label htmlFor="stock">Stok adedi</label>
-            <input id="stock" name="stock" inputMode="numeric" placeholder={`şu an ${item.stock ?? "-"}`} />
-            <p className="help">Boş bırakırsanız stok değişmez. Tükendiyse 0 yazın.</p></div>}
-          {state.has_price && <div className="field"><label htmlFor="price">Birim fiyat {item.price ? `(${item.price.currency})` : ""}</label>
-            <input id="price" name="price" inputMode="decimal" placeholder={`şu an ${item.price?.amount ?? "-"}`} />
-            <p className="help">Boş bırakırsanız fiyat değişmez. Ondalık için virgül veya nokta.</p></div>}
+          {state.has_stock && <div className="field"><label htmlFor="stock">Yeni stok adedi</label>
+            <input id="stock" name="stock" inputMode="numeric" value={stockText} onChange={(e) => setStockText(e.target.value)} placeholder={`şu an ${item.stock === null ? "—" : tr(item.stock, 0, 3)}`} />
+            <p className="help">{stockChanged && item.stock !== null ? <><strong>{tr(item.stock, 0, 3)} → {tr(newStock, 0, 3)}</strong> · </> : null}Boş bırakırsanız stok değişmez. Tükendiyse 0 yazın.</p></div>}
+          {state.has_price && <div className="field"><label htmlFor="price">Yeni birim fiyat {item.price ? `(${item.price.currency})` : ""}</label>
+            <input id="price" name="price" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value)} placeholder={`şu an ${item.price ? tr(Number(item.price.amount), 2) : "—"}`} />
+            <p className="help">{priceChanged && item.price ? <><strong>{tr(Number(item.price.amount), 2)} → {tr(newPrice, 2)}</strong> · </> : null}Boş bırakırsanız fiyat değişmez. Ondalık için virgül veya nokta.</p></div>}
           <div className="actions" style={{ marginTop: 0 }}>
-            <button className="primary" type="submit" disabled={busy}>Kaydet</button>
+            <button className="primary" type="submit" disabled={busy}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
             <button type="button" onClick={() => router.push("/katalog")}>Vazgeç</button>
           </div>
+          <p className="help">Her kayıt yeni bir katalog sürümü oluşturur; yanlışlık olursa sürüm geçmişinden geri dönebilirsiniz.</p>
         </form>
       </div>
     </>
