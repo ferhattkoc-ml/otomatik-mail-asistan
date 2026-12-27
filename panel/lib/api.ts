@@ -56,8 +56,8 @@ export class ApiError extends Error {
 }
 /** Geçici parolayla girilmiş: önce parola değiştirilmeli. */
 export class PasswordChangeRequired extends Error {}
-export type Me = { username: string; role: "admin" | "operator"; must_change: boolean; csrf_token: string };
-export type UserRow = { username: string; role: "admin" | "operator"; active: boolean; must_change: boolean };
+export type Me = { username: string; role: "admin" | "operator"; must_change: boolean; email: string; csrf_token: string };
+export type UserRow = { username: string; role: "admin" | "operator"; active: boolean; must_change: boolean; email: string };
 export const ROLE_LABEL: Record<string, string> = { admin: "Yönetici", operator: "Operatör" };
 export class LockedByOther extends Error {
   constructor(public holder: string) { super(`${holder} düzenliyor`); }

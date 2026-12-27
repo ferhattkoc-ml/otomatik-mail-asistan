@@ -16,7 +16,7 @@ from typing import Callable
 
 import secrets
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -32,7 +32,7 @@ from ..connector import (ConnectorConfig, ConnectorError, ConnectorService, PASS
 from ..program_template import TemplateError, apply_template, get_template as get_program_template, list_templates as list_program_templates
 from ..sql_mapping import MappingError, build_products, build_stock, guess_products, guess_stock
 from ..handoff import give_back, take_over
-from ..mailbox import check_mailbox
+from ..mailbox import SmtpSender, check_mailbox
 from ..oauth import OAuthError, OAuthStates, PROVIDERS, authorization_url, pkce_pair
 from ..health import WorkerStatus
 from ..mail_io import OutgoingMail
@@ -54,7 +54,7 @@ from ..stock_layer import StockStore
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
 from .claims import Claims, Locked
-from .auth import AdminAuth, AuthError, LockedOut, Principal, SetupError
+from .auth import CODE_MINUTES, AdminAuth, AuthError, LockedOut, Principal, SetupError
 
 COOKIE = "posta_session"
 MAX_LIST = 500
@@ -160,9 +160,21 @@ class PasswordBody(BaseModel):
 class NewUserBody(BaseModel):
     username: str = Field(max_length=64)
     role: str = Field(default="operator", max_length=20)
+    email: str = Field(default="", max_length=254)
+
+
+class ForgotBody(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetBody(BaseModel):
+    email: str = Field(max_length=254)
+    code: str = Field(max_length=32)
+    new: str = Field(max_length=256)
 
 
 class UserUpdateBody(BaseModel):
+    email: str | None = Field(default=None, max_length=254)
     role: str | None = Field(default=None, max_length=20)
     active: bool | None = None
 
@@ -281,6 +293,7 @@ def create_app(
     sync_resolve=None,
     mailbox_imap=None,
     mailbox_smtp=None,
+    code_sender_factory=None,
     environ: dict[str, str] | None = None,
     cookie_secure: bool = True,
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -352,6 +365,80 @@ def create_app(
                             max_age=session.expires_at - int(clock().timestamp()), path="/")
         return {"username": body.username.strip()}
 
+    # --- e-posta kodu: parolamı unuttum ve davet --------------------------------
+
+    def _code_sender():
+        """Panelde bağlı posta kutusundan gönderen; kutu yoksa ya da anahtar okunamıyorsa None."""
+        try:
+            config = settings.mailbox_config(oauth_transport=oauth_transport, clock=clock)
+        except Exception:  # noqa: BLE001 — kutu okunamıyorsa özellik kapalı sayılır
+            return None
+        if config is None:
+            return None
+        if code_sender_factory is not None:
+            return config, code_sender_factory(config)
+        return config, SmtpSender(config, mailbox_smtp) if mailbox_smtp else SmtpSender(config)
+
+    def _send_code(email: str, code: str, *, invite: bool, username: str = "") -> bool:
+        made = _code_sender()
+        if made is None:
+            return False
+        config, sender = made
+        firm = settings.get("company_name", "") or "Posta Asistan"
+        if invite:
+            subject = f"{firm} paneline davet"
+            body = (f"Merhaba,\n\n{firm} Posta Asistan paneline davet edildiniz. Kullanıcı adınız: {username}\n\n"
+                    f"Parolanızı belirlemek için giriş sayfasında \"Parolamı unuttum\" bağlantısını açın, bu e-posta adresini "
+                    f"ve aşağıdaki kodu girin:\n\n    {code}\n\nKod {CODE_MINUTES} dakika geçerlidir ve bir kez kullanılır.\n")
+        else:
+            subject = f"{firm} panel parola kodu"
+            body = (f"Merhaba,\n\nPanel parolanızı sıfırlamak için kodunuz:\n\n    {code}\n\n"
+                    f"Kod {CODE_MINUTES} dakika geçerlidir ve bir kez kullanılır. Bu isteği siz yapmadıysanız bu maili "
+                    f"yok sayın; parolanız değişmez.\n")
+        domain = config.sender_address.rsplit("@", 1)[-1]
+        mail = OutgoingMail(to=email, subject=subject, body=body, message_id=make_message_id(domain),
+                            headers={"Auto-Submitted": "auto-generated"})
+        try:
+            sender.send(mail)
+        except Exception:  # noqa: BLE001 — gönderim hatası dışarıya sızdırılmaz
+            return False
+        return True
+
+    @app.get("/api/login/options")
+    def login_options() -> dict[str, bool]:
+        """Giriş sayfası "Parolamı unuttum" akışını gösterip göstermeyeceğine buradan karar verir."""
+        return {"reset_by_mail": _code_sender() is not None}
+
+    @app.post("/api/password/forgot")
+    def forgot_password(body: ForgotBody, background: BackgroundTasks) -> dict[str, bool]:
+        """Adres kayıtlı olsun olmasın aynı cevap döner; gönderim arka planda yapılır (süre farkından adres sızmasın)."""
+        if _code_sender() is None:
+            raise HTTPException(409, "e-posta ile sıfırlama kapalı; yöneticinize başvurun")
+        issued = auth.issue_code(body.email, clock())
+        if issued is not None:
+            code, username = issued
+            address = body.email.strip()
+
+            def deliver() -> None:
+                if _send_code(address, code, invite=False, username=username):
+                    audit.add(clock(), username, "user.code", username, "", "parola kodu gönderildi")
+
+            background.add_task(deliver)
+        return {"ok": True}
+
+    @app.post("/api/password/reset", status_code=204)
+    def reset_password_with_code(body: ResetBody, request: Request) -> None:
+        client = request.client.host if request.client else "unknown"
+        try:
+            username = auth.reset_with_code(body.email, body.code, body.new, client, clock())
+        except LockedOut as exc:
+            raise HTTPException(429, "çok fazla başarısız deneme", headers={"Retry-After": str(exc.retry_after)})
+        except AuthError:
+            raise HTTPException(422, "kod hatalı veya süresi dolmuş")
+        except SetupError as exc:
+            raise HTTPException(422, str(exc))
+        audit.add(clock(), username, "user.password", username, "", "kodla belirlendi")
+
     @app.post("/api/logout", status_code=204)
     def logout(response: Response, token: str | None = Cookie(default=None, alias=COOKIE)) -> None:
         auth.logout(token)
@@ -360,7 +447,7 @@ def create_app(
     @app.get("/api/me")
     def me(token: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, object]:
         p = _principal(token)
-        return {"username": p.username, "role": p.role, "must_change": p.must_change,
+        return {"username": p.username, "role": p.role, "must_change": p.must_change, "email": auth.email_of(p.username),
                 "csrf_token": auth.csrf_token(token or "")}
 
     @app.put("/api/me/password", status_code=204)
@@ -379,7 +466,8 @@ def create_app(
     # --- kullanıcı yönetimi (yalnız yönetici) -----------------------------------
 
     def _user_dict(u) -> dict[str, object]:
-        return {"username": u.username, "role": u.role, "active": u.active, "must_change": u.must_change}
+        return {"username": u.username, "role": u.role, "active": u.active, "must_change": u.must_change,
+                "email": u.email}
 
     def _users_guarded(fn):
         try:
@@ -393,13 +481,24 @@ def create_app(
 
     @app.post("/api/users", status_code=201)
     def create_user(body: NewUserBody, user: str = Depends(admin_guard)) -> dict:
-        """Geçici parolayı yalnız bu cevapta döner; bir daha gösterilemez."""
-        temp = _users_guarded(lambda: auth.create_user(body.username, body.role, clock()))
-        audit.add(clock(), user, "user.create", body.username.strip(), "", body.role)
-        return {"username": body.username.strip(), "role": body.role, "temporary_password": temp}
+        """Adres verilmişse ve posta kutusu bağlıysa davet kodu o adrese gider; aksi halde geçici parola yalnız bu cevapta
+        döner (bir daha gösterilemez)."""
+        temp = _users_guarded(lambda: auth.create_user(body.username, body.role, clock(), body.email))
+        name = body.username.strip()
+        audit.add(clock(), user, "user.create", name, "", body.role)
+        if body.email.strip():
+            issued = auth.issue_code(body.email, clock())
+            if issued and _send_code(body.email.strip(), issued[0], invite=True, username=name):
+                audit.add(clock(), user, "user.invite", name, "", "davet kodu gönderildi")
+                return {"username": name, "role": body.role, "email": body.email.strip(), "invited": True}
+        return {"username": name, "role": body.role, "email": body.email.strip(), "invited": False,
+                "temporary_password": temp}
 
     @app.put("/api/users/{username}")
     def update_user(username: str, body: UserUpdateBody, user: str = Depends(admin_guard)) -> list[dict]:
+        if body.email is not None:
+            _users_guarded(lambda: auth.set_email(username, body.email))
+            audit.add(clock(), user, "user.email", username, "", "ayarlandı" if body.email.strip() else "kaldırıldı")
         if body.role is not None:
             _users_guarded(lambda: auth.set_role(username, body.role))
             audit.add(clock(), user, "user.role", username, "", body.role)

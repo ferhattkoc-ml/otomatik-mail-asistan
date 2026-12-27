@@ -224,6 +224,8 @@ def cmd_admin(args: argparse.Namespace) -> int:
         return 1
     try:
         auth.create_admin(args.kullanici, password, datetime.now(timezone.utc))
+        if args.eposta:
+            auth.set_email(args.kullanici, args.eposta)
     except SetupError as exc:
         print(f"Hesap oluşturulamadı: {exc}", file=sys.stderr)
         return 1
@@ -430,6 +432,7 @@ def main(argv: list[str] | None = None) -> int:
     y = sub.add_parser("yonetici", help="ilk yönetici hesabını oluşturur (parola sorulur); --sifirla ile kayıp parola kurtarılır")
     y.add_argument("--veritabani", default="posta.db")
     y.add_argument("--kullanici", required=True)
+    y.add_argument("--eposta", default="", help="yönetici hesabına e-posta adresi (parola kodu için; sonradan panelden de eklenir)")
     y.add_argument("--sifirla", action="store_true",
                    help="var olan kullanıcıya yeni geçici parola üretir (sunucuya erişimi olan kişi yapabilir)")
     y.set_defaults(func=cmd_admin)

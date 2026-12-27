@@ -3,7 +3,10 @@
 - Çok kullanıcılı: iki rol, `admin` (kullanıcı, ayar, katalog, fiyat) ve `operator` (talep, kuyruk, devralma).
   İlk yönetici kurulumda `create_admin` ile oluşturulur (`posta yonetici`); varsayılan parola yoktur.
 - Yönetici kullanıcı ekleyince sistem rastgele geçici parola üretir ve bir kez gösterir; kullanıcı ilk girişte değiştirmek
-  zorundadır. E-posta ile davet ve "parolamı unuttum" yoktur (sistemin kendi mail gönderimi yok): yönetici sıfırlar.
+  zorundadır. Kullanıcıya e-posta adresi verilirse (ve panelde posta kutusu bağlıysa) geçici parola yerine tek kullanımlık
+  kod gönderilir; aynı kod "parolamı unuttum" akışında da kullanılır. Kutu bağlı değilse yönetici sıfırlar.
+- Kodlar 6 haneli, 15 dakika geçerli, tek kullanımlık, 5 yanlış denemede iptal; veritabanında yalnız Argon2id özeti durur.
+  Aynı adrese saatte en fazla 3 kod verilir. Adres kayıtlı olsun olmasın dışarıya aynı cevap verilir.
 - Parola Argon2id ile hashlenir, düz metin hiçbir yerde tutulmaz.
 - Oturum belirteci rastgele üretilir, veritabanında yalnız SHA-256 özeti saklanır; çalınan
   veritabanı dosyası geçerli oturum vermez.
@@ -18,6 +21,7 @@ Kendi tablolarını kendi bağlantısında kurar; isterse iş verisiyle aynı do
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import sqlite3
 from dataclasses import dataclass
@@ -34,6 +38,10 @@ SESSION_HOURS = 12
 WINDOW_SECONDS = 15 * 60
 MAX_FAILURES_PER_CLIENT = 5
 MAX_FAILURES_TOTAL = 30
+CODE_DIGITS = 6
+CODE_MINUTES = 15
+CODE_MAX_TRIES = 5
+CODES_PER_HOUR = 3
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS auth_user (
@@ -44,7 +52,9 @@ CREATE TABLE IF NOT EXISTS auth_user (
     role          TEXT NOT NULL CHECK (role IN ('admin','operator')),
     active        INTEGER NOT NULL DEFAULT 1,
     must_change   INTEGER NOT NULL DEFAULT 0,
-    created_at    INTEGER NOT NULL
+    created_at    INTEGER NOT NULL,
+    email         TEXT NOT NULL DEFAULT '',
+    email_key     TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS auth_session (
     token_hash TEXT PRIMARY KEY,
@@ -58,6 +68,15 @@ CREATE TABLE IF NOT EXISTS auth_failure (
     at        INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS auth_failure_client ON auth_failure(client_id, at);
+CREATE TABLE IF NOT EXISTS auth_reset (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    code_hash  TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    tries      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS auth_reset_user ON auth_reset(user_id, created_at);
 """
 
 ROLES = ("admin", "operator")
@@ -102,6 +121,7 @@ class UserRow:
     active: bool
     must_change: bool
     created_at: int
+    email: str = ""
 
 
 @dataclass(frozen=True)
@@ -122,6 +142,11 @@ class AdminAuth:
 
     def _migrate(self) -> None:
         """Eski sürümlerden: oturum tablosuna user_id ekler; tek yönetici tablosunu auth_user'a taşır."""
+        ucols = {r[1] for r in self.conn.execute("PRAGMA table_info(auth_user)")}
+        if "email" not in ucols:
+            self.conn.execute("ALTER TABLE auth_user ADD COLUMN email TEXT NOT NULL DEFAULT ''")
+            self.conn.execute("ALTER TABLE auth_user ADD COLUMN email_key TEXT NOT NULL DEFAULT ''")
+        self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS auth_user_email ON auth_user(email_key) WHERE email_key!=''")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(auth_session)")}
         if "user_id" not in cols:
             self.conn.execute("ALTER TABLE auth_session ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0")
@@ -144,6 +169,13 @@ class AdminAuth:
         if any(c.isspace() or c in "/\\<>" for c in username):
             raise SetupError("kullanıcı adı boşluk veya / \\ < > içeremez")
         return username
+
+    @staticmethod
+    def _check_email(email: str) -> str:
+        email = email.strip()
+        if not re.fullmatch(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", email) or len(email) > 254:
+            raise SetupError("e-posta adresi geçersiz")
+        return email
 
     @staticmethod
     def _check_password(password: str, username: str = "") -> None:
@@ -169,18 +201,39 @@ class AdminAuth:
     def _temp_password() -> str:
         return secrets.token_urlsafe(TEMP_PASSWORD_CHARS)[:TEMP_PASSWORD_CHARS]
 
-    def create_user(self, username: str, role: str, now: datetime) -> str:
+    def create_user(self, username: str, role: str, now: datetime, email: str = "") -> str:
         """Kullanıcı ekler; rastgele geçici parolayı döner (yalnız bir kez gösterilir, ilk girişte değiştirilir)."""
         username = self._check_username(username)
         if role not in ROLES:
             raise SetupError("rol admin veya operator olmalı")
         if self.conn.execute("SELECT 1 FROM auth_user WHERE username_key=?", (username.lower(),)).fetchone():
             raise SetupError("bu kullanıcı adı zaten var")
+        email = self._check_email(email) if email.strip() else ""
+        if email:
+            self._email_free(email)
         temp = self._temp_password()
         self.conn.execute(
-            "INSERT INTO auth_user(username, username_key, password_hash, role, must_change, created_at) VALUES (?,?,?,?,1,?)",
-            (username, username.lower(), _HASHER.hash(temp), role, epoch(now)))
+            "INSERT INTO auth_user(username, username_key, password_hash, role, must_change, created_at, email, email_key)"
+            " VALUES (?,?,?,?,1,?,?,?)",
+            (username, username.lower(), _HASHER.hash(temp), role, epoch(now), email, email.lower()))
         return temp
+
+    def _email_free(self, email: str, except_id: int = 0) -> None:
+        key = email.lower()
+        if self.conn.execute("SELECT 1 FROM auth_user WHERE (email_key=? OR username_key=?) AND id!=?",
+                             (key, key, except_id)).fetchone():
+            raise SetupError("bu e-posta adresi başka bir hesapta kayıtlı")
+
+    def set_email(self, username: str, email: str) -> None:
+        """Adresi kaydeder; boş verilirse kaldırır (kaldırılınca e-postayla sıfırlama kapanır)."""
+        row = self._user(username)
+        email = self._check_email(email) if email.strip() else ""
+        if email:
+            self._email_free(email, row["id"])
+        self.conn.execute("UPDATE auth_user SET email=?, email_key=? WHERE id=?", (email, email.lower(), row["id"]))
+
+    def email_of(self, username: str) -> str:
+        return self._user(username)["email"]
 
     def _user(self, username: str) -> sqlite3.Row:
         row = self.conn.execute("SELECT * FROM auth_user WHERE username_key=?", (username.strip().lower(),)).fetchone()
@@ -196,7 +249,7 @@ class AdminAuth:
         return others == 0
 
     def list_users(self) -> list[UserRow]:
-        return [UserRow(r["username"], r["role"], bool(r["active"]), bool(r["must_change"]), r["created_at"])
+        return [UserRow(r["username"], r["role"], bool(r["active"]), bool(r["must_change"]), r["created_at"], r["email"])
                 for r in self.conn.execute("SELECT * FROM auth_user ORDER BY id")]
 
     def usernames(self) -> list[str]:
@@ -262,7 +315,10 @@ class AdminAuth:
 
     def login(self, username: str, password: str, client_id: str, now: datetime) -> Session:
         self._check_lock(client_id, now)
-        row = self.conn.execute("SELECT * FROM auth_user WHERE username_key=?", (username.strip().lower(),)).fetchone()
+        key = username.strip().lower()
+        row = self.conn.execute("SELECT * FROM auth_user WHERE username_key=?", (key,)).fetchone()
+        if row is None and "@" in key:
+            row = self.conn.execute("SELECT * FROM auth_user WHERE email_key=?", (key,)).fetchone()
         usable = row is not None and bool(row["active"])
         stored = row["password_hash"] if usable else _DUMMY_HASH
         try:
@@ -277,6 +333,54 @@ class AdminAuth:
         if _HASHER.check_needs_rehash(stored):
             self.conn.execute("UPDATE auth_user SET password_hash=? WHERE id=?", (_HASHER.hash(password), row["id"]))
         return self._new_session(row["id"], now)
+
+    # --- e-posta kodu (parolamı unuttum, davet) ------------------------------
+
+    def issue_code(self, email: str, now: datetime) -> tuple[str, str] | None:
+        """Kayıtlı ve etkin hesap için kod üretir: (kod, kullanıcı adı). Adres kayıtsızsa ya da saatlik sınır dolmuşsa None
+        (çağıran dışarıya yine aynı cevabı verir; hesabın var olup olmadığı sızmaz)."""
+        key = email.strip().lower()
+        row = self.conn.execute("SELECT * FROM auth_user WHERE email_key=? AND active=1", (key,)).fetchone() if key else None
+        if row is None:
+            return None
+        recent = self.conn.execute("SELECT COUNT(*) FROM auth_reset WHERE user_id=? AND created_at>?",
+                                   (row["id"], epoch(now) - 3600)).fetchone()[0]
+        if recent >= CODES_PER_HOUR:
+            return None
+        code = f"{secrets.randbelow(10 ** CODE_DIGITS):0{CODE_DIGITS}d}"
+        self.conn.execute("DELETE FROM auth_reset WHERE user_id=? AND expires_at<=?", (row["id"], epoch(now)))
+        self.conn.execute("INSERT INTO auth_reset(user_id, code_hash, created_at, expires_at) VALUES (?,?,?,?)",
+                          (row["id"], _HASHER.hash(code), epoch(now), epoch(now + timedelta(minutes=CODE_MINUTES))))
+        return code, row["username"]
+
+    def reset_with_code(self, email: str, code: str, new_password: str, client_id: str, now: datetime) -> str:
+        """Kodu doğrular, parolayı belirler, tüm oturumları kapatır; kullanıcı adını döner. Hata ayrıntısı verilmez."""
+        self._check_lock(client_id, now)
+        key = email.strip().lower()
+        row = self.conn.execute("SELECT * FROM auth_user WHERE email_key=? AND active=1", (key,)).fetchone() if key else None
+        pending = None
+        if row is not None:
+            pending = self.conn.execute(
+                "SELECT * FROM auth_reset WHERE user_id=? AND expires_at>? AND tries<? ORDER BY id DESC LIMIT 1",
+                (row["id"], epoch(now), CODE_MAX_TRIES)).fetchone()
+        stored = pending["code_hash"] if pending else _DUMMY_HASH
+        try:
+            _HASHER.verify(stored, code.strip()[:32])
+            valid = pending is not None
+        except (VerificationError, InvalidHashError):
+            valid = False
+        if not valid:
+            self.conn.execute("INSERT INTO auth_failure(client_id, at) VALUES (?,?)", (client_id, epoch(now)))
+            if pending is not None:
+                self.conn.execute("UPDATE auth_reset SET tries=tries+1 WHERE id=?", (pending["id"],))
+            raise AuthError("kod hatalı veya süresi dolmuş")
+        self._check_password(new_password, row["username"])
+        self.conn.execute("UPDATE auth_user SET password_hash=?, must_change=0 WHERE id=?",
+                          (_HASHER.hash(new_password), row["id"]))
+        self.conn.execute("DELETE FROM auth_reset WHERE user_id=?", (row["id"],))
+        self.conn.execute("DELETE FROM auth_session WHERE user_id=?", (row["id"],))
+        self.conn.execute("DELETE FROM auth_failure WHERE client_id=?", (client_id,))
+        return row["username"]
 
     # --- oturum -----------------------------------------------------------
 

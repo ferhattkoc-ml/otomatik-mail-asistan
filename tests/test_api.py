@@ -135,7 +135,7 @@ def test_auth_tables_separate_from_business_schema():
     biz = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     AdminAuth(conn)
     after = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {t for t in after - biz} == {"auth_user", "auth_session", "auth_failure"}
+    assert {t for t in after - biz} == {"auth_user", "auth_session", "auth_failure", "auth_reset"}
 
 
 # --- okuma uçları ----------------------------------------------------------
