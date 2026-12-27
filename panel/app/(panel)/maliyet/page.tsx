@@ -54,7 +54,7 @@ export default function CostPage() {
 
       <div className="two aligned">
         <div><h2>Hangi iş için?</h2><Breakdown rows={u.by_layer} cur={cur} label={(k) => LAYER[k] ?? k} /></div>
-        <div><h2>Hangi model?</h2><Breakdown rows={u.by_model} cur={cur} /></div>
+        <div><h2>Hangi model?</h2><Breakdown rows={u.by_model} cur={cur} /><p className="help" style={{ marginTop: 8 }}>Kullanılacak modeli (ve iş başına model seçimini) <Link href="/ayarlar/model">Ayarlar, Yapay zekâ servisi</Link> sayfasından değiştirirsiniz.</p></div>
       </div>
       <h2>Günlük döküm</h2>
       <Breakdown rows={u.by_day} cur={cur} />
