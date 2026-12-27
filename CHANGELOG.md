@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Web formu kanalı (Aşama 7): sitedeki iletişim formundan gelen mesaj mail gibi aynı hattan geçer (`POST /api/public/web-form`, Ayarlar > Web formu). Varsayılan kapalı, yalnız izinli sitelerden kabul; form cevapları her zaman taslak; hız sınırı ve gizli tuzak alanı var.
 - Sipariş onayı ve teklif geçerlilik süresi (Aşama 5 tamam): teklif verilmiş talepte müşteri kısa ve açık onay yazarsa kart "sipariş onaylandı" olur ve teşekkür cevabı taslak olarak insana düşer (kural tabanlı, model yok). Geçerlilik süresi Ayarlar > Teklif'ten 1-90 gün ayarlanır (`GET/PUT /api/quote-settings`).
 - Müşteriye özel fiyat (Aşama 6): panelde "Müşteri fiyatları" (yalnız yönetici) ile müşteri/alan adı bazında iskonto ve ürüne özel fiyat; yalnız gönderen doğrulaması (SPF/DKIM/DMARC) geçerse uygulanır, aksi halde liste fiyatı gider. Ücretsiz posta alanları alan adıyla tanımlanamaz. Cevap, talep kartı ve teklif aynı fiyatı kullanır.
 - Onay bekleyen taslakların metni Giden mailler sayfasından düzenlenebilir (`PUT /api/outbox/{id}/body`): yalnız onaydan önce, boş olamaz, en çok 20.000 karakter; düzenlenen taslakta "metin elle düzenlendi" nedeni görünür, denetim kaydına yalnız karakter sayısı yazılır.

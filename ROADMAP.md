@@ -109,6 +109,10 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 
 ## Aşama 7: Başka kanallar
 
+**Durum:** web formu YAPILDI (2026-12-27); WhatsApp araştırması bekliyor (çalışmayan yol kurulmaz).
+
+- Web formu: Ayarlar > Web formu. Varsayılan kapalı; yönetici izinli site adreslerini yazar (tüm siteye izin verilemez). `POST /api/public/web-form` gönderimi `Email`e çevirip normal kuyruğa koyar, çekirdek kanalı bilmez; cevap formdaki adrese mail gider. Formdaki adres doğrulanamadığı için cevap HİÇBİR ZAMAN kendiliğinden gitmez, taslak olarak insana düşer. Ad, adres ve düz metinden başka bir şey (başlık, ek, HTML) kabul edilmez; istemci başına saatte 5, form toplamı saatte 100 sınırı, gizli tuzak alanı. Panelde kopyalanabilir form kodu var. Tarayıcıda (ayrı bir siteden CORS ile) denendi: izinsiz site engellendi, izinli site kabul edildi. Denenmedi: gerçek bir web sitesine gömülü form; ters vekil (proxy) arkasında istemci adresi (doğrudan bağlantı adresi sayılır, vekil arkasında herkes tek istemci görünür ve hız sınırı birlikte dolar).
+
 - Web formu ve WhatsApp, aynı çekirdeği kullanan ek `MailSource` benzeri kaynaklar olarak.
 - Çekirdek kanal bilmez; kanal ayrıntısı bağlayıcıda kalır ([docs/PLAN.md](docs/PLAN.md) ilke 9-10).
 - WhatsApp için resmi iş API'si koşulları ve maliyeti aşama başında araştırılır; çalışmayan bir yol kurulmaz.
