@@ -1,6 +1,6 @@
 # Yol haritası
 
-Bu belge sırayı ve her adımın ne zaman "bitti" sayılacağını söyler. Tarih vermez; sıra, bir öncekinin kapanmasına bağlıdır. Mevcut durum için [CHANGELOG.md](CHANGELOG.md), tasarım gerekçeleri için [docs/DESIGN.md](docs/DESIGN.md) ve [docs/PLAN.md](docs/PLAN.md).
+Bu belge sırayı ve her adımın ne zaman "bitti" sayılacağını söyler. Tarih vermez; sıra, bir öncekinin kapanmasına bağlıdır. Mevcut durum için [CHANGELOG.md](CHANGELOG.md), tasarım gerekçeleri için özel belge DESIGN ve özel belge PLAN.
 
 ## Değişmeyen ilkeler
 
@@ -9,7 +9,7 @@ Her adım bunlara uymak zorundadır; uymayan özellik eklenmez.
 1. **Uydurma yok.** Fiyat, stok ve süre yalnız katalogdan gelir. Bilinmiyorsa soru sorulur veya insana devredilir.
 2. **Cevap metnini model yazmaz.** Model niyet ve kalemi çıkarır; cevap şablonla yazılır ve doğrulanır.
 3. **Model son çaredir.** Bir iş kuralla, SQL ile veya eşleştirmeyle yapılabiliyorsa modele gitmez. Modele gidecek her yeni özellik isteğe bağlı olur, kapalı gelir.
-4. **Ölçülmeyen iddia yazılmaz.** Başarı oranı yalnız ölçüldüğü sektör için söylenir ([docs/OLCUM.md](docs/OLCUM.md)).
+4. **Ölçülmeyen iddia yazılmaz.** Başarı oranı yalnız ölçüldüğü sektör için söylenir (özel belge OLCUM).
 5. **Güvenli varsayılan.** Dış sisteme bağlanan her özellik yalnız okur, adres ve zaman aşımı denetler, sır panelde şifreli durur, sohbete ve loga yazılmaz.
 6. **Küçük adım.** Her adım: test, yeşil CI, CHANGELOG satırı, belge, ayrı commit.
 
@@ -63,7 +63,7 @@ Amaç: aynı müşteri ikinci kez yazınca baştan anlatmak zorunda kalmasın.
 - Gönderici bazında geçmiş: önceki sorular, ilgilendiği ürünler, verilen cevaplar.
 - Kural tabanlı; model hafızası yok.
 - Hafıza ham mail değil, kısa kayıttır: ilgilendiği ürünler, açılan talepler. Varsayılan saklama **180 gün**, panelden ayarlanır. Mail içeriği için genel saklama süresi (varsayılan 30 gün) aynen geçerlidir; hafıza onu uzatmaz.
-- Gönderici verisini silme ([docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md)) hafızayı da siler.
+- Gönderici verisini silme (özel belge VERI-SAKLAMA) hafızayı da siler.
 - Panelde görüşme ekranında "bu müşteri daha önce" bölümü. (Panel kısmı "Panel yeniden düzenleme" bölümünde, Müşteriler sayfası ve yan panel olarak en son yapılır; Aşama 3'te yalnız arka taraf ve API yapılır.)
 
 **Bitti:** tekrar yazan müşteride önceki talep panelde görünür; silme isteği hafızayı da siler; 180 günü dolan kayıt temizlenir (testli).
@@ -101,7 +101,7 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 
 - Müşteri veya müşteri grubu bazında iskonto ve özel fiyat listesi, firma tarafından panelde tanımlanır.
 - Asistan yalnız tanımlı fiyatı söyler; pazarlık yapmaz, indirim sözü vermez.
-- Gönderen doğrulaması ([docs/EPOSTA-GUVENLIGI.md](docs/EPOSTA-GUVENLIGI.md)) başarısızsa özel fiyat gösterilmez.
+- Gönderen doğrulaması (özel belge EPOSTA-GUVENLIGI) başarısızsa özel fiyat gösterilmez.
 
 **Bitti:** tanımlı müşteriye özel fiyat gider, tanımsız ve doğrulanamayan göndericiye liste fiyatı gider (testli).
 
@@ -115,7 +115,7 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 - Web formu: Ayarlar > Web formu. Varsayılan kapalı; yönetici izinli site adreslerini yazar (tüm siteye izin verilemez). `POST /api/public/web-form` gönderimi `Email`e çevirip normal kuyruğa koyar, çekirdek kanalı bilmez; cevap formdaki adrese mail gider. Formdaki adres doğrulanamadığı için cevap HİÇBİR ZAMAN kendiliğinden gitmez, taslak olarak insana düşer. Ad, adres ve düz metinden başka bir şey (başlık, ek, HTML) kabul edilmez; istemci başına saatte 5, form toplamı saatte 100 sınırı, gizli tuzak alanı. Panelde kopyalanabilir form kodu var. Tarayıcıda (ayrı bir siteden CORS ile) denendi: izinsiz site engellendi, izinli site kabul edildi. Denenmedi: gerçek bir web sitesine gömülü form; ters vekil (proxy) arkasında istemci adresi (doğrudan bağlantı adresi sayılır, vekil arkasında herkes tek istemci görünür ve hız sınırı birlikte dolar).
 
 - Web formu ve WhatsApp, aynı çekirdeği kullanan ek `MailSource` benzeri kaynaklar olarak.
-- Çekirdek kanal bilmez; kanal ayrıntısı bağlayıcıda kalır ([docs/PLAN.md](docs/PLAN.md) ilke 9-10).
+- Çekirdek kanal bilmez; kanal ayrıntısı bağlayıcıda kalır (özel belge PLAN ilke 9-10).
 - WhatsApp için resmi iş API'si koşulları ve maliyeti aşama başında araştırılır; çalışmayan bir yol kurulmaz.
 
 ## Panel yeniden düzenleme (en son yapılır)
@@ -147,8 +147,8 @@ Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan so
 - [ ] `LICENSE` içindeki telif sahibi adı ve iletişim adresi dolduruldu; yayımlamadan önce bu adres hâlâ doğru mu bakılır ve lisans metni bir avukata gösterilir. README'de "açık kaynak" denmez.
 - [ ] README yeniden yazılır: ne olduğu ilk ekranda, ekran görüntüleri, 60 saniyelik demo, mimari şeması, sınırlar. (Mevcut sürümde neyin zayıf olduğu bakımcıdan öğrenilecek.)
 - [ ] README'de ek okuma anlatılır: `pip install "posta-asistan[ek]"`, taranmış ek için Tesseract kurulumu (macOS: `brew install tesseract tesseract-lang`), hep-ya-da-hiç ilkesi, ekten okunan kalemin hep taslağa düşmesi, OCR'ın yalnız katalog koduyla sipariş okuması, bulanık görselin devredilmesi, gerçek fotoğrafla denenmediği (açık sınır), model çağrısı olmadığı, ek içeriğinin mail metniyle aynı sürede saklandığı.
-- [ ] `docs/PROFIL.md`: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
-- [x] `docker compose up` sıfırdan denenir, `docs/KURULUM.md` buna göre düzeltilir.
+- [ ] özel belge PROFIL: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
+- [x] `docker compose up` sıfırdan denenir, özel belge KURULUM buna göre düzeltilir.
 - [ ] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi).
 - [ ] Yeni sektörlerin (ayakkabı, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır.
 - [ ] Sürüm etiketi `v0.1.0` (Aşama 1 ve bu aşamanın maddeleri bitince).
@@ -177,7 +177,7 @@ Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan so
 - **Müşteri hafızası saklama süresi:** 180 gün, panelden ayarlanır; mail içeriğinin süresi ayrıdır.
 - **Taranmış belge:** metin katmanı, sonra yerel OCR, en son isteğe bağlı dış görsel model (varsayılan kapalı, açık uyarılı).
 
-- **Özel fiyat tanımları (Aşama 6):** [docs/VERI-SAKLAMA.md](docs/VERI-SAKLAMA.md) tablosunda ayrı satır olarak anılır. Firma yapılandırması olduğu için saklama süresiyle otomatik silinmez; "bir göndericinin verisini sil" komutu o adrese bağlı tanımı da siler. Alan adı veya grup bazlı tanımlar kişisel veri sayılmaz.
+- **Özel fiyat tanımları (Aşama 6):** özel belge VERI-SAKLAMA tablosunda ayrı satır olarak anılır. Firma yapılandırması olduğu için saklama süresiyle otomatik silinmez; "bir göndericinin verisini sil" komutu o adrese bağlı tanımı da siler. Alan adı veya grup bazlı tanımlar kişisel veri sayılmaz.
 - **Dış görsel model (Aşama 4):** yeni sağlayıcı eklenmez. Mevcut sağlayıcılardan, resmî dokümanda görsel girdi desteği o gün doğrulananlar kullanılabilir. "Ek okuma" ayrı bir görevdir: kendi servisini ve anahtarını seçer, anahtar yoksa durur, başka servise sessizce gitmez.
 
 ## Açık sorular

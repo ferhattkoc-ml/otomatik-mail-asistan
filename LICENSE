@@ -36,4 +36,8 @@ This software is NOT open source. The source code is made visible for inspection
    Türkçe ve İngilizce metin arasında çelişki olursa Türkçe metin esas alınır.
    In case of conflict between the Turkish and English text, the Turkish text prevails.
 
+8. Özel geliştirme ve destek / Custom development and support
+   Yazılımı kendi işletmenize uyarlatmak (özel geliştirme), kurulum desteği veya kullanım izni için telif hakkı sahibiyle iletişime geçin. Kurulum ve kullanım belgeleri bu depoda yer almaz, istek üzerine paylaşılır.
+   To have the software adapted to your business (custom development), for setup support or for permission to use it, contact the copyright holder. Setup and usage documents are not part of this repository and are shared on request.
+
 İzin talebi için iletişim / Contact for permission requests: ferhatkoc154@gmail.com

@@ -27,7 +27,7 @@ export default function SettingsHub() {
   return (
     <>
       <PageHead title="Ayarlar" lead="Her başlığın kendi sayfası var. İlk kurulumda yalnız mail kutusu gerekli (yapay zekâ servisi menüde ayrı durur); diğerleri isteğe bağlıdır." />
-      {!s.secrets.ready && <Notice kind="error" title="Sırlar şifrelenemiyor">{s.secrets.problem} Anahtar ve parola kaydetmeden önce bunu düzeltin (docs/KURULUM.md).</Notice>}
+      {!s.secrets.ready && <Notice kind="error" title="Sırlar şifrelenemiyor">{s.secrets.problem} Anahtar ve parola kaydetmeden önce bunu düzeltin.</Notice>}
       <div className="hub">
         {cards.map((c) => (
           <div className="card hubcard" key={c.href}>

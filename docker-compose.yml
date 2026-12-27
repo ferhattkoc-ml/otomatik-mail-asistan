@@ -1,4 +1,4 @@
-# Yerel deneme ve küçük kurulum için. Başlatma: bkz. docs/KURULUM.md
+# Yerel deneme ve küçük kurulum için (kurulum belgesi istek üzerine paylaşılır).
 #   cp .env.example .env   # değerleri doldurun
 #   docker compose up --build
 # Portlar yalnız bu bilgisayara (127.0.0.1) açılır; internete açmak için önüne HTTPS'li bir ters vekil koyun.
@@ -7,7 +7,7 @@ services:
     # EKLER: hazır bağlayıcıların sürücüleri (PostgreSQL, MySQL, SQL Server). Kullanmayacaksanız POSTA_EKLER=api ile imajı küçültün.
     build: { context: ., dockerfile: docker/api.Dockerfile, args: { EKLER: "${POSTA_EKLER:-api,postgres,mysql,mssql,ek}" } }
     environment:
-      POSTA_ANAHTAR: ${POSTA_ANAHTAR:?POSTA_ANAHTAR gerekli (docs/KURULUM.md)}
+      POSTA_ANAHTAR: ${POSTA_ANAHTAR:?POSTA_ANAHTAR gerekli (ana anahtar)}
       POSTA_YONETICI_PAROLA: ${POSTA_YONETICI_PAROLA:-}
       POSTA_YONETICI: ${POSTA_YONETICI:-yonetici}
       POSTA_DEMO: ${POSTA_DEMO:-0}

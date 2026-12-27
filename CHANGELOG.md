@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Belgeler (kurulum, bağlayıcı rehberi, ölçüm, veri saklama, tasarım, plan) depodan çıkarıldı; istek üzerine ayrıca paylaşılır. README'den kullanım bölümü kaldırıldı, "izin ve özel geliştirme" iletişim bölümü ve LICENSE madde 8 eklendi.
 - Haftalık özet sayfası: düz metin yerine sayı kartları (önceki haftayla fark), giden cevaplar ve size en çok kalan konular tabloları; başlık satırının sağında "PDF olarak indir" (sunucuda üretilen, Türkçe harfli, tek sayfa PDF; `/api/measure/weekly.pdf`) ve "Excel olarak indir" (CSV) düğmeleri. PDF için `reportlab` ve pakete gömülü DejaVu Sans yazı tipi kullanılır.
 - Etkinlik geçmişi: kod tabanındaki adlar (`outbox:12`, `admin`, `true`, `draft/pending`, `rol #3` gibi) ekranda Türkçe gösterilir; eksik olay adları (rol, toplu düzenleme, davet, parola kodu) eklendi; ayrıntı sütununda hedef ve değişiklik birlikte görünür.
 - Özel roller: yönetici kendi rolünü adlandırıp (örn. "Stok sorumlusu") on iki alandan her biri için Yok / Görüntüle / Düzenle izni verebilir; kullanıcıya rol atanır. Kullanıcılar sayfasına "Roller ve yetkiler" sekmesi, rol kartları ve izin düzenleyici yan paneli eklendi. İzinler yalnız menüde değil API'de zorlanır (eşlemesi olmayan uç özel rol için kapalıdır); kullanıcı ve rol yönetimi hiçbir özel role verilemez; rol değişikliği açık oturumda hemen geçerli olur; atanmış kullanıcısı olan rol silinemez. Yerleşik Yönetici ve Operatör davranışı değişmedi.
@@ -31,9 +32,9 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 - SQL Server bağlayıcısı (`connectors/mssql.py`, `pip install ".[mssql]"`, sürücü pymssql): PostgreSQL ve MySQL ile aynı sözleşme, panelde sihirbaz ve hazır şablon desteği. SQL Server'da salt okunur oturum olmadığı için güvence SELECT yetkili girişe ve sorgu denetimine dayanır; sertifika doğrulaması yoktur (`sslmode` yalnız disable/require). Sahte SQL Server: `scripts/sahte_stok_mssql`. Docker compose sürücüyü varsayılan olarak ekler (`POSTA_EKLER` ile çıkarılır).
 
-- Hazır program şablonları: `program_sablonlari/<id>.yaml` bilinen bir programın tablo ve sütun adlarını taşır; panelde Stok programı sayfasında "Hazır program şablonu" seçilince gerçek şemaya uygulanır, bulunamayanlar listelenir, eşleme dolar (kaydetmez, sorguyu yine sihirbaz üretir). Her şablonun doğrulama durumu vardır (`dogrulandi` / `dogrulanmadi`); doğrulanmamış olanlar panelde uyarıyla görünür. Depoda yalnız deneme veritabanlarının şablonları var; Logo/Mikro/Netsis şablonu yok (SQL Server bağlayıcısı ve birleştirmeli şablon biçimi gerekir). Rehber: `docs/BAGLAYICI.md`.
+- Hazır program şablonları: `program_sablonlari/<id>.yaml` bilinen bir programın tablo ve sütun adlarını taşır; panelde Stok programı sayfasında "Hazır program şablonu" seçilince gerçek şemaya uygulanır, bulunamayanlar listelenir, eşleme dolar (kaydetmez, sorguyu yine sihirbaz üretir). Her şablonun doğrulama durumu vardır (`dogrulandi` / `dogrulanmadi`); doğrulanmamış olanlar panelde uyarıyla görünür. Depoda yalnız deneme veritabanlarının şablonları var; Logo/Mikro/Netsis şablonu yok (SQL Server bağlayıcısı ve birleştirmeli şablon biçimi gerekir). Rehber: özel belge BAGLAYICI.
 
-- `posta baglayici liste|dene|ayarla|durum|kapat`: bağlayıcıları listeler; `dene` yalnız okur ve sayar, kaydetmez. Rehber: `docs/BAGLAYICI.md` (sözleşme, güvenlik modeli, en küçük örnek, stok güncel değilse ne olur).
+- `posta baglayici liste|dene|ayarla|durum|kapat`: bağlayıcıları listeler; `dene` yalnız okur ve sayar, kaydetmez. Rehber: özel belge BAGLAYICI (sözleşme, güvenlik modeli, en küçük örnek, stok güncel değilse ne olur).
 
 - Stok bağlantısı çalıştırıcıya bağlandı: `connector` ayarı varsa çalıştırıcı her turda ürünü ve stoğu zamanı gelince bağlayıcıdan çeker (hata mail akışını durdurmaz, durum `connector_state` ayarında). Müşteriye giden cevaplar stoku stok katmanından alır; katman eskiyse (varsayılan 15 dakika) ya da hiç senkron olmadıysa cevapta stok sayısı yoktur, "güncel stok bilgisini teyit edip size dönüş yapacağız" yazılır ve görüşme insana düşer (yeni şablon anahtarı `stok_teyit`; özel şablon kullananlar eklemeli). Bağlayıcı ayarı yoksa davranış öncekiyle aynıdır (stok katalogdaki sütundan). Docker: `connectors/` klasörü imaja kopyalanır, compose'ta çalıştırıcıya salt okunur bağlanır; başka klasör için `POSTA_BAGLAYICILAR`.
 
@@ -81,4 +82,4 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 - Model sağlayıcıları: Anthropic, OpenAI, Gemini, Groq, DeepSeek. Panelde modeller listeden seçilir (hızlı/dengeli/güçlü, fiyatlı); görev başına (maili anlama, cevap üslubu) ayrı model ve düşünme eforu; servisten güncel liste getirilebilir. Claude efor/düşünme ayarı resmi dokümana göre (`output_config.effort`, model başına düşünme kapatma kipi).
 - Mail: IMAP/SMTP (TLS) ve Google/Microsoft OAuth; çalıştırıcı ve sağlık ucu.
 - Saklama süresi ve gönderici verisi silme; e-posta güvenliği ve veri saklama belgeleri.
-- Docker ve compose dosyaları (derlenmedi, bkz. docs/KURULUM.md).
+- Docker ve compose dosyaları (derlenmedi, bkz. özel belge KURULUM).

@@ -1,4 +1,4 @@
-"""Saklama süresi ve silme araçları (13.1). Belge: docs/VERI-SAKLAMA.md.
+"""Saklama süresi ve silme araçları (13.1). Saklama ve silme kuralları için kurulum belgesine bakın (istek üzerine paylaşılır).
 
 İki ayrı iş:
 - **Süre dolumu** (`purge_expired`): saklama süresini aşan mail içeriği, giden mail metinleri, görüşme ve kapanmış talep kayıtları silinir.

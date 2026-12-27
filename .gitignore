@@ -7,3 +7,6 @@ __pycache__/
 node_modules/
 .next/
 .DS_Store
+
+# Özel belgeler: depoda yer almaz, istek üzerine paylaşılır
+/_ozel-belgeler/

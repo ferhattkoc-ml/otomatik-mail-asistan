@@ -1,7 +1,7 @@
 """Örnek bağlayıcı: sahte bir stok programının SQLite veritabanından ürün ve stok okur.
 
 Gerçek bir stok programı yazmanız gerekmez; `scripts/sahte_stok_programi.py` bu bağlayıcının okuduğu
-veritabanını üretir. Kendi bağlayıcınızı yazarken bu dosyayı kopyalayın (rehber: docs/BAGLAYICI.md).
+veritabanını üretir. Kendi bağlayıcınızı yazarken bu dosyayı kopyalayın (bağlayıcı rehberi istek üzerine paylaşılır).
 
 Sözleşme: `create(options)` bir nesne döndürür; nesnede `products()` ve/veya `stock()` olur. Bağlayıcı yalnız okur.
 

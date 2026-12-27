@@ -269,7 +269,7 @@ export default function ConnectionPage() {
         <>
           <h2>1. Veritabanına bağlanın</h2>
           <div className="card">
-            <Field id="prog" label="Program" help="Veritabanı türünü seçin. Başka bir programınız için sunucuya bağlayıcı dosyası konabilir (docs/BAGLAYICI.md).">
+            <Field id="prog" label="Program" help="Veritabanı türünü seçin. Başka bir programınız için sunucuya bağlayıcı dosyası konabilir.">
               <select id="prog" value={name} onChange={(e) => { setName(e.target.value); setSchema(null); setPreview(null); }}>
                 {view.available.map((a) => <option key={a} value={a}>{label(a)}</option>)}
               </select>
