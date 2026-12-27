@@ -128,7 +128,7 @@ def decide_send(
     if waited_seconds > settings.max_wait_seconds:
         reasons.append("mail çok uzun süre beklemiş")
     if not sender_allowed:
-        reasons.append("gönderen hız sınırı")
+        reasons.append("gönderen doğrulanamadı")
     if not daily_cap_ok:
         reasons.append("günlük otomatik gönderim tavanı doldu")
     if reasons:

@@ -19,6 +19,7 @@ from datetime import datetime
 from enum import Enum
 
 from .attachments import ReadResult, read_attachments
+from .code_match import read_codes
 from .catalog_source import CatalogSource
 from .customer_prices import resolve as resolve_price
 from .order_confirm import is_order_confirmation
@@ -179,11 +180,19 @@ class Pipeline:
             return self._finish_static(email, conv, contact, reply, now, waited_seconds, mail_id, intent=None,
                                        sender_ok=auth.auto_send_allowed)
 
+        code_note: list[str] = []
         if from_attachment is not None:  # ek tablosundan kuralla okunan kalemler: model çağrılmaz, metin dışarı çıkmaz
             u = Understanding(Intent.QUANTITY_OR_QUOTE, [UItem(dict(f), True) for f in from_attachment.items])
             attachment_note = ["ekten okunan kalemler: onayınız gerekir"]
             if cleaned.body.strip():
                 attachment_note.append("mail metni ek okumada kullanılmadı; metni de kontrol edin")
+        elif (code_read := read_codes(self.profile, self.catalog, email.subject, cleaned.body)) is not None:
+            # Müşteri katalog kodunu yazmış: ürün katalogdan birebir bulunur, model çağrılmaz (veri dışarı çıkmaz).
+            intent = (Intent.QUANTITY_OR_QUOTE if code_read.quote
+                      else Intent.PRICE if code_read.asked_price else Intent.STOCK_OR_SPEC)
+            u = Understanding(intent, [UItem(dict(f), code_read.asked_price) for f in code_read.items])
+            attachment_note = code_read.notes if code_read.force_draft else []
+            code_note = code_read.notes[:1]
         else:
             # --- maskeleme ve anlama -------------------------------------------------
             names = [n for n in (email.sender_name, conv.contact.name, contact.name) if n]
@@ -263,7 +272,7 @@ class Pipeline:
         outcome.intent, outcome.polished, outcome.stage, outcome.request = u.intent, polished, stage, request
         outcome.handoff = reply.mode is ReplyMode.HANDOFF
         outcome.codes = list(reply.facts.get("codes", []))
-        outcome.reasons = decision_.reasons + [r for r in reply.reasons if r not in decision_.reasons]
+        outcome.reasons = decision_.reasons + [r for r in reply.reasons if r not in decision_.reasons] + code_note
         return outcome
 
     # ------------------------------------------------------------------
