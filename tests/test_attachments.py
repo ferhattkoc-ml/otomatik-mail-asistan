@@ -200,7 +200,8 @@ def raw_mail(attachments, text="Ekte siparişimiz var."):
     return m.as_bytes()
 
 
-def test_ayristirma_okunabilir_eki_saklar_digerlerini_saklamaz():
+def test_ayristirma_okunabilir_eki_saklar_digerlerini_saklamaz(monkeypatch):
+    monkeypatch.setattr("posta.ocr.available", lambda: False)       # ortamda Tesseract olsa da olmasa da aynı sonuç
     xl = xlsx_bytes([["Kod", "Adet"], ["V-0210", 10]])
     e = parse_message(raw_mail([("siparis.xlsx", xl, "application", XLSX.split("/")[1]), ("foto.png", b"\x89PNG" + b"0" * 50, "image", "png")]))
     by_name = {a.filename: a for a in e.attachments}
