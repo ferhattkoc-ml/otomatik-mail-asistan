@@ -52,7 +52,7 @@ export default function CostPage() {
         <Stat label="Okunan / yazılan metin birimi (token)" value={<span style={{ fontSize: 22 }}>{nf.format(u.total.input_tokens)}</span>} hint={`${nf.format(u.total.output_tokens)} yazılan`} />
       </section>
 
-      <div className="two">
+      <div className="two aligned">
         <div><h2>Hangi iş için?</h2><Breakdown rows={u.by_layer} cur={cur} label={(k) => LAYER[k] ?? k} /></div>
         <div><h2>Hangi model?</h2><Breakdown rows={u.by_model} cur={cur} /></div>
       </div>
@@ -83,7 +83,7 @@ function Breakdown({ rows, cur, label = (k: string) => k }: { rows: Record<strin
   const entries = Object.entries(rows);
   if (entries.length === 0) return <Empty title="Bu dönemde çağrı yok" />;
   return (
-    <Table><thead><tr><th></th><th className="num">Çağrı</th><th className="num">Metin birimi (token)</th><th className="num">Maliyet</th></tr></thead>
+    <Table className="breakdown"><thead><tr><th></th><th className="num">Çağrı</th><th className="num" title="Okunan ve yazılan metin birimi (token)">Metin birimi</th><th className="num">Maliyet</th></tr></thead>
       <tbody>{entries.map(([k, t]) => (
         <tr key={k}><td>{label(k)}</td><td className="num">{nf.format(t.calls)}</td><td className="num">{nf.format(t.input_tokens + t.output_tokens)}</td>
           <td className="num">{t.unpriced_calls === t.calls ? <span className="hint">fiyat yok</span> : money(t.cost, cur)}{t.unpriced_calls > 0 && t.unpriced_calls < t.calls ? " *" : ""}</td></tr>

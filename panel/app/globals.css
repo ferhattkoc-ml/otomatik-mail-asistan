@@ -524,3 +524,10 @@ tr.picked td { background: var(--accent-soft); }
 .pagehead-actions { display: flex; gap: var(--space-2); flex: none; padding-top: 4px; }
 .pagehead-actions .btn, .pagehead-actions button { white-space: nowrap; }
 @media (max-width: 720px) { .pagehead.withactions { flex-direction: column; } }
+.two.aligned { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 900px) { .two.aligned { grid-template-columns: 1fr; } }
+table.breakdown { table-layout: fixed; width: 100%; }
+table.breakdown th, table.breakdown td { white-space: nowrap; }
+table.breakdown th:first-child, table.breakdown td:first-child { width: 38%; white-space: normal; }
+table.breakdown th:nth-child(2), table.breakdown td:nth-child(2) { width: 15%; }
+table.breakdown th:nth-child(3), table.breakdown td:nth-child(3) { width: 24%; }
