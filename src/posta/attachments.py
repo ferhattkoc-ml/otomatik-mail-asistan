@@ -39,13 +39,16 @@ HEADER_SCAN_ROWS = 15
 XLSX = "xlsx"
 CSV = "csv"
 PDF = "pdf"
+IMAGE = "image"
 
 _TYPES = {
-    "xlsx": XLSX, "csv": CSV, "pdf": PDF,
+    "xlsx": XLSX, "csv": CSV, "pdf": PDF, "png": IMAGE, "jpg": IMAGE, "jpeg": IMAGE, "tif": IMAGE, "tiff": IMAGE,
 }
 _CTYPES = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": XLSX, "text/csv": CSV, "application/pdf": PDF,
+    "image/png": IMAGE, "image/jpeg": IMAGE, "image/tiff": IMAGE,
 }
+MAX_IMAGES = 5                          # OCR'a verilen görüntü sayısı (bir ek, taranmış PDF sayfaları dahil)
 
 _CODE_NAMES = {"kod", "urun kodu", "stok kodu", "kalem kodu", "sku", "parca no", "parca kodu", "malzeme kodu", "urun no", "code"}
 _QTY_NAMES = {"adet", "miktar", "adedi", "miktari", "qty", "quantity", "talep adedi", "siparis adedi", "siparis miktari"}
@@ -59,10 +62,16 @@ def attachment_kind(att: Attachment) -> str | None:
     return _TYPES.get(ext) or _CTYPES.get(att.content_type.lower())
 
 
-def storable(att: Attachment, taken: int, count: int) -> bool:
-    """Mail ayrıştırılırken ek baytları saklansın mı? (Yalnız okunabilir türler, sınırlar içinde.)"""
-    return (attachment_kind(att) is not None and 0 < att.size <= MAX_FILE_BYTES and taken + att.size <= MAX_TOTAL_BYTES
-            and count < MAX_FILES)
+def storable(att: Attachment, taken: int, count: int, ocr_ready: bool | None = None) -> bool:
+    """Mail ayrıştırılırken ek baytları saklansın mı? (Yalnız okunabilir türler, sınırlar içinde; görüntü yalnız OCR hazırsa.)"""
+    kind = attachment_kind(att)
+    if kind is None:
+        return False
+    if kind == IMAGE:
+        from . import ocr
+        if not (ocr.available() if ocr_ready is None else ocr_ready):
+            return False
+    return 0 < att.size <= MAX_FILE_BYTES and taken + att.size <= MAX_TOTAL_BYTES and count < MAX_FILES
 
 
 def encode(data: bytes) -> str:
@@ -76,6 +85,53 @@ Table = list[list[str]]
 
 class Unreadable(Exception):
     """Ek okunamadı (neden kısa ve veri içermez)."""
+
+
+class Scanned(Exception):
+    """PDF'te metin katmanı yok; sayfalardaki görüntüler (varsa) OCR'a verilir."""
+
+    def __init__(self, images: list[bytes]) -> None:
+        super().__init__("metin katmanı yok")
+        self.images = images
+
+
+def _pdf_images(data: bytes) -> list[bytes]:
+    from pypdf import PdfReader
+    out: list[bytes] = []
+    try:
+        for page in PdfReader(io.BytesIO(data)).pages[:MAX_PDF_PAGES]:
+            for img in page.images:
+                out.append(img.data)
+                if len(out) > MAX_IMAGES:
+                    return out
+    except Exception:  # noqa: BLE001
+        return []
+    return out
+
+
+def _ocr_table(engine, images: list[bytes]) -> Table:
+    """Görüntüleri OCR'dan geçirip tabloya çevirir. Güveni düşük tek bir satır bile varsa okunamadı sayılır."""
+    from .ocr import MIN_LINE_CONFIDENCE, OcrError
+    if not images:
+        raise Unreadable("OCR için görüntü yok")
+    if len(images) > MAX_IMAGES:
+        raise Unreadable("çok sayıda sayfa/görüntü")
+    rows: Table = []
+    for image in images:
+        try:
+            lines = engine.recognize(image)
+        except OcrError:
+            raise Unreadable("görüntü okunamadı") from None
+        for line in lines:
+            if line.confidence < MIN_LINE_CONFIDENCE:
+                raise Unreadable("OCR güveni düşük")
+            cells = [c.strip() for c in re.split(r"\s{2,}|\t|\|", line.text) if c.strip()]
+            rows.append(cells if len(cells) > 1 else line.text.split())
+        if len(rows) > MAX_ROWS:
+            raise Unreadable("satır sayısı sınırı aşıldı")
+    if not rows:
+        raise Unreadable("OCR metin bulamadı")
+    return rows
 
 
 def _text(value: object) -> str:
@@ -156,7 +212,7 @@ def _read_pdf(data: bytes) -> Table:
     except Exception:  # noqa: BLE001
         raise Unreadable("PDF açılamadı") from None
     if not text.strip():
-        raise Unreadable("PDF'te metin katmanı yok (taranmış olabilir)")
+        raise Scanned(_pdf_images(data))
     rows: Table = []
     for line in text.splitlines():
         line = line.strip()
@@ -169,7 +225,8 @@ def _read_pdf(data: bytes) -> Table:
     return rows
 
 
-def read_tables(att: Attachment) -> list[Table]:
+def read_tables(att: Attachment, ocr_engine=None) -> tuple[list[Table], bool]:
+    """(tablolar, OCR ile mi okundu)."""
     kind = attachment_kind(att)
     if kind is None:
         raise Unreadable("desteklenmeyen dosya türü")
@@ -182,10 +239,19 @@ def read_tables(att: Attachment) -> list[Table]:
     if len(data) > MAX_FILE_BYTES:
         raise Unreadable("dosya çok büyük")
     if kind == CSV:
-        return [_read_csv(data)]
+        return [_read_csv(data)], False
     if kind == XLSX:
-        return _read_xlsx(data)
-    return [_read_pdf(data)]
+        return _read_xlsx(data), False
+    if kind == IMAGE:
+        if ocr_engine is None:
+            raise Unreadable("görüntü: OCR kurulu değil")
+        return [_ocr_table(ocr_engine, [data])], True
+    try:
+        return [_read_pdf(data)], False
+    except Scanned as scan:
+        if ocr_engine is None:
+            raise Unreadable("PDF'te metin katmanı yok (taranmış), OCR kurulu değil") from None
+        return [_ocr_table(ocr_engine, scan.images)], True
 
 
 # --- tablo -> kalem ---------------------------------------------------------------------------------------------------
@@ -288,7 +354,9 @@ class ReadResult:
         return bool(self.items) and not self.reasons
 
 
-def _items_from_table(profile: Profile, catalog, rows: Table, by_code: Mapping[str, object] | None) -> tuple[list[dict], list[str]]:
+def _items_from_table(profile: Profile, catalog, rows: Table, by_code: Mapping[str, object] | None, strict: bool = False) -> tuple[list[dict], list[str]]:
+    """`strict` (OCR): yalnız katalog koduyla bağlanan satırlar kabul edilir; harf/ölçü yanlış okunabileceği için serbest metin satırı okunamaz sayılır
+    ve miktar yalnız rakamlardan oluşmalıdır."""
     found = _find_header(profile, rows)
     if found is None:
         return [], ["başlık satırı tanınamadı"]
@@ -315,6 +383,9 @@ def _items_from_table(profile: Profile, catalog, rows: Table, by_code: Mapping[s
             for spec in profile.fields:
                 if spec.in_catalog:
                     raw[spec.name] = _fmt(item.values.get(spec.name))
+        elif strict:
+            problems.append(f"satır {n}: taranmış ekte yalnız katalog koduyla sipariş okunur")
+            continue
         else:
             got = False
             for name, cell in cells.items():
@@ -327,7 +398,7 @@ def _items_from_table(profile: Profile, catalog, rows: Table, by_code: Mapping[s
                 continue
         if qty:
             cell = cells.get(qty, "")
-            if cell and _number(re.sub(r"[^\d.,]", "", cell)) is None:
+            if cell and (_number(re.sub(r"[^\d.,]", "", cell)) is None or (strict and not re.fullmatch(r"\d+", cell))):
                 problems.append(f"satır {n}: miktar okunamadı")
                 continue
             raw[qty] = cell or None
@@ -337,7 +408,7 @@ def _items_from_table(profile: Profile, catalog, rows: Table, by_code: Mapping[s
     return items, problems
 
 
-def read_attachments(email: Email, profile: Profile, catalog) -> ReadResult | None:
+def read_attachments(email: Email, profile: Profile, catalog, ocr_engine=None) -> ReadResult | None:
     """Ekten kalem çıkarır. Mailde okunması gereken ek yoksa None. Her ek okunamazsa ya da bir satır emin değilse `reasons` dolu döner
     ve `items` BOŞTUR (hep ya da hiç)."""
     real = [a for a in email.attachments if not (a.inline and a.content_type.lower().startswith("image/") and 0 < a.size <= 20_000)]
@@ -354,13 +425,13 @@ def read_attachments(email: Email, profile: Profile, catalog) -> ReadResult | No
     collected: list[dict] = []
     for att in real:
         try:
-            tables = read_tables(att)
+            tables, via_ocr = read_tables(att, ocr_engine)
         except Unreadable as exc:
             result.reasons.append(f"{att.filename or 'ek'}: {exc}")
             continue
         best: tuple[list[dict], list[str]] | None = None
         for rows in tables:
-            items, problems = _items_from_table(profile, catalog, rows, by_code)
+            items, problems = _items_from_table(profile, catalog, rows, by_code, strict=via_ocr)
             if items and not problems:
                 best = (items, [])
                 break

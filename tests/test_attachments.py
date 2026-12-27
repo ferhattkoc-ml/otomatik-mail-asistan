@@ -243,3 +243,100 @@ def test_ek_olmayan_mail_degismeden_calisir():
     w = World(ScriptedModel(understanding(asked_price=True)))
     out = w.pipeline.process(mail(), T0)
     assert out.result is Result.AUTO and [c.layer for c in w.model.calls] == ["anlama"]
+
+
+# --- OCR (2. basamak): sahte motorla --------------------------------------------------------------------------------------
+
+from posta.ocr import Line, OcrError  # noqa: E402
+
+
+class FakeOcr:
+    def __init__(self, lines=None, error=False):
+        self.lines, self.error, self.calls = lines or [], error, 0
+
+    def recognize(self, image):
+        self.calls += 1
+        if self.error:
+            raise OcrError("x")
+        return self.lines
+
+
+def png_bytes():
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def scanned_pdf():
+    """Metin katmanı olmayan, tek sayfası bir görüntüden oluşan PDF."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(buf, "PDF")
+    return buf.getvalue()
+
+
+def good_lines():
+    return [Line("Kod  Adet", 95), Line("V-0210  500", 92), Line("V-0316  20", 90)]
+
+
+def test_gorsel_ek_ocr_ile_kod_ve_adet_okunur(profile, catalog):
+    ocr = FakeOcr(good_lines())
+    r = read_attachments(email_with(att("liste.png", png_bytes())), profile, catalog, ocr)
+    assert r.ok and [(i["cap_mm"], i["adet"]) for i in r.items] == [("2", "500"), ("3", "20")] and ocr.calls == 1
+
+
+def test_taranmis_pdf_ocr_ile_okunur(profile, catalog):
+    r = read_attachments(email_with(att("tarama.pdf", scanned_pdf())), profile, catalog, FakeOcr(good_lines()))
+    assert r.ok and len(r.items) == 2
+
+
+def test_ocr_yoksa_gorsel_ve_taranmis_pdf_devredilir(profile, catalog):
+    for a in (att("a.png", png_bytes()), att("b.pdf", scanned_pdf())):
+        r = read_attachments(email_with(a), profile, catalog, None)
+        assert r.items == [] and "OCR kurulu değil" in r.reasons[0]
+
+
+def test_ocr_dusuk_guven_tek_satirda_bile_hepsini_reddeder(profile, catalog):
+    lines = good_lines() + [Line("V-0212  9", 40)]
+    r = read_attachments(email_with(att("a.png", png_bytes())), profile, catalog, FakeOcr(lines))
+    assert r.items == [] and "OCR güveni düşük" in r.reasons[0]
+
+
+def test_ocr_serbest_metin_satiri_ve_harfli_miktar_kabul_edilmez(profile, catalog):
+    free = [Line("Tür  Çap  Adet", 95), Line("Vida  3  100", 95)]                     # kodsuz satır: harf/ölçü yanlış okunmuş olabilir
+    r = read_attachments(email_with(att("a.png", png_bytes())), profile, catalog, FakeOcr(free))
+    assert r.items == [] and "yalnız katalog koduyla" in r.reasons[0]
+    bad_qty = [Line("Kod  Adet", 95), Line("V-0210  1O0", 95)]                       # 100 yerine 1O0
+    r = read_attachments(email_with(att("a.png", png_bytes())), profile, catalog, FakeOcr(bad_qty))
+    assert r.items == [] and "miktar okunamadı" in r.reasons[0]
+
+
+def test_ocr_hatasi_ve_cok_sayfa_okunamaz(profile, catalog):
+    r = read_attachments(email_with(att("a.png", png_bytes())), profile, catalog, FakeOcr(error=True))
+    assert r.items == [] and "görüntü okunamadı" in r.reasons[0]
+    r = read_attachments(email_with(att("a.png", png_bytes())), profile, catalog, FakeOcr([]))
+    assert r.items == [] and "metin bulamadı" in r.reasons[0]
+
+
+def test_gorsel_yalniz_ocr_hazirsa_saklanir():
+    img = Attachment(filename="a.png", content_type="image/png", size=1000)
+    assert storable(img, 0, 0, ocr_ready=True) and not storable(img, 0, 0, ocr_ready=False)
+
+
+def test_uctan_uca_gorsel_siparis_ocr_ile_taslaga_duser():
+    from posta.pipeline import Pipeline
+    w = World(ScriptedModel(understanding()))
+    p = Pipeline(w.profile, w.tpl, w.catalog, w.model, conversations=w.convs, requests=w.reqs, outbox=w.outbox, limiter=w.limiter,
+                 config=w.cfg, ocr=FakeOcr(good_lines()))
+    m = Email(message_id="<g@x>", sender="ali@firma.com", sender_name="Ali", subject="Sipariş", text="", headers=GOOD_AUTH,
+              attachments=[att("liste.png", png_bytes())])           # metinsiz, yalnız görsel
+    out = p.process(m, T0)
+    assert w.model.calls == [] and out.result is Result.DRAFT and set(out.codes) == {"V-0210", "V-0316"}
+    assert any("ekten okunan" in r for r in out.reasons)
+
+
+def test_tesseract_yoksa_ocr_hazir_degil(monkeypatch):
+    import posta.ocr as o
+    monkeypatch.setattr(o.shutil, "which", lambda name: None)
+    assert o.available() is False and o.default_engine() is None

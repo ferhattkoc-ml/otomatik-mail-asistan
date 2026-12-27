@@ -34,6 +34,7 @@ from .mail_io import OutgoingMail, build_outgoing
 from .masking import prepare_for_model
 from .model_client import ModelClient
 from .models import Email
+from .ocr import default_engine
 from .outbox import Outbox
 from .polish import DEFAULT_TONE, polish
 from .policy import AutoSendSettings, SendAction, SendDecision, decide_send
@@ -98,10 +99,13 @@ class Pipeline:
         outbox: Outbox,
         limiter: RateLimiter,
         config: PipelineConfig,
+        ocr=None,
     ) -> None:
         self.profile, self.templates, self.catalog, self.model = profile, templates, catalog, model
         self.conversations, self.requests, self.outbox, self.limiter = conversations, requests, outbox, limiter
         self.cfg = config
+        self.ocr = ocr  # None: Tesseract varsa kullanılır (ilk kullanımda aranır)
+        self._ocr_looked = ocr is not None
 
     # ------------------------------------------------------------------
 
@@ -246,9 +250,11 @@ class Pipeline:
 
     def _read_attachment_items(self, email: Email, content) -> ReadResult | None:
         """Yalnız "tek başına ek" olan mailde (iletme, yalnız görsel, boş mail değil) ekten kalem okumayı dener."""
-        if content.kinds != frozenset({ContentKind.ATTACHMENT}):
+        if not content.kinds <= {ContentKind.ATTACHMENT, ContentKind.IMAGE_ONLY} or ContentKind.ATTACHMENT not in content.kinds:
             return None
-        return read_attachments(email, self.profile, self.catalog)
+        if not self._ocr_looked:
+            self.ocr, self._ocr_looked = default_engine(), True
+        return read_attachments(email, self.profile, self.catalog, self.ocr)
 
     def _decide(self, *, intent: Intent | None, waited: int, sender_ok: bool, recipient: str, now: datetime,
                 static: bool = False, force_draft: list[str] | None = None):

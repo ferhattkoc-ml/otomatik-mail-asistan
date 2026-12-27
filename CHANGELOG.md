@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Ek okuma, 2. basamak: Tesseract kuruluysa (`tesseract` komutu ve Türkçe dil verisi) taranmış PDF ve PNG/JPEG/TIFF ekler yerelde okunur; veri makineden çıkmaz. OCR hata yapabileceği için yalnız katalog koduyla yazılmış siparişler kabul edilir, miktar yalnız rakam olmalı, güveni düşük tek bir satır bile ekin tümünü devre sokar. Tesseract yoksa davranış değişmez.
 - Ek okuma, 1. basamak: `.xlsx`, CSV ve metin katmanlı PDF eklerden sipariş kalemleri kuralla okunur (model çağrılmaz, veri dışarı çıkmaz; isteğe bağlı paket `posta-asistan[ek]`). Başlıklar profil alanlarına bağlanır, kodla verilen satırlar katalogdan çözülür; emin olunmayan tek satır bile varsa hiçbir kalem alınmaz ve mail eskisi gibi devredilir (neden taslakta görünür). Ekten okunan kalem her zaman taslağa düşer, otomatik gitmez. Formül hesaplanmaz, makro ve zip bombası reddedilir, sınırlar: ek başına 5 MB, en çok 3 ek, 300 satır, 50 kalem. Okunabilir eklerin içeriği mail metniyle aynı süre saklanır.
 - Müşteri hafızası (arka taraf): gönderici başına kısa kayıt (tarihler, mail sayısı, konular, ürün kodları, talep numaraları; metin yok), varsayılan 180 gün saklama (Gizlilik sayfasından ayarlanır), gönderici silmeyle birlikte silinir. `GET /api/customers`, `GET /api/customers/detail`.
 - Cila doğrulaması sıkılaştı: şablonda olmayan iddia (teslim süresi, "en uygun", "her zaman", kalite/sertifika, rezerve) ve olumsuzluk değişimi (var/yok kayması) cilalı metni reddettirir; şablonlu metin gider.
