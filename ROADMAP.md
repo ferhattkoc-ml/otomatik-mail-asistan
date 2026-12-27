@@ -49,7 +49,7 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 
 Amaç: sistemin ne kadar işe yaradığı, kullanıcıya ve bakımcıya görünür olsun.
 
-- Panelde ölçüm ekranı: otomatik giden, taslak, devredilen oranı; devir nedenleri; en çok devredilen konular.
+- Panelde ölçüm ekranı: otomatik giden, taslak, devredilen oranı; devir nedenleri; en çok devredilen konular. **Yapıldı** (2026-12-27): `src/posta/measure.py`, `GET /api/measure`, panelde İstatistik sayfası; giden cevapların akıbeti (gönderildi/iptal/silindi/bekliyor) dahil; yalnız sayım, başarı iddiası yok; bir haftalık sahte kayıtla testli.
 - Haftalık özet (panelde ve isteğe bağlı mail).
 - Devredilenlerden öğrenme: sık devredilen bir soru için "firma bilgisi cevabı yaz" önerisi (kuralla, modelsiz).
 - Cila katmanına "yeni iddia ekleme" kuralı; demo kayıtları yeniden alınır.

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Empty, Loading, Notice, PageHead, Stat, Table } from "@/components/ui";
-import { api, INTENT_LABEL, RESULT_LABEL, Stats, Unauthorized } from "@/lib/api";
+import { api, INTENT_LABEL, Measure, RESULT_LABEL, Stats, Unauthorized } from "@/lib/api";
 
 // Teknik neden kodlarını sade Türkçeye çevirir; bilinmeyeni olduğu gibi bırakır.
 const SKIP: Record<string, string> = {
@@ -19,34 +19,34 @@ const pct = (n: number, total: number) => (total ? `%${Math.round((n / total) * 
 export default function StatsPage() {
   const [days, setDays] = useState(30);
   const [s, setS] = useState<Stats | null>(null);
+  const [m, setM] = useState<Measure | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    setS(null);
-    api<Stats>(`/api/stats?days=${days}`).then(setS).catch((e) => { if (e instanceof Unauthorized) window.location.href = "/login"; else setError("İstatistikler alınamadı."); });
+    setS(null); setM(null);
+    Promise.all([api<Stats>(`/api/stats?days=${days}`), api<Measure>(`/api/measure?days=${days}`)]).then(([a, b]) => { setS(a); setM(b); }).catch((e) => { if (e instanceof Unauthorized) window.location.href = "/login"; else setError("İstatistikler alınamadı."); });
   }, [days]);
   if (error) return <Notice kind="error">{error}</Notice>;
   return (
     <>
-      <PageHead title="İstatistik" lead="Asistanın ne kadar mail işlediği ve ne kadarını kendi başına cevapladığı." />
+      <PageHead title="İstatistik" lead="Asistanın kaç mail işlediği, kaçını kendi cevapladığı ve kaçını size bıraktığı. Bunlar sayımdır; cevapların doğru olup olmadığını göstermez." />
       <div className="tabs" role="group" aria-label="Dönem">
         {[7, 30, 90].map((d) => <button key={d} className={days === d ? "tab on" : "tab"} aria-pressed={days === d} onClick={() => setDays(d)}>Son {d} gün</button>)}
       </div>
-      {!s ? <Loading /> : s.total === 0 ? <Empty title="Bu dönemde işlenen mail yok">Asistan mail işlemeye başlayınca burada özet görünür.</Empty> : <Body s={s} />}
+      {!s ? <Loading /> : s.total === 0 || !m ? <Empty title="Bu dönemde işlenen mail yok">Asistan mail işlemeye başlayınca burada özet görünür.</Empty> : <Body s={s} m={m} />}
     </>
   );
 }
 
-function Body({ s }: { s: Stats }) {
-  const auto = s.by_result.auto ?? 0;
+function Body({ s, m }: { s: Stats; m: Measure }) {
   const days = Object.entries(s.daily);
   const max = Math.max(...days.map(([, n]) => n), 1);
   return (
     <>
       <section className="cards" aria-label="Özet">
-        <Stat label="İşlenen mail" value={s.total} />
-        <Stat label="Asistanın kendi cevapladığı" value={pct(auto, s.total)} hint={`${auto} mail`} />
-        <Stat label="Size bıraktığı" value={pct(s.handoff, s.total)} hint={`${s.handoff} mail`} />
-        <Stat label="Üslubu düzeltilen cevap" value={pct(s.polished, s.total)} hint={`${s.polished} mail`} />
+        <Stat label="İşlenen mail" value={m.mails} hint={`${m.needs_reply} tanesi cevap gerektirdi, ${m.totals.elenen} tanesi atlandı`} />
+        <Stat label="Asistanın kendi cevapladığı" value={m.totals.otomatik} hint={`${m.needs_reply} cevap gereken mailden`} />
+        <Stat label="Taslağa düşen" value={m.totals.taslak} hint="Onayınızı bekler ya da beklemişti" />
+        <Stat label="Size kalan" value={m.totals.insana} hint="Görüşme sizde ya da cevapla birlikte size düştü" />
       </section>
 
       <h2>Günlük mail sayısı</h2>
@@ -66,10 +66,24 @@ function Body({ s }: { s: Stats }) {
         <div><h2>Müşteriler ne istedi?</h2><Rows rows={Object.entries(s.by_intent).map(([k, n]) => [INTENT_LABEL[k] ?? k, n])} total={s.total} /></div>
       </div>
 
+      <h2>Giden cevaplara sonradan ne oldu?</h2>
+      <p className="help" style={{ marginTop: -4 }}>Dönemde hazırlanan cevapların bugünkü durumu. "İptal" ve "silindi", bir insanın o cevabı göndermediği anlamına gelir; nedenini bu sayım söylemez.</p>
+      <div className="two">
+        <div><h3>Asistanın otomatik gönderdikleri</h3><Fate rows={[["Gönderildi", m.fate.auto.sent], ["Siz iptal ettiniz", m.fate.auto.cancelled], ["Gönderim zamanını bekliyor", m.fate.auto.pending + m.fate.auto.sending], ["Gönderilemedi", m.fate.auto.failed], ["Giden kaydı yok", m.fate.auto.none]]} /></div>
+        <div><h3>Taslak bırakılanlar</h3><Fate rows={[["Onaylandı ve gönderildi", m.fate.draft.sent], ["Silindi", m.fate.draft.cancelled], ["Hâlâ onay bekliyor", m.fate.draft.pending + m.fate.draft.sending], ["Gönderilemedi", m.fate.draft.failed], ["Giden kaydı yok", m.fate.draft.none]]} /></div>
+      </div>
+      <p className="help">Taslağı düzenleyip göndermeniz ayrıca sayılmaz; "onaylandı" taslağın olduğu gibi ya da düzenlenerek gittiğini ayırt etmez.</p>
+
+      <h2>Hangi konular size en çok kaldı?</h2>
+      {m.topics.length === 0 ? <Empty title="Kayıt yok" /> : (
+        <Table><thead><tr><th>Konu</th><th className="num">Toplam</th><th className="num">Asistan cevapladı</th><th className="num">Taslak</th><th className="num">Size kaldı</th></tr></thead>
+          <tbody>{m.topics.map((t) => <tr key={t.intent}><td>{INTENT_LABEL[t.intent] ?? t.intent}</td><td className="num">{t.total}</td><td className="num">{t.otomatik}</td><td className="num">{t.taslak}</td><td className="num">{t.insana}</td></tr>)}</tbody></Table>
+      )}
+
       <h2>Asistan neden size bıraktı?</h2>
-      {s.top_reasons.length === 0 ? <Empty title="Kayıt yok" /> : (
+      {m.reasons.length === 0 ? <Empty title="Kayıt yok" /> : (
         <Table><thead><tr><th>Neden</th><th className="num">Adet</th></tr></thead>
-          <tbody>{s.top_reasons.map((r) => <tr key={r.reason}><td>{reason(r.reason)}</td><td className="num">{r.count}</td></tr>)}</tbody></Table>
+          <tbody>{m.reasons.map((r) => <tr key={r.reason}><td>{reason(r.reason)}</td><td className="num">{r.count}</td></tr>)}</tbody></Table>
       )}
     </>
   );
@@ -82,5 +96,12 @@ function Rows({ rows, total }: { rows: [string, number][]; total: number }) {
         <tr key={k}><td>{k}</td><td className="num">{n}</td>
           <td style={{ minWidth: 120 }}><div className="meter" aria-label={pct(n, total)}><span style={{ width: `${Math.round((n / total) * 100)}%` }} /></div></td></tr>
       ))}</tbody></Table>
+  );
+}
+
+function Fate({ rows }: { rows: [string, number][] }) {
+  return (
+    <Table><thead><tr><th></th><th className="num">Adet</th></tr></thead>
+      <tbody>{rows.map(([k, n]) => <tr key={k}><td>{k}</td><td className="num">{n}</td></tr>)}</tbody></Table>
   );
 }

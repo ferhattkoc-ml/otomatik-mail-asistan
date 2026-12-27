@@ -20,7 +20,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Re
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import company_info
+from .. import company_info, measure
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
@@ -540,6 +540,11 @@ def create_app(
     def stats(days: int = 30, _: str = Depends(current_user)) -> dict:
         since = _since(days)
         return {"days": days, **outcomes.summary(since)}
+
+    @app.get("/api/measure")
+    def measure_report(days: int = 30, _: str = Depends(current_user)) -> dict:
+        """Ölçüm: kategori, konu, devir nedeni ve giden cevapların akıbeti sayımları (başarı iddiası yok)."""
+        return {"days": days, **measure.report(conn, _since(days), clock())}
 
     @app.get("/api/usage")
     def usage_report(days: int = 30, _: str = Depends(admin_read)) -> dict:

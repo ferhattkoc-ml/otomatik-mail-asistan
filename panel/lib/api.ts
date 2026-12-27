@@ -126,6 +126,14 @@ export type Stats = {
   days: number; total: number; by_result: Record<string, number>; by_intent: Record<string, number>;
   handoff: number; polished: number; daily: Record<string, number>; top_reasons: { reason: string; count: number }[];
 };
+export type Measure = {
+  days: number; mails: number; needs_reply: number;
+  totals: { otomatik: number; taslak: number; insana: number; elenen: number };
+  insana_detail: { silent: number; handed_off: number; auto_ve_insana: number; taslak_ve_insana: number };
+  topics: { intent: string; total: number; otomatik: number; taslak: number; insana: number }[];
+  reasons: { reason: string; count: number }[];
+  fate: Record<"auto" | "draft", Record<"sent" | "cancelled" | "pending" | "sending" | "failed" | "none", number>>;
+};
 export type TotalsRow = { calls: number; input_tokens: number; output_tokens: number; cost: string; unpriced_calls: number };
 export type Usage = {
   days: number; total: TotalsRow; mails: number; cost_per_mail: string | null; currency: string | null;

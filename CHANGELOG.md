@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Ölçüm ekranı: İstatistik sayfası artık kategorileri (otomatik/taslak/size kalan/atlanan), konu kırılımını, devir nedenlerini ve giden cevapların sonradan ne olduğunu (gönderildi, iptal, silindi, bekliyor) gösterir. Yalnız sayımdır; doğruluk ya da başarı iddiası taşımaz. `GET /api/measure`.
 - Birleştirmeli program şablonları: şablonda `birlestir` ile en çok 3 tablo birleştirilir (`ad.sutun` başvurusu); panel eşleme önerisi yerine hazır SELECT sorgularını üretip "elle sorgu" bölümüne koyar. Satılabilir stok işareti: programı zaten satılabilir stok veriyorsa sihirbazda işaretlenir (rezerve düşülmez); `satılabilir/kullanılabilir/available` adlı sütun otomatik önerilir. Örnekler: `program_sablonlari/ornek_erp*.yaml` (sahte veritabanlarının ikinci şeması).
 
 - SQL Server bağlayıcısı (`connectors/mssql.py`, `pip install ".[mssql]"`, sürücü pymssql): PostgreSQL ve MySQL ile aynı sözleşme, panelde sihirbaz ve hazır şablon desteği. SQL Server'da salt okunur oturum olmadığı için güvence SELECT yetkili girişe ve sorgu denetimine dayanır; sertifika doğrulaması yoktur (`sslmode` yalnız disable/require). Sahte SQL Server: `scripts/sahte_stok_mssql`. Docker compose sürücüyü varsayılan olarak ekler (`POSTA_EKLER` ile çıkarılır).
