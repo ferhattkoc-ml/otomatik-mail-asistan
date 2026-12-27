@@ -1,10 +1,64 @@
+<div align="center">
+
 # Posta Asistan
+
+**Müşteri maili geldi. Cevap, kendi kataloğunuzdaki gerçek fiyat ve stokla hazır.**<br>
+Uydurmaz; emin olmadığında insana devreder.
 
 [![ci](https://github.com/ferhattkoc-ml/otomatik-mail-asistan/actions/workflows/ci.yml/badge.svg)](https://github.com/ferhattkoc-ml/otomatik-mail-asistan/actions/workflows/ci.yml)
 
+**Türkçe** · [English](README.en.md)
+
+[Örnek](#örnek) · [Nasıl çalışır](#nasıl-çalışır) · [Sektörler](#hazır-sektörler) · [Özellikler](#özellikler) · [Sınırlar](#bilmeniz-gerekenler-sınırlar) · [İzin](#i̇zin-ve-özel-geliştirme)
+
+</div>
+
 Küçük işletmeler için **katalog destekli e-posta cevaplama asistanı**. Gelen maili okur, ne istendiğini çıkarır, **kendi kataloğunuzdan** fiyat ve stok bilgisini bulur, şablonlu bir cevap yazar ve gönderir. Bilgi eksikse müşteriye soru sorar; bilmediği konuda uydurmaz, "çözüm uzmanlarımız iletişime geçecek" der.
 
-Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yaml`: alanlar, eşanlamlılar, birimler). Yedi hazır sektör var:
+> Durum: 0.1, ilk sürüm. Yalnız Türkçe. Gerçek posta kutusuyla üretimde denenmedi; ölçümler sentetik veriyledir.
+
+## Örnek
+
+Demo modunda (API anahtarı gerekmez) vida profiliyle:
+
+**Gelen mail**
+
+> 3 mm çapında 16 mm boyunda paslanmaz vidanız var mı?
+
+**Asistanın hazırladığı cevap**
+
+> Merhaba Ali Yılmaz,
+>
+> Vida 3 mm x 16 mm paslanmaz (V-0316) ürünümüz stoklarımızda mevcuttur.
+>
+> Fiyat ve stok bilgisi anlık değişebilir, bağlayıcı teklif değildir.
+
+Ürün kodu ve stok bilgisi katalogdan gelir. Katalogda olmayan bir ürün sorulursa cevap uydurulmaz; müşteriye uzmanların döneceği bildirilir veya mail insana devredilir.
+
+## Panel
+
+Aşağıdaki görüntüler demo verisiyle alınmıştır (örnek katalog ve sentetik müşteriler).
+
+![Bugün: bekleyen işlerin özeti](docs/panel-bugun.png)
+![Müşteri talebi: asistanın hazırladığı fiyatlar, durum ve sorumlu](docs/panel-talep.png)
+![Katalog: asistanın fiyat ve stok bilgisini aldığı tek kaynak](docs/panel-katalog.png)
+
+## Nasıl çalışır
+
+Cevabın içeriğini model belirlemez. Model yalnızca maili **anlar** (tek çağrı: niyet, kalemler, değerler); gerisi kural tabanlıdır:
+
+```
+ön eleme → hız sınırı → kişisel veri maskeleme → anlama (model) → normalizasyon
+        → katalog sorgusu → şablonlu cevap → doğrulama → gönderim kararı
+```
+
+- Model çıktısındaki her değer mailde geçmiyorsa reddedilir.
+- Fiyat ve stok yalnız katalogdan gelir.
+- Güven düşükse veya bir kontrol başarısızsa mail insana devredilir.
+
+## Hazır sektörler
+
+Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yaml`: alanlar, eşanlamlılar, birimler). Kendi sektörünüz için birini kopyalayıp düzenleyin.
 
 | Profil | Sektör | Gösterdiği özellik |
 |---|---|---|
@@ -16,26 +70,32 @@ Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yam
 | `telefon_aksesuar` | Telefon aksesuarı | marka, model, aksesuar türü |
 | `mobilya` | Mobilya | genişlik (cm/m dönüşümü), renk |
 
-Her sektörde 8-9 örnek mail ve kayıtlı model yanıtları vardır; demo modu API anahtarı olmadan baştan sona çalışır. Örnek kataloglardaki ürün ve fiyatlar uydurmadır. Anlama başarısı **yalnız vida profilinde ölçüldü**; diğer sektörlerde ölçüm yoktur, demo yanıtları sentetik maillerle bir kez kaydedilmiştir. Kendi sektörünüz için bunlardan birini kopyalayıp düzenleyin.
+Her sektörde 8-9 örnek mail ve kayıtlı model yanıtı vardır. Örnek kataloglardaki ürün ve fiyatlar uydurmadır. Anlama başarısı **yalnız vida profilinde ölçüldü**; diğer sektörlerde ölçüm yoktur, demo yanıtları sentetik maillerle bir kez kaydedilmiştir.
 
-> Durum: 0.1, ilk sürüm. Yalnız Türkçe. Gerçek posta kutusuyla üretimde denenmedi; ölçümler sentetik veriyledir.
+## Özellikler
 
-## Nasıl çalışır
+**Katalog**
+- Panelden CSV yükleme: önce doğrulama raporu, sonra onay, tek tıkla geri alma.
+- Tek kayıt düzenleme, toplu fiyat/stok düzenleme, CSV dışa aktarma, "güncelleniyor" kipi.
+- Zamanlı CSV, REST, SQLite ve webhook bağlayıcıları.
 
-Cevap metnini model yazmaz. Model yalnızca maili **anlar** (tek çağrı: niyet, kalemler, değerler); gerisi kural tabanlıdır:
+**Firma bilgileri**
+- "Ne iş yapıyorsunuz, neredesiniz, çalışma saatleriniz?" gibi hazır soruların cevabını panelde bir kez yazarsınız; kendi sorunuzu da ekleyebilirsiniz.
+- Müşteri sorunca yazdığınız metin aynen gider. Model yalnız hangi sorunun sorulduğunu seçer; cevabı yazılmamış soru modele hiç gösterilmez, mail insana düşer.
 
-ön eleme (otomatik/toplu mail) → hız sınırı → kişisel veri maskeleme → anlama (model) → normalizasyon (birim, eşanlamlı) → katalog sorgusu → şablonlu cevap → doğrulama → gönderim kararı.
+**Panel (Next.js)**
+- Bugün, talepler, giden mailler, müşteriler, katalog, stok programı bağlantısı, müşteriye özel fiyatlar.
+- İstatistik, haftalık özet (PDF/Excel indirme), maliyet, yapay zekâ servisi, ayarlar, gizlilik, etkinlik geçmişi.
+- Talep kilidi ve atama.
 
-Model çıktısındaki her değer mailde geçmiyorsa reddedilir; fiyat ve stok yalnız katalogdan gelir. Güven düşükse veya bir kontrol başarısızsa mail insana devredilir.
+**Kullanıcılar ve roller**
+- Çok kullanıcılı. Yönetici ve Operatör hazır roller; yönetici kendi rollerini adlandırıp her alan için "görüntüle/düzenle" izni verebilir. İzinler API'de zorlanır.
+- Giriş e-posta veya kullanıcı adı ve parolayla; parola sıfırlama e-postadaki kodla.
 
-## Neler var
-
-- Firma bilgileri: "Ne iş yapıyorsunuz, neredesiniz, çalışma saatleriniz?" gibi hazır soruların cevabını panelde bir kez yazarsınız (kendi sorunuzu da ekleyebilirsiniz); müşteri sorunca yazdığınız metin aynen gider. Model cevabı yazmaz, yalnız hangi sorunun sorulduğunu seçer; cevabı yazılmamış soru modele hiç gösterilmez, mail insana düşer.
-- Katalog: panelden CSV yükleme (önce doğrulama raporu, sonra onay, tek tıkla geri alma), tek kayıt düzenleme, "güncelleniyor" kipi; zamanlı CSV/REST/SQLite/webhook bağlayıcıları.
-- Panel (Next.js): bugün, talepler, giden mailler, müşteriler, katalog (arama, sıralama, toplu fiyat/stok düzenleme, CSV dışa aktarma), stok programı bağlantısı, firma bilgileri, müşteriye özel fiyatlar, istatistik ve haftalık özet (PDF/Excel indirme), maliyet, yapay zekâ servisi, ayarlar, gizlilik, etkinlik geçmişi. Çok kullanıcılı: Yönetici ve Operatör hazır roller; yönetici kendi rollerini adlandırıp her alan için "görüntüle/düzenle" izni verebilir (izinler API'de zorlanır). Talep kilidi ve atama. Giriş e-posta veya kullanıcı adı ve parolayla, parola sıfırlama e-postadaki kodla.
-- Mail: IMAP/SMTP (yalnız TLS) ve Gmail/Microsoft 365 için OAuth.
-- Gizlilik: kişisel veri maskeleme, saklama süresi, gönderici verisini silme.
-- Güvenlik: [SECURITY.md](SECURITY.md).
+**Mail, gizlilik, güvenlik**
+- IMAP/SMTP (yalnız TLS), Gmail ve Microsoft 365 için OAuth.
+- Kişisel veri maskeleme, saklama süresi, gönderici verisini silme.
+- Güvenlik notları: [SECURITY.md](SECURITY.md).
 
 ## Bilmeniz gerekenler (sınırlar)
 
