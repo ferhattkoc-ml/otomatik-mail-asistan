@@ -147,6 +147,30 @@ Sorgu yazmak zorunda değilsiniz. Panelin arkasındaki API şunu yapar:
 Stok eşlemesinde ürün kodu + miktar (+ isteğe bağlı rezerve) seçilir; aynı ürün birden çok depoda ise miktarlar toplanır.
 Eşlemede "aktif/pasif" süzgeci yoktur: pasif ürünleri dışarıda bırakmak için sorguyu elle yazın.
 
+## Hazır program şablonları
+
+Panelde Stok programı sayfasında tabloları getirdikten sonra **Hazır program şablonu** seçilebilir. Şablon, bilinen bir programın tablo ve sütun adlarını taşır; panel bunları sizin veritabanınızdaki gerçek şemaya uygular, bulunamayanları listeler ve eşlemeyi doldurur. Şablon yalnız bir öneridir: sorguyu yine sihirbaz üretir, önizleme yine zorunludur.
+
+Her şablonun **doğrulama durumu** vardır. `dogrulandi`: hangi gerçek şemaya karşı denendiği şablonda yazılıdır. `dogrulanmadi`: belgeden ya da tahminden yazılmıştır; panel bunu uyarıyla gösterir. Bu depodaki şablonlar yalnız deneme veritabanına aittir (gerçek bir program değildir).
+
+Şablon eklemek için `program_sablonlari/` klasörüne `<id>.yaml` koyun (dosya adı ve `id` aynı olmalı, küçük harf/rakam/alt çizgi):
+
+```yaml
+id: benim_programim
+ad: Benim programım
+veritabani: postgres          # postgres | mysql
+durum: dogrulanmadi           # gerçek şemaya karşı denediyseniz: dogrulandi
+aciklama: Kısa not (isteğe bağlı).
+dogrulama: Neye karşı denendi ya da neye dayanıyor (zorunlu).
+urunler:
+  tablo: STOKLAR
+  sema: dbo                   # isteğe bağlı
+  sutunlar: {kod: STOK_KODU, tur: GRUP, birim_fiyat: FIYAT}   # katalog sütunu: programdaki sütun; kod zorunlu
+stok: {tablo: BAKIYE, kod: STOK_KODU, miktar: MIKTAR, rezerve: REZERVE}   # rezerve isteğe bağlı
+```
+
+Şablonda SQL yoktur ve kod çalışmaz; bilinmeyen alan içeren ya da bozuk dosya yüklenmez (günlüğe yazılır, panel çalışmaya devam eder). Sunucuda klasör `POSTA_PROGRAM_SABLONLARI` ile değiştirilebilir. Sınır: şablon tek tablodan ürün ve tek tablodan stok eşler; birden çok tabloyu birleştirmek gereken programlar için henüz şablon biçimi yok (sorguyu elle yazın).
+
 ## Parola nerede durur?
 
 - Komut satırında: `parola_ortam` seçeneğiyle bir **ortam değişkeninin adı** verilir; parola ayara yazılmaz.

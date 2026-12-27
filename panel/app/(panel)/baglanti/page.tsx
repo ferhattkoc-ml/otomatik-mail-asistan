@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Empty, Field, Loading, Notice, PageHead, Table } from "@/components/ui";
 import {
   api, CatalogColumn, CatalogState, ConnectorBody, ConnectorPreview, ConnectorView, ProductMapping, SchemaResult, SchemaTable,
-  send, StockDisplayView, StockMapping, Unauthorized, errorText,
+  send, StockDisplayView, StockMapping, Suggest, TemplateResult, Unauthorized, errorText,
 } from "@/lib/api";
 
 const SQL_PROGRAMS = ["postgres", "mysql"];
@@ -41,6 +41,8 @@ export default function ConnectionPage() {
   const [schema, setSchema] = useState<Extract<SchemaResult, { ok: true }> | null>(null);
   const [useProducts, setUseProducts] = useState(true);
   const [useStock, setUseStock] = useState(true);
+  const [tpl, setTpl] = useState("");
+  const [tplResult, setTplResult] = useState<Extract<TemplateResult, { ok: true }> | null>(null);
   const [pTable, setPTable] = useState("");
   const [pMap, setPMap] = useState<Record<string, Source>>({});
   const [sMap, setSMap] = useState<{ table: string; code: string; quantity: string; reserved: string }>({ table: "", code: "", quantity: "", reserved: "" });
@@ -101,18 +103,31 @@ export default function ConnectionPage() {
     setBusy("");
   }
 
-  const fetchSchema = () => run("schema", async () => {
-    const r = await send<SchemaResult>("POST", "/api/connector/schema", body());
-    if (!r.ok) { setSchema(null); setError(r.message); return; }
-    setSchema(r); setPreview(null);
-    const p = r.suggest.products, s = r.suggest.stock;
-    setUseProducts(true); setUseStock(true);
+  /** Önerilen eşlemeyi (adlardan tahmin ya da hazır şablon) formlara yazar. */
+  function applySuggest(r: Extract<SchemaResult, { ok: true }>, sg: Suggest) {
+    const p = sg.products, s = sg.stock;
+    setUseProducts(!!p || !s); setUseStock(!!s || !p);
     setPTable(p?.table ?? r.tables[0]?.key ?? "");
     const m: Record<string, Source> = {};
     for (const c of r.columns) { const g = p?.columns[c]; m[c] = g && "column" in g ? { mode: "c", col: g.column, val: "" } : g && "value" in g ? { mode: "v", col: "", val: g.value } : EMPTY; }
     setPMap(m);
     setSMap({ table: s?.table ?? r.tables[0]?.key ?? "", code: s?.code ?? "", quantity: s?.quantity ?? "", reserved: s?.reserved ?? "" });
+  }
+
+  const fetchSchema = () => run("schema", async () => {
+    const r = await send<SchemaResult>("POST", "/api/connector/schema", body());
+    if (!r.ok) { setSchema(null); setError(r.message); return; }
+    setSchema(r); setPreview(null); setTpl(""); setTplResult(null);
+    applySuggest(r, r.suggest);
     setMessage(`${r.tables.length} tablo bulundu. Aşağıda önerilen eşlemeyi kontrol edin.`);
+  });
+
+  const applyTemplate = () => run("template", async () => {
+    if (!schema || !tpl) return;
+    const r = await send<TemplateResult>("POST", "/api/connector/template", { ...body(), template: tpl });
+    if (!r.ok) { setTplResult(null); setError(r.message); return; }
+    setPreview(null); setTplResult(r);
+    applySuggest(schema, r.suggest);
   });
 
   function mappings(): { products: ProductMapping | null; stock: StockMapping | null } {
@@ -288,6 +303,29 @@ export default function ConnectionPage() {
             <>
               <h2>2. Alanları eşleyin</h2>
               <p className="help" style={{ marginTop: -4 }}>Önerileri adlardan tahmin ettik; yanlışsa açılır listeden düzeltin. Programda olmayan alanlara (örn. para birimi) sabit bir değer yazabilirsiniz.</p>
+
+              {schema.templates.length > 0 && (
+                <div className="card">
+                  <Field id="tpl" label="Hazır program şablonu" help="Programınız listedeyse tablo ve sütun adlarını şablondan alırız. Sonucu yine siz kontrol edersiniz.">
+                    <select id="tpl" value={tpl} onChange={(e) => { setTpl(e.target.value); setTplResult(null); }}>
+                      <option value="">Şablon kullanma (adlardan tahmin)</option>
+                      {schema.templates.map((t) => <option key={t.id} value={t.id}>{t.name}{t.status === "dogrulandi" ? "" : " (doğrulanmadı)"}</option>)}
+                    </select>
+                  </Field>
+                  {tpl && <div className="actions"><button disabled={!!busy} onClick={applyTemplate}>{busy === "template" ? "Uygulanıyor…" : "Şablonu uygula"}</button></div>}
+                  {tplResult && (
+                    <>
+                      {tplResult.template.status === "dogrulanmadi"
+                        ? <Notice kind="warn" title="Bu şablon gerçek bir veritabanıyla doğrulanmadı.">{tplResult.template.verification} Aşağıdaki eşlemeyi ve önizlemeyi dikkatle kontrol edin.</Notice>
+                        : <Notice kind="ok" title="Doğrulanmış şablon.">{tplResult.template.verification}</Notice>}
+                      {tplResult.template.note && <p className="help">{tplResult.template.note}</p>}
+                      {tplResult.missing.length > 0
+                        ? <Notice kind="warn" title="Şablonda olup veritabanınızda bulunamayanlar:"><ul>{tplResult.missing.map((m) => <li key={m}>{m}</li>)}</ul>Bu alanları aşağıdan elle eşleyebilirsiniz.</Notice>
+                        : <p className="help">Şablondaki tüm tablo ve sütunlar veritabanınızda bulundu.</p>}
+                    </>
+                  )}
+                </div>
+              )}
 
               <div className="card">
                 <label className="check"><input type="checkbox" checked={useProducts} onChange={(e) => setUseProducts(e.target.checked)} /><span><strong>Ürün bilgisini de bu programdan al</strong> (kod, özellikler, fiyat). Yeni ürünler kataloga girmeden önce size onaya düşer.</span></label>

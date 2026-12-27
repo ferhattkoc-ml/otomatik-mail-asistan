@@ -26,6 +26,7 @@ from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncSe
                             validate_config, _default_get, _resolve)
 from ..connector import (ConnectorConfig, ConnectorError, ConnectorService, PASSWORD_OPTION, ensure_data, list_connectors, load_connector,
                          preview as connector_preview, read_schema)
+from ..program_template import TemplateError, apply_template, get_template as get_program_template, list_templates as list_program_templates
 from ..sql_mapping import MappingError, build_products, build_stock, guess_products, guess_stock
 from ..handoff import give_back, take_over
 from ..mailbox import check_mailbox
@@ -172,6 +173,10 @@ class ConnectorBody(BaseModel):
     stock_max_age: int = 15
     auto_apply: bool = False
     password: str = Field(default="", max_length=500)   # şifreli saklanır, ekrana dönmez; boşsa kayıtlı parola korunur
+
+
+class ConnectorTemplateBody(ConnectorBody):
+    template: str = Field(max_length=40)
 
 
 class ConnectorBuildBody(ConnectorBody):
@@ -640,6 +645,8 @@ def create_app(
     # --- harici program bağlantısı (bağlayıcı) -----------------------------------
 
     connectors_dir = Path((environ if environ is not None else os.environ).get("POSTA_BAGLAYICILAR") or Path(__file__).resolve().parents[3] / "connectors")
+    program_templates_dir = Path((environ if environ is not None else os.environ).get("POSTA_PROGRAM_SABLONLARI")
+                                 or Path(__file__).resolve().parents[3] / "program_sablonlari")
 
     def _connector_service() -> ConnectorService:
         if catalog is None:
@@ -686,8 +693,31 @@ def create_app(
             audit.add(clock(), user, "connector.schema", config.name, "", "başarısız")
             return {"ok": False, "message": str(exc)}
         audit.add(clock(), user, "connector.schema", config.name, "", f"{len(tables)} tablo")
-        return {"ok": True, "dialect": getattr(connector, "dialect", ""), "tables": tables, "columns": service.columns,
-                "suggest": {"products": guess_products(service.columns, tables), "stock": guess_stock(tables)}}
+        dialect = getattr(connector, "dialect", "")
+        return {"ok": True, "dialect": dialect, "tables": tables, "columns": service.columns,
+                "suggest": {"products": guess_products(service.columns, tables), "stock": guess_stock(tables)},
+                "templates": [t.public() for t in list_program_templates(program_templates_dir, dialect)]}
+
+    @app.post("/api/connector/template")
+    def connector_template(body: ConnectorTemplateBody, user: str = Depends(admin_guard)) -> dict:
+        """Sihirbaz: hazır program şablonunu gerçek şemaya uygular ve eşleme önerisi döndürür. Kaydetmez; sorgu üretmez."""
+        service = _connector_service()
+        config, options = _connector_options(body)
+        try:
+            template = get_program_template(program_templates_dir, body.template)
+        except TemplateError as exc:
+            raise HTTPException(404, str(exc))
+        try:
+            connector = load_connector(connectors_dir, config.name, options)
+            tables = read_schema(connector)
+        except ConnectorError as exc:
+            return {"ok": False, "message": str(exc)}
+        dialect = getattr(connector, "dialect", "")
+        if dialect != template.dialect:
+            return {"ok": False, "message": f"bu şablon {template.dialect} veritabanı içindir; bağlantı {dialect or 'başka bir tür'}"}
+        result = apply_template(template, tables, service.columns)
+        audit.add(clock(), user, "connector.template", config.name, "", f"{template.id}: {len(result['missing'])} eksik")
+        return {"ok": True, "template": template.public(), **result}
 
     @app.post("/api/connector/build")
     def connector_build(body: ConnectorBuildBody, user: str = Depends(admin_guard)) -> dict:

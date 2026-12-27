@@ -13,6 +13,7 @@ COPY src ./src
 COPY profiles ./profiles
 COPY templates ./templates
 COPY connectors ./connectors
+COPY program_sablonlari ./program_sablonlari
 COPY data/ornek ./data/ornek
 COPY docker/giris.sh /usr/local/bin/giris
 RUN chmod +x /usr/local/bin/giris && useradd --system --uid 10001 --home /veri posta && mkdir -p /veri && chown posta /veri

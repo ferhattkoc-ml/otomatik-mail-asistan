@@ -303,3 +303,76 @@ def test_bozuk_kayit_varsayilana_doner(env):
     for bad in ("{bozuk", '{"mode": "x"}', '{"mode": "bant", "low": -1}', "[]", "5"):
         s.put("stock_display", bad)
         assert s.stock_display() == ("bant", 10.0), bad
+
+
+# --- hazır program şablonları ------------------------------------------------------------------
+
+SEMALI = '''
+class Semali:
+    dialect = "postgres"
+
+    def __init__(self, options):
+        pass
+
+    def schema(self):
+        return [
+            {"key": "stoklar", "schema": "public", "table": "stoklar", "columns": [{"name": "stok_kodu", "type": "text"}, {"name": "grup", "type": "text"}]},
+            {"key": "bakiye", "schema": "public", "table": "bakiye", "columns": [{"name": n, "type": "numeric"} for n in ("stok_kodu", "miktar")]},
+        ]
+
+
+def create(options):
+    return Semali(options)
+'''
+SABLON = """id: deneme_programi
+ad: Deneme programı
+veritabani: postgres
+durum: dogrulanmadi
+dogrulama: Belgeden yazıldı, gerçek şemaya karşı denenmedi.
+urunler:
+  tablo: STOKLAR
+  sutunlar: {kod: STOK_KODU, tur: GRUP, malzeme: YOK_BOYLE_SUTUN}
+stok: {tablo: BAKIYE, kod: STOK_KODU, miktar: MIKTAR}
+"""
+
+
+@pytest.fixture()
+def sablonlu(env, tmp_path):
+    conn, client, headers, program, base = env
+    (base / "connectors" / "semali.py").write_text(SEMALI, encoding="utf-8")
+    folder = tmp_path / "sablonlar"
+    folder.mkdir()
+    (folder / "deneme_programi.yaml").write_text(SABLON, encoding="utf-8")
+    (folder / "mysql_icin.yaml").write_text(SABLON.replace("deneme_programi", "mysql_icin").replace("veritabani: postgres", "veritabani: mysql"), encoding="utf-8")
+    app = create_app(conn, catalog=ManagedCatalog(load_profile(ROOT / "profiles" / "vida.yaml"), conn), master_key=generate_master_key(), cookie_secure=False,
+                     clock=Clock(), environ={"POSTA_BAGLAYICILAR": str(base / "connectors"), "POSTA_PROGRAM_SABLONLARI": str(folder)})
+    c = TestClient(app)
+    c.post("/api/login", json={"username": "yonetici", "password": PASSWORD})
+    return conn, c, {"X-CSRF-Token": c.get("/api/me").json()["csrf_token"]}
+
+
+def test_sema_cevabi_yalniz_uygun_veritabani_sablonlarini_listeler(sablonlu):
+    _, client, h = sablonlu
+    r = client.post("/api/connector/schema", json={"name": "semali", "options": {}}, headers=h).json()
+    assert r["ok"] is True and [t["id"] for t in r["templates"]] == ["deneme_programi"]
+    assert r["templates"][0]["status"] == "dogrulanmadi" and "denenmedi" in r["templates"][0]["verification"]
+
+
+def test_sablon_gercek_semaya_uygulanir_eksikler_bildirilir_ve_kaydedilmez(sablonlu):
+    conn, client, h = sablonlu
+    r = client.post("/api/connector/template", json={"name": "semali", "options": {}, "template": "deneme_programi"}, headers=h).json()
+    assert r["ok"] is True and r["template"]["id"] == "deneme_programi"
+    assert r["suggest"]["products"] == {"table": "stoklar", "columns": {"kod": {"column": "stok_kodu"}, "tur": {"column": "grup"}}}
+    assert r["suggest"]["stock"] == {"table": "bakiye", "code": "stok_kodu", "quantity": "miktar", "reserved": None}
+    assert any("YOK_BOYLE_SUTUN" in m for m in r["missing"])
+    assert client.get("/api/connector").json()["config"] is None
+    assert conn.execute("SELECT count(*) FROM audit_log WHERE action='connector.template'").fetchone()[0] == 1
+
+
+def test_sablon_yanlis_veritabani_ve_bilinmeyen_ad_ve_yetki(sablonlu):
+    _, client, h = sablonlu
+    mysql = client.post("/api/connector/template", json={"name": "semali", "options": {}, "template": "mysql_icin"}, headers=h).json()
+    assert mysql["ok"] is False and "mysql" in mysql["message"]
+    assert client.post("/api/connector/template", json={"name": "semali", "options": {}, "template": "yok_boyle"}, headers=h).status_code == 404
+    assert client.post("/api/connector/template", json={"name": "semali", "options": {}, "template": "../etc"}, headers=h).status_code == 404
+    assert client.post("/api/connector/template", json={"name": "semali", "options": {}, "template": "deneme_programi"}).status_code == 403

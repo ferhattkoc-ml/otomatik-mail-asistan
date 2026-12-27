@@ -38,24 +38,12 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 - "Satılabilir stok" sütununu firma işaretler (eldeki stok ile satılabilir stok farklıdır).
 
 **1d. Hazır program şablonları**
-- Logo, Mikro, Netsis gibi programlar için şablon, ancak gerçek şemayla doğrulanarak. Doğrulanmamış şablon yayımlanmaz; topluluk katkısıyla büyür. Bakımcının elinde gerçek bir stok programı yoktur, bu yüzden ilk sürümde hazır program şablonu çıkmaz; README bunu açıkça söyler.
+- Logo, Mikro, Netsis gibi programlar için şablon. Bakımcının elinde gerçek bir stok programı yoktur; bu yüzden her şablonun açık bir doğrulama durumu vardır: `dogrulandi` (hangi gerçek şemaya karşı denendiği yazılı) ya da `dogrulanmadi` (belge veya tahminden yazıldı, panelde uyarıyla görünür, hiçbir zaman "hazır" diye sunulmaz). Topluluk gerçek programla doğrulayıp durumu yükseltir.
+- **Durum (2026-12-27):** şablon mekanizması yapıldı (`program_sablonlari/*.yaml`, `src/posta/program_template.py`, panelde "Hazır program şablonu" seçimi, testli, sahte PostgreSQL ve MySQL'e karşı tarayıcıda denendi). Depoda yalnız deneme veritabanının şablonları var. **Logo, Mikro, Netsis şablonları yazılmadı:** bu programlar SQL Server üstünde çalışır ve bağlayıcımız yalnız PostgreSQL/MySQL; ayrıca stok değerleri birleştirme (join) gerektirdiği için eşleme biçimi yetmez. Önce SQL Server bağlayıcısı ve birleştirmeli şablon biçimi gerekir.
 - Bağlantı, bu depodaki sahte bir stok veritabanıyla (PostgreSQL, uydurma şema, Docker ile ayağa kalkar) denenir ve testlenir.
 - Cevap anında canlı sorgu bu aşamada yok; ilk sürüm senkron tabanlıdır.
 
 **Bitti:** örnek veritabanından ürün ve stok panelden bağlanıp çekilir; stok eskiyince asistan sayı söylemez (testli); bağlayıcı yazma rehberi sıfırdan izlenip çalışır.
-
-## Aşama 0: Yayına hazırlık ve ilk sürüm (v0.1)
-
-Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan sonra yazılır; böylece README yeni özelliği bir kez anlatır. Amaç: depo, kendini ilk kez gören biri için anlaşılır ve dürüst olsun.
-
-- [ ] README yeniden yazılır: ne olduğu ilk ekranda, ekran görüntüleri, 60 saniyelik demo, mimari şeması, sınırlar. (Mevcut sürümde neyin zayıf olduğu bakımcıdan öğrenilecek.)
-- [ ] `docs/PROFIL.md`: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
-- [ ] `docker compose up` sıfırdan denenir, `docs/KURULUM.md` buna göre düzeltilir.
-- [ ] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi).
-- [ ] Yeni sektörlerin (ayakkabı, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır.
-- [ ] Sürüm etiketi `v0.1.0` (Aşama 1 ve bu aşamanın maddeleri bitince).
-
-**Bitti:** temiz bir makinede README'deki komutlarla demo çalışır; CI yeşil; sınırlar bölümü gerçek durumu söyler.
 
 ## Aşama 2: Ölçüm ve güven
 
@@ -113,6 +101,21 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 - Web formu ve WhatsApp, aynı çekirdeği kullanan ek `MailSource` benzeri kaynaklar olarak.
 - Çekirdek kanal bilmez; kanal ayrıntısı bağlayıcıda kalır ([docs/PLAN.md](docs/PLAN.md) ilke 9-10).
 - WhatsApp için resmi iş API'si koşulları ve maliyeti aşama başında araştırılır; çalışmayan bir yol kurulmaz.
+
+## Aşama 0: Yayına hazırlık ve ilk sürüm (v0.1) (en sona ertelendi)
+
+Durum (2026-12-27): ertelendi, acelesi yok; diğer aşamalar bittikten sonra yapılır. Hazır olan maddeler: `docker compose up` sıfırdan denendi (2026-12-26).
+
+Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan sonra yazılır; böylece README yeni özelliği bir kez anlatır. Amaç: depo, kendini ilk kez gören biri için anlaşılır ve dürüst olsun.
+
+- [ ] README yeniden yazılır: ne olduğu ilk ekranda, ekran görüntüleri, 60 saniyelik demo, mimari şeması, sınırlar. (Mevcut sürümde neyin zayıf olduğu bakımcıdan öğrenilecek.)
+- [ ] `docs/PROFIL.md`: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
+- [x] `docker compose up` sıfırdan denenir, `docs/KURULUM.md` buna göre düzeltilir.
+- [ ] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi).
+- [ ] Yeni sektörlerin (ayakkabı, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır.
+- [ ] Sürüm etiketi `v0.1.0` (Aşama 1 ve bu aşamanın maddeleri bitince).
+
+**Bitti:** temiz bir makinede README'deki komutlarla demo çalışır; CI yeşil; sınırlar bölümü gerçek durumu söyler.
 
 ## Sürekli işler
 

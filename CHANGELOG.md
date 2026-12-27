@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Hazır program şablonları: `program_sablonlari/<id>.yaml` bilinen bir programın tablo ve sütun adlarını taşır; panelde Stok programı sayfasında "Hazır program şablonu" seçilince gerçek şemaya uygulanır, bulunamayanlar listelenir, eşleme dolar (kaydetmez, sorguyu yine sihirbaz üretir). Her şablonun doğrulama durumu vardır (`dogrulandi` / `dogrulanmadi`); doğrulanmamış olanlar panelde uyarıyla görünür. Depoda yalnız deneme veritabanlarının şablonları var; Logo/Mikro/Netsis şablonu yok (SQL Server bağlayıcısı ve birleştirmeli şablon biçimi gerekir). Rehber: `docs/BAGLAYICI.md`.
+
 - `posta baglayici liste|dene|ayarla|durum|kapat`: bağlayıcıları listeler; `dene` yalnız okur ve sayar, kaydetmez. Rehber: `docs/BAGLAYICI.md` (sözleşme, güvenlik modeli, en küçük örnek, stok güncel değilse ne olur).
 
 - Stok bağlantısı çalıştırıcıya bağlandı: `connector` ayarı varsa çalıştırıcı her turda ürünü ve stoğu zamanı gelince bağlayıcıdan çeker (hata mail akışını durdurmaz, durum `connector_state` ayarında). Müşteriye giden cevaplar stoku stok katmanından alır; katman eskiyse (varsayılan 15 dakika) ya da hiç senkron olmadıysa cevapta stok sayısı yoktur, "güncel stok bilgisini teyit edip size dönüş yapacağız" yazılır ve görüşme insana düşer (yeni şablon anahtarı `stok_teyit`; özel şablon kullananlar eklemeli). Bağlayıcı ayarı yoksa davranış öncekiyle aynıdır (stok katalogdaki sütundan). Docker: `connectors/` klasörü imaja kopyalanır, compose'ta çalıştırıcıya salt okunur bağlanır; başka klasör için `POSTA_BAGLAYICILAR`.
