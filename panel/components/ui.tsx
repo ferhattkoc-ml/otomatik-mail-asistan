@@ -4,12 +4,15 @@ import Link from "next/link";
 import { ReactNode, useEffect, useRef } from "react";
 
 /** Sayfa başlığı: kısa başlık + bir cümlelik "bu sayfa ne işe yarar". İsteğe bağlı geri bağlantısı. */
-export function PageHead({ title, lead, back }: { title: string; lead?: ReactNode; back?: { href: string; label: string } }) {
+export function PageHead({ title, lead, back, actions }: { title: string; lead?: ReactNode; back?: { href: string; label: string }; actions?: ReactNode }) {
   return (
-    <header className="pagehead">
-      {back && <Link href={back.href} className="crumb">← {back.label}</Link>}
-      <h1>{title}</h1>
-      {lead && <p className="lead">{lead}</p>}
+    <header className={`pagehead${actions ? " withactions" : ""}`}>
+      <div className="pagehead-text">
+        {back && <Link href={back.href} className="crumb">← {back.label}</Link>}
+        <h1>{title}</h1>
+        {lead && <p className="lead">{lead}</p>}
+      </div>
+      {actions && <div className="pagehead-actions">{actions}</div>}
     </header>
   );
 }

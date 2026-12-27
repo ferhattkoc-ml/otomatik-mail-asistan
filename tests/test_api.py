@@ -1111,3 +1111,12 @@ def test_old_database_without_role_column_is_migrated():
     conn.execute("INSERT INTO auth_user(username, username_key, password_hash, role, created_at) VALUES ('eski','eski','x','admin',1)")
     auth = AdminAuth(conn)
     assert [(u.username, u.role, u.role_id) for u in auth.list_users()] == [("eski", "admin", None)]
+
+
+def test_weekly_pdf_download_requires_login_and_is_a_pdf(env):
+    _, _, client = env
+    assert client.get("/api/measure/weekly.pdf").status_code == 401
+    login(client)
+    r = client.get("/api/measure/weekly.pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    assert r.content.startswith(b"%PDF") and "haftalik-ozet-" in r.headers["content-disposition"]

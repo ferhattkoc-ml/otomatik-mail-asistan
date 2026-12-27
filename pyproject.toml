@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 dependencies = ["pyyaml>=6", "pydantic>=2"]
 
 [project.optional-dependencies]
-api = ["fastapi>=0.110", "uvicorn>=0.29", "argon2-cffi>=23", "cryptography>=42"]
+api = ["fastapi>=0.110", "uvicorn>=0.29", "argon2-cffi>=23", "cryptography>=42", "reportlab>=4"]
 postgres = ["psycopg[binary]>=3.1"]
 mysql = ["pymysql[rsa]>=1.1"]
 mssql = ["pymssql>=2.3"]
@@ -23,6 +23,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+posta = ["fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

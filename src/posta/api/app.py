@@ -980,6 +980,15 @@ def create_app(
                 "previous": {k: prev[k] for k in ("mails", "needs_reply", "totals")},
                 "enabled": settings.get(measure.WEEKLY_SETTING, "") == "1", "last": settings.get("weekly_summary_note", "")}
 
+    @app.get("/api/measure/weekly.pdf")
+    def measure_weekly_pdf(_: str = Depends(current_user)) -> Response:
+        """Geçen haftanın özeti PDF dosyası olarak (yalnız sayımlar)."""
+        from ..weekly_pdf import build
+
+        w = measure.weekly(conn, clock())
+        return Response(build(w), media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="haftalik-ozet-{w["start"]}.pdf"', "Cache-Control": "no-store"})
+
     @app.put("/api/settings/weekly-summary")
     def set_weekly_summary(body: WeeklyBody, user: str = Depends(admin_guard)) -> dict:
         if body.enabled and not settings.webhook_host():
