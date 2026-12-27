@@ -9,6 +9,13 @@ type Sugg = { id: string; question: string; count: number };
 type Learn = { days: number; total: number; suggestions: Sugg[]; missed: Sugg[]; unmatched: number; expired: number };
 type View = { topics: Topic[]; max_answer: number; max_question: number };
 
+// Hazır sorulara eklenebilecek örnekler; cevabı yöneticiye aittir (fiyat/söz içermemeli).
+const EXAMPLES = [
+  "Numune gönderiyor musunuz?", "Minimum sipariş adediniz var mı?", "Ürünlerinizin garantisi var mı?",
+  "Özel ölçü ya da özel üretim yapıyor musunuz?", "Toptan satış yapıyor musunuz?", "Fatura kesiyor musunuz?",
+  "Yurt dışına gönderim yapıyor musunuz?", "Teknik çizim ya da katalog gönderebilir misiniz?",
+];
+
 export default function CompanyInfo() {
   const [view, setView] = useState<View | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -16,6 +23,8 @@ export default function CompanyInfo() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [learn, setLearn] = useState<Learn | null>(null);
+  const [newQ, setNewQ] = useState("");
+  const [focusIdx, setFocusIdx] = useState<number | null>(null);
 
   useEffect(() => {
     api<View>("/api/company-info").then((v) => { setView(v); setTopics(v.topics); })
@@ -26,6 +35,31 @@ export default function CompanyInfo() {
 
   if (!view) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
 
+  const taken = new Set(topics.map((t) => t.question.trim().toLowerCase()));
+  const examples = EXAMPLES.filter((q) => !taken.has(q.toLowerCase())).slice(0, 5);
+  function addTopic(question: string) {
+    setMessage("");
+    setTopics((cur) => { setFocusIdx(cur.length); return [...cur, { id: "", question, answer: "", custom: true, hint: "" }]; });
+    setNewQ("");
+  }
+  const card = (t: Topic, i: number) => (
+    <div className="card" key={t.id || `new-${i}`} style={{ maxWidth: 720 }}>
+      <div className="top" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
+        {t.custom ? (
+          <input aria-label="Soru" value={t.question} maxLength={view.max_question} onChange={(e) => edit(i, { question: e.target.value })} style={{ fontWeight: 600 }} />
+        ) : <h3 style={{ margin: 0 }}>{t.question}</h3>}
+        <span className={`badge ${t.answer.trim() ? "ok" : ""}`}>{t.answer.trim() ? "Cevaplanıyor" : "Boş"}</span>
+      </div>
+      <div className="field" style={{ marginTop: 12 }}>
+        <label htmlFor={`a-${i}`}>Cevap</label>
+        <textarea id={`a-${i}`} rows={4} value={t.answer} maxLength={view.max_answer} onChange={(e) => edit(i, { answer: e.target.value })}
+          ref={(el) => { if (el && focusIdx === i) { el.focus(); el.scrollIntoView({ block: "center", behavior: "smooth" }); setFocusIdx(null); } }}
+          placeholder={t.hint || "Müşteriye gidecek cevabı yazın."} />
+        <p className="help">{t.answer.length} / {view.max_answer}</p>
+      </div>
+      {t.custom && <button type="button" className="btn small" onClick={() => setTopics((cur) => cur.filter((_, j) => j !== i))}>Bu soruyu sil</button>}
+    </div>
+  );
   const answered = topics.filter((t) => t.answer.trim()).length;
   const edit = (i: number, patch: Partial<Topic>) => { setMessage(""); setTopics((cur) => cur.map((t, j) => (j === i ? { ...t, ...patch } : t))); };
 
@@ -61,27 +95,34 @@ export default function CompanyInfo() {
       )}
       <p className="hint">{answered} / {topics.length} soru cevaplı. Asistan cevabı kendi yazmaz, yalnız hangi sorunun sorulduğunu seçer; bu yüzden ne yazarsanız o gider. Fiyat, indirim ya da söz niteliğinde bir şey yazmayın.</p>
 
-      {topics.map((t, i) => (
-        <div className="card" key={t.id || `new-${i}`} style={{ maxWidth: 720 }}>
-          <div className="top" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
-            {t.custom ? (
-              <input aria-label="Soru" value={t.question} maxLength={view.max_question} onChange={(e) => edit(i, { question: e.target.value })} style={{ fontWeight: 600 }} />
-            ) : <h3 style={{ margin: 0 }}>{t.question}</h3>}
-            <span className={`badge ${t.answer.trim() ? "ok" : ""}`}>{t.answer.trim() ? "Cevaplanıyor" : "Boş"}</span>
-          </div>
-          <div className="field" style={{ marginTop: 12 }}>
-            <label htmlFor={`a-${i}`}>Cevap</label>
-            <textarea id={`a-${i}`} rows={4} value={t.answer} maxLength={view.max_answer} onChange={(e) => edit(i, { answer: e.target.value })}
-              placeholder={t.hint || "Müşteriye gidecek cevabı yazın."} />
-            <p className="help">{t.answer.length} / {view.max_answer}</p>
-          </div>
-          {t.custom && <button type="button" className="btn small" onClick={() => setTopics((cur) => cur.filter((_, j) => j !== i))}>Bu soruyu sil</button>}
-        </div>
-      ))}
+      <h2>Hazır sorular</h2>
+      {topics.map((t, i) => t.custom ? null : card(t, i))}
 
-      <div className="actions" style={{ marginTop: 0 }}>
-        <button type="button" className="btn" onClick={() => setTopics((cur) => [...cur, { id: "", question: "", answer: "", custom: true, hint: "" }])}>Soru ekle</button>
-        <button type="button" className="primary" disabled={busy} onClick={save}>Kaydet</button>
+      <h2>Kendi sorularınız <span className="badge">isteğe bağlı</span></h2>
+      <p className="help" style={{ marginTop: -4, maxWidth: 720 }}>Müşterilerinizin sık sorduğu ama yukarıda olmayan bir konu varsa kendi sorunuzu ve cevabınızı ekleyin (ör. numune, minimum sipariş, garanti). Ekleme zorunlu değildir; eklemezseniz asistan yalnız hazır sorularla çalışır.</p>
+      {topics.map((t, i) => t.custom ? card(t, i) : null)}
+      {topics.some((t) => t.custom) || <p className="muted" style={{ margin: "0 0 12px" }}>Henüz kendi sorunuz yok.</p>}
+
+      <div className="card" style={{ maxWidth: 720 }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (newQ.trim()) addTopic(newQ.trim()); }} style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div className="field" style={{ flex: "1 1 280px", margin: 0 }}>
+            <label htmlFor="newq">Yeni soru</label>
+            <input id="newq" value={newQ} maxLength={view.max_question} onChange={(e) => setNewQ(e.target.value)} placeholder="Müşterinin soracağı gibi yazın, ör. Numune veriyor musunuz?" disabled={topics.length >= 30} />
+          </div>
+          <button type="submit" disabled={!newQ.trim() || topics.length >= 30}>Soruyu ekle</button>
+        </form>
+        {examples.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <p className="help" style={{ margin: "0 0 8px" }}>Örnekler (tıklayınca eklenir, cevabını siz yazarsınız):</p>
+            <div className="chiprow">{examples.map((q) => <button key={q} type="button" className="chip" onClick={() => addTopic(q)}>+ {q}</button>)}</div>
+          </div>
+        )}
+        {topics.length >= 30 && <p className="help">En fazla 30 soru eklenebilir.</p>}
+      </div>
+
+      <div className="actions savebar">
+        <button type="button" className="primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
+        <span className="help" style={{ margin: 0 }}>Eklediğiniz soru Kaydet'e basana kadar asistanda geçerli olmaz.</span>
       </div>
     </>
   );

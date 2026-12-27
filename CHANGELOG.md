@@ -4,6 +4,7 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Firma bilgileri: "Kendi sorularınız (isteğe bağlı)" ayrı bölümü; sayfanın altına gömülü düğme yerine yeni soru alanı, tek tıkla eklenen örnek sorular (numune, minimum sipariş, garanti vb.), yeni sorunun cevap alanına otomatik odak ve sabit Kaydet çubuğu.
 - Katalog sayfası: adlı sütunlar, sıralama, süzgeçler, TL biçimi, CSV dışa aktarma; satıra tıklayınca ürün ayrıntı paneli (hızlı stok/fiyat düzenleme); seçili ürünlerde toplu fiyat (yüzde ya da sabit) ve stok (ayarla ya da ekle) düzenleme — önizlemeli, tek katalog sürümü, hepsi ya da hiçbiri; panelde "az kaldı" işareti için ayarlanabilir eşik (asistanın cevabını değiştirmez).
 - Mailde yazılı katalog kodu (V-0316, V0316, v 0316) model çağrılmadan katalogdan bulunur; özellik/fiyat/stok katalogdan gelir, adet yalnız koda bitişik "N adet" kalıbından okunur, belirsizse taslağa düşer. Şikayet/iade sözcükleri, çok uzun mail ve katalogda olmayan kodlarda eski (model) yol kullanılır.
 - Gönderen doğrulanamadığında neden artık "gönderen doğrulanamadı" olarak yazılır (önceden yanlışlıkla "gönderen hız sınırı" görünüyordu).
