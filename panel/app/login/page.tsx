@@ -1,7 +1,11 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Brand } from "@/components/Brand";
+import pkg from "../../package.json";
+
+const USER_KEY = "posta-kullanici";
+const THEME_KEY = "posta-tema";
 
 const POINTS = [
   { title: "Rakamlar kataloğunuzdan gelir",
@@ -17,8 +21,31 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [dark, setDark] = useState(false);
+  const [greet, setGreet] = useState("");
+  const [date, setDate] = useState("");
   const userRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const now = new Date(), h = now.getHours();
+    setGreet(h < 6 ? "İyi geceler" : h < 12 ? "Günaydın" : h < 18 ? "İyi günler" : "İyi akşamlar");
+    setDate(now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" }));
+    setDark(document.documentElement.getAttribute("data-theme") === "dark" || (!document.documentElement.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches));
+    try {
+      const saved = localStorage.getItem(USER_KEY);
+      if (saved && userRef.current) { userRef.current.value = saved; setRemember(true); passRef.current?.focus(); }
+    } catch { /* tarayıcı saklamaya izin vermiyor */ }
+  }, []);
+
+  function toggleTheme() {
+    const next = dark ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* saklanamadı */ }
+    setDark(!dark);
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -31,6 +58,7 @@ export default function LoginPage() {
       body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
     }).catch(() => null);
     if (res?.ok) {
+      try { if (remember) localStorage.setItem(USER_KEY, String(form.get("username") ?? "").trim()); else localStorage.removeItem(USER_KEY); } catch { /* saklanamadı */ }
       const me = await fetch("/api/me").then((r) => r.json()).catch(() => ({ must_change: false }));
       window.location.href = me.must_change ? "/parola" : "/";
       return;
@@ -78,9 +106,13 @@ export default function LoginPage() {
       </section>
 
       <section className="login-card" aria-label="Giriş">
-        <form onSubmit={submit} noValidate={false}>
+        <div className="login-tools">
+          <button type="button" onClick={toggleTheme} aria-pressed={dark} aria-label={dark ? "Açık temaya geç" : "Koyu temaya geç"}>{dark ? "Açık tema" : "Koyu tema"}</button>
+        </div>
+        <form onSubmit={submit}>
           <div className="login-mobile-brand"><Brand href="/login" /></div>
-          <h1>Hoş geldiniz</h1>
+          <p className="login-date" aria-hidden="true">{date}</p>
+          <h1>{greet ? `${greet}, hoş geldiniz` : "Hoş geldiniz"}</h1>
           <p className="login-lead">Yöneticinin size verdiği kullanıcı adı ve parola ile giriş yapın.</p>
 
           <div className="field">
@@ -101,6 +133,17 @@ export default function LoginPage() {
             {caps && <p id="login-caps" className="help" role="status">Büyük harf kilidi (Caps Lock) açık.</p>}
           </div>
 
+          <div className="login-extra">
+            <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Kullanıcı adımı hatırla</label>
+            <button type="button" className="linkbtn" aria-expanded={help} aria-controls="login-help" onClick={() => setHelp(!help)}>Parolamı unuttum</button>
+          </div>
+          {help && (
+            <div className="login-help" id="login-help">
+              <p><strong>Parolanızı unuttuysanız:</strong> yöneticinize başvurun; Kullanıcılar sayfasından parolanızı sıfırlayabilir, size geçici bir parola verir.</p>
+              <p>Yönetici hesabının parolasını unuttuysanız, programın kurulu olduğu bilgisayarda <code>posta yonetici --sifirla</code> komutunu çalıştırın.</p>
+            </div>
+          )}
+
           <div id="login-error" aria-live="polite">{error && <div className="notice error" role="alert">{error}</div>}</div>
 
           <button className="primary login-submit" type="submit" disabled={busy}>
@@ -108,6 +151,7 @@ export default function LoginPage() {
             {busy ? "Giriş yapılıyor…" : "Giriş yap"}
           </button>
           <p className="login-foot">Bu panel yalnızca yetkili kullanıcılar içindir.</p>
+          <div className="login-meta"><span>Sürüm {pkg.version}</span><span aria-hidden="true">·</span><span>Yardım için yöneticinize başvurun</span></div>
         </form>
       </section>
     </main>
