@@ -50,8 +50,8 @@ export default function LoginPage() {
   return (
     <main className="login">
       <section className="login-hero" aria-label="Posta Asistan hakkında">
+        <div className="login-logo"><Brand href="/login" /></div>
         <div className="login-hero-in">
-          <div className="login-logo"><Brand href="/login" /></div>
           <h2 className="login-claim">Müşteri maillerine hızlı, doğru ve <span className="login-accent">kayıtlı cevap.</span></h2>
           <p className="login-sub">Gelen maili anlar, kataloğunuza bakar, cevabı yazar. Siz yalnızca emin olmadıklarını onaylarsınız.</p>
 
