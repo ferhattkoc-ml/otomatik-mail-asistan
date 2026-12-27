@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Empty, Loading, Notice, PageHead, Table } from "@/components/ui";
+import { useCallback, useEffect, useState } from "react";
+import { RequestDetail } from "@/components/RequestDetail";
+import { Empty, Loading, Notice, PageHead, SidePanel, Table } from "@/components/ui";
 import { api, RequestRow, STATUS_LABEL, STATUS_ORDER, Unauthorized } from "@/lib/api";
 
 const TONE: Record<string, string> = { yeni: "warn", arandi: "accent", teklif_verildi: "accent", siparis_onaylandi: "ok", kapandi: "ok" };
@@ -12,11 +12,14 @@ export default function RequestsPage() {
   const [filter, setFilter] = useState<string>("hepsi");
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const [open, setOpen] = useState<RequestRow | null>(null);
+  const load = useCallback(() => {
     api<RequestRow[]>("/api/requests").then(setRows).catch((e) => {
       if (e instanceof Unauthorized) window.location.href = "/login"; else setError("Talepler alınamadı.");
     });
   }, []);
+  useEffect(() => { load(); }, [load]);
+  const close = useCallback(() => { setOpen(null); load(); }, [load]);
 
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!rows) return <Loading />;
@@ -24,7 +27,7 @@ export default function RequestsPage() {
   const count = (s: string) => (s === "hepsi" ? rows.length : rows.filter((r) => r.status === s).length);
   return (
     <>
-      <PageHead title="Müşteri talepleri" lead="Müşterilerin sorduğu ürünler ve asistanın hazırladığı fiyat teklifleri. Bir müşteriye tıklayarak ayrıntıyı görür, aradığınızı veya teklif verdiğinizi işaretlersiniz." />
+      <PageHead title="Müşteri talepleri" lead="Müşterilerin sorduğu ürünler ve asistanın hazırladığı fiyat teklifleri. Bir müşteriye tıklayınca ayrıntı sağdan açılır; aradığınızı veya teklif verdiğinizi oradan işaretlersiniz." />
       <div className="tabs" role="tablist" aria-label="Duruma göre süz">
         {["hepsi", ...STATUS_ORDER].map((s) => (
           <button key={s} role="tab" aria-selected={filter === s} className={filter === s ? "tab on" : "tab"} onClick={() => setFilter(s)}>
@@ -38,7 +41,7 @@ export default function RequestsPage() {
           <tbody>
             {shown.map((r) => (
               <tr key={r.key}>
-                <td><Link href={`/talepler/ayrinti?key=${encodeURIComponent(r.key)}`}><strong>{r.contact.name || r.contact.email || "Adsız müşteri"}</strong></Link>
+                <td><button className="rowlink" onClick={() => setOpen(r)}>{r.contact.name || r.contact.email || "Adsız müşteri"}</button>
                   {r.contact.name && <div className="hint">{r.contact.email}</div>}</td>
                 <td className="num">{r.lines.length}{r.notes.length > 0 && <> <span className="badge warn">inceleme</span></>}</td>
                 <td className="num">{r.grand_total ?? r.lines[0]?.total ?? "-"}</td>
@@ -49,6 +52,11 @@ export default function RequestsPage() {
             ))}
           </tbody>
         </Table>
+      )}
+      {open && (
+        <SidePanel title={open.contact.name || open.contact.email || "Adsız müşteri"} subtitle="Müşterinin istediği ürünler ve asistanın hazırladığı fiyatlar" onClose={close}>
+          <RequestDetail reqKey={open.key} embedded />
+        </SidePanel>
       )}
     </>
   );

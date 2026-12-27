@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Empty, Loading, Notice, PageHead, Stat, Table } from "@/components/ui";
+import { Empty, Loading, Notice, PageHead, SidePanel, Stat, Table } from "@/components/ui";
 import { api, Counts, OutboxRow, send, Unauthorized } from "@/lib/api";
 
 type State = { counts: Counts; pending: OutboxRow[]; failed: OutboxRow[] };
@@ -12,6 +12,7 @@ export default function OutboxPage() {
   const [busy, setBusy] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [text, setText] = useState("");
+  const [shown, setShown] = useState<OutboxRow | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -36,20 +37,7 @@ export default function OutboxPage() {
   }
 
   if (!state) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
-  const detail = (e: OutboxRow) => (
-    <details>
-      <summary>Gelen maili ve cevabı göster</summary>
-      {e.incoming ? (
-        <>
-          <div className="hint">Müşterinin yazdığı — {e.incoming.name ? `${e.incoming.name} <${e.incoming.sender}>` : e.incoming.sender}: {e.incoming.subject}</div>
-          <pre className="mailbody">{e.incoming.text}</pre>
-          {e.incoming.attachments.length > 0 && <div className="hint">Ekler: {e.incoming.attachments.join(", ")}</div>}
-        </>
-      ) : <div className="hint">Gelen mailin metni bulunamadı (saklama süresi dolmuş olabilir).</div>}
-      <div className="hint">Asistanın cevabı</div>
-      <pre className="mailbody">{e.body}</pre>
-    </details>
-  );
+  const detail = (e: OutboxRow) => <button className="rowlink" style={{ fontWeight: 500 }} onClick={() => setShown(e)}>Gelen maili ve cevabı göster</button>;
   const drafts = state.pending.filter((e) => e.kind === "draft");
   const scheduled = state.pending.filter((e) => e.kind === "auto");
   return (
@@ -105,6 +93,21 @@ export default function OutboxPage() {
           <thead><tr><th>Kime</th><th>Konu ve içerik</th><th className="num">Deneme</th><th>Neden</th></tr></thead>
           <tbody>{state.failed.map((e) => <tr key={e.id}><td>{e.to}</td><td>{e.subject}{detail(e)}</td><td className="num">{e.attempts}</td><td>{e.last_error}</td></tr>)}</tbody>
         </Table>
+      )}
+      {shown && (
+        <SidePanel title={shown.to} subtitle={shown.subject} onClose={() => setShown(null)}>
+          {shown.reasons.length > 0 && <Notice kind="info" title="Neden size bıraktı?">{shown.reasons.join("; ")}</Notice>}
+          <h3>Müşterinin yazdığı</h3>
+          {shown.incoming ? (
+            <>
+              <div className="hint">{shown.incoming.name ? `${shown.incoming.name} <${shown.incoming.sender}>` : shown.incoming.sender}: {shown.incoming.subject}</div>
+              <pre className="mailbody">{shown.incoming.text}</pre>
+              {shown.incoming.attachments.length > 0 && <div className="hint">Ekler: {shown.incoming.attachments.join(", ")}</div>}
+            </>
+          ) : <div className="hint">Gelen mailin metni bulunamadı (saklama süresi dolmuş olabilir).</div>}
+          <h3>Asistanın cevabı</h3>
+          <pre className="mailbody">{shown.body}</pre>
+        </SidePanel>
       )}
     </>
   );

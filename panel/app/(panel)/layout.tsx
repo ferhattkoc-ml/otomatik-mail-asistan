@@ -13,10 +13,13 @@ const GROUPS = [
     { href: "/bildirimler", label: "Bildirimler", admin: false },
     { href: "/talepler", label: "Müşteri talepleri", admin: false },
     { href: "/kuyruk", label: "Giden mailler", admin: false },
+    { href: "/musteriler", label: "Müşteriler", admin: false },
   ] },
   { title: "Ürün bilgisi", items: [{ href: "/katalog", label: "Katalog", admin: true }, { href: "/baglanti", label: "Stok programı", admin: true }, { href: "/firma-bilgileri", label: "Firma bilgileri", admin: true }, { href: "/musteri-fiyatlari", label: "Müşteri fiyatları", admin: true }] },
   { title: "Raporlar", items: [
-    { href: "/istatistik", label: "İstatistik", admin: false },
+    { href: "/istatistik", label: "Özet", admin: false },
+    { href: "/istatistik/konular", label: "Konular ve nedenler", admin: false },
+    { href: "/istatistik/haftalik", label: "Haftalık özet", admin: false },
     { href: "/maliyet", label: "Maliyet", admin: true },
   ] },
   { title: "Yönetim", items: [
@@ -75,7 +78,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   if (!me) return null;
   const isAdmin = me.role === "admin";
   const adminOnly = ALL.some((n) => n.admin && path.startsWith(n.href)) || path.startsWith("/baslarken");
-  const active = (href: string) => path === href || (href !== "/" && path.startsWith(href));
+  const active = (href: string) => path === href || (href !== "/" && href !== "/istatistik" && path.startsWith(href));
   return (
     <div className="shell">
       <aside className={`sidebar${open ? " open" : ""}`}>

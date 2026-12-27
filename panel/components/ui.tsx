@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 
 /** Sayfa başlığı: kısa başlık + bir cümlelik "bu sayfa ne işe yarar". İsteğe bağlı geri bağlantısı. */
 export function PageHead({ title, lead, back }: { title: string; lead?: ReactNode; back?: { href: string; label: string } }) {
@@ -45,4 +47,28 @@ export function Stat({ label, value, hint, alert, href }: { label: string; value
 
 export function Table({ children }: { children: ReactNode }) {
   return <div className="tablewrap"><table>{children}</table></div>;
+}
+
+/** Sağdan açılan ayrıntı paneli: liste yerinde kalır, ayrıntı yanda görünür. Esc, arka plana tıklama ya da "Kapat" ile kapanır. */
+export function SidePanel({ title, subtitle, onClose, children }: { title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); previous?.focus?.(); };
+  }, [onClose]);
+  return (
+    <div className="sidepanel-wrap">
+      <div className="sidepanel-back" onClick={onClose} aria-hidden="true" />
+      <aside className="sidepanel" role="dialog" aria-modal="true" aria-label={title}>
+        <header className="sidepanel-head">
+          <div><h2 style={{ margin: 0 }}>{title}</h2>{subtitle && <div className="hint">{subtitle}</div>}</div>
+          <button ref={closeRef} className="small" onClick={onClose}>Kapat</button>
+        </header>
+        <div className="sidepanel-body">{children}</div>
+      </aside>
+    </div>
+  );
 }
