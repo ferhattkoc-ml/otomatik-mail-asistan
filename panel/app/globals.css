@@ -436,3 +436,12 @@ td:not(.num) > .badge:first-child { vertical-align: -4px; }
 .sortbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 th.num .sortbtn { text-align: right; }
 .muted { color: var(--text-muted); }
+.bulkbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-3); background: var(--accent-soft); border: 1px solid var(--border); border-radius: var(--radius); }
+.check-col { width: 36px; padding-right: 0 !important; }
+tr.picked td { background: var(--accent-soft); }
+.linkbtn { all: unset; cursor: pointer; color: var(--accent); border-radius: 4px; }
+.linkbtn:hover strong { text-decoration: underline; }
+.linkbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lowform { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: var(--space-5) 0; }
+.lowform .field { margin: 0; max-width: 520px; }
+.lowform input { max-width: 160px; }

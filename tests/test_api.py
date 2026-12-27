@@ -350,6 +350,22 @@ def test_edit_item_endpoint(cat_env):
     assert row["action"] == "catalog.item" and "0.45" in row["old"] and "0.55" in row["new"]
 
 
+def test_bulk_edit_endpoint_and_low_stock_threshold(cat_env):
+    _, _, client, _, _ = cat_env
+    h = _csrf(client)
+    r = client.post("/api/catalog/items/bulk", json={"changes": [{"code": "V-0210", "price": "0,60"}, {"code": "V-0212", "stock": "7"}]}, headers=h)
+    assert r.status_code == 200 and r.json()["updated"] == 2
+    assert {i["code"]: i["stock"] for i in r.json()["items"]}["V-0212"] == 7
+    assert client.post("/api/catalog/items/bulk", json={"changes": [{"code": "YOK", "stock": "1"}]}, headers=h).status_code == 404
+    assert client.post("/api/catalog/items/bulk", json={"changes": [{"code": "V-0210", "stock": "-5"}]}, headers=h).status_code == 422
+    assert client.post("/api/catalog/items/bulk", json={"changes": []}, headers=h).status_code == 422
+    assert client.get("/api/audit").json()[0]["action"] == "catalog.bulk_edit"
+    assert client.get("/api/catalog").json()["low_stock_threshold"] == 0
+    assert client.put("/api/catalog/low-stock", json={"threshold": 100}, headers=h).status_code == 200
+    assert client.get("/api/catalog").json()["low_stock_threshold"] == 100
+    assert client.put("/api/catalog/low-stock", json={"threshold": -1}, headers=h).status_code == 422
+
+
 # --- istatistik ve maliyet --------------------------------------------------------
 
 

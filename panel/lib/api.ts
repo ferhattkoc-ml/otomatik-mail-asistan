@@ -111,7 +111,7 @@ export type CatalogVersion = { id: number; created_at: number; actor: string; no
 export type CatalogState = {
   active_id: number; maintenance: boolean; checked_on: string | null; updated_at: string | null; stale: boolean;
   max_age_days: number; has_stock: boolean; has_price: boolean; versions: CatalogVersion[];
-  profile_name: string; columns: CatalogColumn[];
+  profile_name: string; columns: CatalogColumn[]; low_stock_threshold: number;
 };
 export type CatalogColumn = {
   name: string; kind: "code" | "text" | "number" | "stock" | "price" | "currency" | "vat_status" | "vat_rate";

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Empty, Loading, Notice, PageHead, Stat, Table } from "@/components/ui";
-import { api, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
+import { BulkEdit } from "@/components/CatalogBulk";
+import { Empty, Loading, Notice, PageHead, SidePanel, Stat, Table } from "@/components/ui";
+import { api, CatalogColumn, CatalogItem, CatalogState, send, Unauthorized } from "@/lib/api";
 
 export default function CatalogPage() {
   const [state, setState] = useState<CatalogState | null>(null);
@@ -16,6 +17,10 @@ export default function CatalogPage() {
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "code", dir: 1 });
   const [limit, setLimit] = useState(100);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<"price" | "stock" | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [thresholdText, setThresholdText] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +55,8 @@ export default function CatalogPage() {
     }
     return out;
   }, [items, specCols]);
+  const low = state?.low_stock_threshold ?? 0;
+  const isLow = useCallback((i: CatalogItem) => low > 0 && i.stock !== null && i.stock > 0 && i.stock <= low, [low]);
   const shown = useMemo(() => {
     const val = (i: CatalogItem): string | number => {
       if (sort.key === "code") return i.code;
@@ -62,6 +69,7 @@ export default function CatalogPage() {
     const rows = items.filter((i) => {
       if (stockFilter === "var" && !(i.stock !== null && i.stock > 0)) return false;
       if (stockFilter === "yok" && i.stock !== 0) return false;
+      if (stockFilter === "az" && !isLow(i)) return false;
       if (stockFilter === "bilinmiyor" && i.stock !== null) return false;
       return Object.entries(filters).every(([k, f]) => !f || String(i.values[k] ?? "") === f);
     });
@@ -70,7 +78,7 @@ export default function CatalogPage() {
       const c = typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "tr", { numeric: true });
       return c * sort.dir;
     });
-  }, [items, sort, stockFilter, filters]);
+  }, [items, sort, stockFilter, filters, isLow]);
   useEffect(() => setLimit(100), [query, stockFilter, filters, sort]);
 
   if (!state) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
@@ -108,6 +116,7 @@ export default function CatalogPage() {
       <section className="cards" aria-label="Durum">
         <Stat label="Katalogdaki ürün" value={active?.item_count ?? items.length} hint={`Etkin sürüm: v${state.active_id}`} />
         <Stat label="Son güncelleme" value={<span style={{ fontSize: 20 }}>{state.updated_at ?? "-"}</span>} hint="yüklenen dosyadaki en yeni tarih" />
+        {state.has_stock && <Stat label="Az kalan" value={low > 0 ? items.filter(isLow).length : "—"} hint={low > 0 ? `stoğu ${low} ve altında` : "eşik tanımlı değil"} />}
         <Stat label="Son onay" value={<span style={{ fontSize: 20 }}>{state.checked_on ?? "-"}</span>} hint={`${state.max_age_days} günden eski bilgi güncel sayılmaz`} />
       </section>
 
@@ -134,7 +143,7 @@ export default function CatalogPage() {
           <div className="field">
             <label htmlFor="f-stock">Stok durumu</label>
             <select id="f-stock" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)}>
-              <option value="">Hepsi</option><option value="var">Stokta var</option><option value="yok">Tükendi</option><option value="bilinmiyor">Stok bilinmiyor</option>
+              <option value="">Hepsi</option><option value="var">Stokta var</option><option value="yok">Tükendi</option>{low > 0 && <option value="az">Az kalan (≤ {low})</option>}<option value="bilinmiyor">Stok bilinmiyor</option>
             </select>
           </div>
         )}
@@ -153,11 +162,21 @@ export default function CatalogPage() {
         {(stockFilter || Object.values(filters).some(Boolean)) && <button className="small" onClick={() => { setStockFilter(""); setFilters({}); }}>Süzgeçleri temizle</button>}
         <button className="small" disabled={shown.length === 0} onClick={exportCsv}>Listeyi CSV olarak indir</button>
       </div>
+      {picked.size > 0 && (
+        <div className="bulkbar" role="region" aria-label="Seçili ürünler">
+          <strong>{picked.size} ürün seçili</strong>
+          {state.has_price && <button onClick={() => setBulk("price")}>Fiyatı değiştir</button>}
+          {state.has_stock && <button onClick={() => setBulk("stock")}>Stoğu değiştir</button>}
+          <button onClick={() => setPicked(new Set())}>Seçimi temizle</button>
+        </div>
+      )}
       {shown.length === 0 ? <Empty title="Kayıt bulunamadı">{items.length ? "Süzgeçlere uyan ürün yok; süzgeçleri temizleyin." : query ? "Aramayı değiştirin." : "Katalog boş; CSV yükleyin."}</Empty> : (
         <>
           <Table>
             <thead>
               <tr>
+                <th className="check-col"><input type="checkbox" aria-label="Görünen ürünlerin hepsini seç" checked={shown.length > 0 && shown.every((i) => picked.has(i.code))}
+                  onChange={(e) => setPicked(e.target.checked ? new Set([...picked, ...shown.map((i) => i.code)]) : new Set([...picked].filter((c) => !shown.some((i) => i.code === c))))} /></th>
                 {head("code", "Kod")}
                 {specCols.map((c) => head(c.name, c.label, c.kind === "number"))}
                 {state.has_stock && head("stock", "Stok", true)}
@@ -168,10 +187,12 @@ export default function CatalogPage() {
             </thead>
             <tbody>
               {shown.slice(0, limit).map((i) => (
-                <tr key={i.code}>
-                  <td><strong>{i.code}</strong></td>
+                <tr key={i.code} className={picked.has(i.code) ? "picked" : undefined}>
+                  <td className="check-col"><input type="checkbox" aria-label={`${i.code} seç`} checked={picked.has(i.code)}
+                    onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(i.code); else n.delete(i.code); setPicked(n); }} /></td>
+                  <td><button className="linkbtn" onClick={() => setDetail(i.code)} aria-label={`${i.code} ayrıntısını aç`}><strong>{i.code}</strong></button></td>
                   {specCols.map((c) => <td key={c.name} className={c.kind === "number" ? "num" : undefined}>{fmtVal(i.values[c.name])}</td>)}
-                  {state.has_stock && <td className="num">{i.stock === null ? <span className="muted">—</span> : i.stock === 0 ? <span className="badge danger">tükendi</span> : i.stock.toLocaleString("tr-TR")}</td>}
+                  {state.has_stock && <td className="num">{i.stock === null ? <span className="muted">—</span> : i.stock === 0 ? <span className="badge danger">tükendi</span> : <>{isLow(i) && <span className="badge warn" style={{ marginRight: 8, verticalAlign: "middle" }}>az kaldı</span>}{i.stock.toLocaleString("tr-TR")}</>}</td>}
                   {state.has_price && <td className="num">{i.price ? money(i) : <span className="muted">—</span>}</td>}
                   <td>{i.updated ?? <span className="muted">—</span>}</td>
                   <td className="num"><Link href={`/katalog/duzenle?kod=${encodeURIComponent(i.code)}`} className="btn small">Düzenle</Link></td>
@@ -182,6 +203,26 @@ export default function CatalogPage() {
           {shown.length > limit && <p className="cattools"><button onClick={() => setLimit(limit + 100)}>Daha fazla göster ({shown.length - limit} ürün daha)</button></p>}
         </>
       )}
+
+      {state.has_stock && (
+        <form className="lowform" onSubmit={(e) => { e.preventDefault(); const n = Number(thresholdText || state.low_stock_threshold); if (!Number.isInteger(n) || n < 0) { setError("Eşik 0 ya da pozitif bir tam sayı olmalı."); return; }
+          void run(() => send("PUT", "/api/catalog/low-stock", { threshold: n }), n === 0 ? "Az stok uyarısı kapatıldı." : `Stoğu ${n} ve altında olan ürünler "az kaldı" olarak işaretlenecek.`); }}>
+          <div className="field">
+            <label htmlFor="low">Az stok uyarı eşiği (adet)</label>
+            <input id="low" inputMode="numeric" value={thresholdText} onChange={(e) => setThresholdText(e.target.value)} placeholder={String(state.low_stock_threshold)} />
+            <p className="help">Stoğu bu sayıya eşit ya da altında olan ürünler listede &quot;az kaldı&quot; diye işaretlenir. 0 yazarsanız uyarı kapanır. Yalnız panelde görünür; asistanın cevabını değiştirmez.</p>
+          </div>
+          <button type="submit" disabled={busy}>Kaydet</button>
+        </form>
+      )}
+
+      {bulk && <BulkEdit kind={bulk} items={items.filter((i) => picked.has(i.code))} onClose={() => setBulk(null)}
+        onDone={(msg) => { setBulk(null); setPicked(new Set()); setMessage(msg); window.scrollTo({ top: 0, behavior: "smooth" }); void load(); }} />}
+      {detail && (() => {
+        const it = items.find((i) => i.code === detail);
+        return it ? <Detail item={it} cols={specCols} low={isLow(it)} hasStock={state.has_stock} hasPrice={state.has_price} onClose={() => setDetail(null)}
+          onSaved={(msg) => { setMessage(msg); void load(); }} /> : null;
+      })()}
 
       <h2>Sürüm geçmişi</h2>
       <p className="help" style={{ marginTop: -4 }}>Her yükleme ve düzenleme yeni bir sürüm oluşturur. Bir hata yaptıysanız eski sürüme tek tıkla dönebilirsiniz.</p>
@@ -199,5 +240,43 @@ export default function CatalogPage() {
         </tbody>
       </Table>
     </>
+  );
+}
+
+function Detail({ item, cols, low, hasStock, hasPrice, onClose, onSaved }: {
+  item: CatalogItem; cols: CatalogColumn[]; low: boolean; hasStock: boolean; hasPrice: boolean; onClose: () => void; onSaved: (msg: string) => void;
+}) {
+  const [stock, setStock] = useState("");
+  const [price, setPrice] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    const body: Record<string, string> = {};
+    if (stock.trim()) body.stock = stock.trim();
+    if (price.trim()) body.price = price.trim();
+    if (!Object.keys(body).length) { setErr("Değiştirmek için stok veya fiyat yazın."); return; }
+    setBusy(true); setErr("");
+    try { await send("PUT", `/api/catalog/items/${encodeURIComponent(item.code)}`, body); onSaved(`${item.code} güncellendi. Yeni katalog sürümü oluştu.`); setStock(""); setPrice(""); }
+    catch { setErr("Kaydedilemedi. Fiyat ve stok sayı olmalı."); }
+    setBusy(false);
+  }
+  const dash = <span className="muted">—</span>;
+  return (
+    <SidePanel title={item.code} subtitle="Ürün ayrıntısı" onClose={onClose}>
+      <table style={{ border: 0 }}><tbody>
+        {cols.map((c) => <tr key={c.name}><td className="muted" style={{ padding: "6px 16px 6px 0" }}>{c.label}</td><td style={{ padding: "6px 0" }}>{item.values[c.name] ?? dash}</td></tr>)}
+        {hasStock && <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Stok</td><td style={{ padding: "6px 0" }}>
+          {item.stock === null ? dash : item.stock === 0 ? <span className="badge danger">tükendi</span> : <>{item.stock.toLocaleString("tr-TR")} {low && <span className="badge warn">az kaldı</span>}</>}</td></tr>}
+        {hasPrice && <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Birim fiyat</td><td style={{ padding: "6px 0" }}>
+          {item.price ? `${Number(item.price.amount).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${item.price.currency}${item.price.vat_status === "haric" ? " + KDV" : ""}` : dash}</td></tr>}
+        <tr><td className="muted" style={{ padding: "6px 16px 6px 0" }}>Son güncelleme</td><td style={{ padding: "6px 0" }}>{item.updated ?? dash}</td></tr>
+      </tbody></table>
+      <h3>Hızlı düzenle</h3>
+      {err && <Notice kind="error">{err}</Notice>}
+      {hasStock && <div className="field"><label htmlFor="d-stock">Yeni stok adedi</label><input id="d-stock" inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} placeholder={`şu an ${item.stock ?? "—"}`} /></div>}
+      {hasPrice && <div className="field"><label htmlFor="d-price">Yeni birim fiyat</label><input id="d-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={`şu an ${item.price?.amount ?? "—"}`} /></div>}
+      <div className="actions"><button className="primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button></div>
+      <p className="help">Boş bıraktığınız alan değişmez. Diğer özellikleri değiştirmek için CSV dosyasını güncelleyip yeniden yükleyin.</p>
+    </SidePanel>
   );
 }

@@ -186,3 +186,22 @@ def test_automotive_profile_loads_and_accepts_egea_part():
                                   actor="ali", now=T0, today=TODAY)
     assert warnings == [] and [i.code for i in car.search({"model": "Egea", "parca": "spoyler"})] == ["EGE-SPR-01"]
     assert [c["name"] for c in car.columns()][:4] == ["kod", "marka", "model", "parca"]
+
+
+def test_bulk_edit_is_one_version_and_changes_only_the_listed_items(m):
+    pairs = m.edit_items([("V-0210", None, "0,60"), ("V-0212", "0", None)], actor="ali", now=T0, today=TODAY, note="zam")
+    assert m.active_id == 2 and len(m.versions()) == 2 and m.versions()[0].note == "zam"
+    (o1, n1), (o2, n2) = pairs
+    assert str(n1.price.amount) == "0.6" or str(n1.price.amount) == "0.60"
+    assert o1.stock == n1.stock == 5000 and n2.stock == 0 and o2.stock == 1200
+    assert next(i for i in m.items() if i.code == "V-0310").stock == 8000  # listede olmayan değişmedi
+
+
+def test_bulk_edit_is_all_or_nothing(m):
+    with pytest.raises(CatalogUpdateError, match="YOK"):
+        m.edit_items([("V-0210", "1", None), ("YOK", "1", None)], actor="ali", now=T0, today=TODAY, note="x")
+    with pytest.raises(CatalogUpdateError):
+        m.edit_items([("V-0210", "1", None), ("V-0212", "abc", None)], actor="ali", now=T0, today=TODAY, note="x")
+    with pytest.raises(CatalogUpdateError, match="birden çok"):
+        m.edit_items([("V-0210", "1", None), ("V-0210", "2", None)], actor="ali", now=T0, today=TODAY, note="x")
+    assert m.active_id == 1 and next(i for i in m.items() if i.code == "V-0210").stock == 5000

@@ -210,30 +210,46 @@ class ManagedCatalog:
     def edit_item(self, code: str, *, stock: str | None, price: str | None, actor: str, now: datetime,
                   today: date) -> tuple[Item, Item]:
         """Bir kaydın stok ve/veya fiyatını değiştirir; sonuç yeni bir katalog sürümüdür. (eski, yeni) döner."""
+        pairs = self.edit_items([(code, stock, price)], actor=actor, now=now, today=today, note=f"{code} düzenlendi")
+        return pairs[0]
+
+    def edit_items(self, changes: list[tuple[str, str | None, str | None]], *, actor: str, now: datetime, today: date,
+                   note: str) -> list[tuple[Item, Item]]:
+        """Birden çok kaydın stok/fiyatını TEK katalog sürümünde değiştirir; biri geçersizse hiçbiri uygulanmaz.
+        `changes`: (kod, stok, fiyat). Her kayıt için (eski, yeni) döner."""
         profile = self.profile
-        if stock is not None and not profile.stock_field:
+        if not changes:
+            raise CatalogUpdateError("değişiklik listesi boş")
+        if len({c for c, _, _ in changes}) != len(changes):
+            raise CatalogUpdateError("aynı kod birden çok kez verilmiş")
+        if any(st is not None for _, st, _ in changes) and not profile.stock_field:
             raise CatalogUpdateError("bu profilde stok alanı yok")
-        if price is not None and not profile.price_field:
+        if any(pr is not None for _, _, pr in changes) and not profile.price_field:
             raise CatalogUpdateError("bu profilde fiyat alanı yok")
-        new_stock = self._plain_number(stock, "stok", max_decimals=3) if stock is not None else None
-        new_price = self._plain_number(price, "fiyat", max_decimals=4) if price is not None else None
 
         row = self.conn.execute("SELECT data FROM catalog_version WHERE id=?", (self.active_id,)).fetchone()
         text, delimiter = _decode_csv(bytes(row[0]))
         rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
         header = [normalize_header(h) for h in rows[0]]
         code_col = header.index(profile.code_field)
-        target = next((r for r in rows[1:] if len(r) == len(header) and r[code_col].strip() == code), None)
-        if target is None:
-            raise CatalogUpdateError("kayıt bulunamadı")
-        old = next(i for i in self.items() if i.code == code)
-
-        if new_stock is not None:
-            target[header.index(profile.stock_field)] = new_stock  # type: ignore[arg-type]
-        if new_price is not None:
-            target[header.index(profile.price_field)] = new_price  # type: ignore[arg-type]
-        if profile.updated_field:
-            target[header.index(profile.updated_field)] = today.isoformat()
+        by_code = {r[code_col].strip(): r for r in rows[1:] if len(r) == len(header)}
+        current = {i.code: i for i in self.items()}
+        olds: list[Item] = []
+        for code, stock, price in changes:
+            if stock is None and price is None:
+                raise CatalogUpdateError(f"{code}: stok veya fiyat verilmeli")
+            new_stock = self._plain_number(stock, "stok", max_decimals=3) if stock is not None else None
+            new_price = self._plain_number(price, "fiyat", max_decimals=4) if price is not None else None
+            target = by_code.get(code)
+            if target is None or code not in current:
+                raise CatalogUpdateError("kayıt bulunamadı" if len(changes) == 1 else f"{code}: kayıt bulunamadı")
+            olds.append(current[code])
+            if new_stock is not None:
+                target[header.index(profile.stock_field)] = new_stock  # type: ignore[arg-type]
+            if new_price is not None:
+                target[header.index(profile.price_field)] = new_price  # type: ignore[arg-type]
+            if profile.updated_field:
+                target[header.index(profile.updated_field)] = today.isoformat()
 
         out = io.StringIO()
         csv.writer(out, delimiter=delimiter, lineterminator="\n").writerows(rows)
@@ -242,10 +258,10 @@ class ManagedCatalog:
         if result.errors:
             raise CatalogUpdateError("değişiklik kataloğu geçersiz kılıyor: " + str(result.errors[0]))
         with transaction(self.conn) as c:
-            vid = self._insert_version(c, data, result, actor, f"{code} düzenlendi", epoch(now))
+            vid = self._insert_version(c, data, result, actor, note, epoch(now))
             c.execute("UPDATE catalog_state SET active_id=?", (vid,))
-        new = next(i for i in self.items() if i.code == code)
-        return old, new
+        after = {i.code: i for i in self.items()}
+        return [(old, after[old.code]) for old in olds]
 
     def add_item(self, values: dict[str, str], *, actor: str, now: datetime, today: date) -> tuple[Item, list[str]]:
         """Yeni bir kayıt ekler; sonuç yeni bir katalog sürümüdür. Değerler profildeki sütun adlarıyla gelir.

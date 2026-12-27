@@ -124,6 +124,21 @@ class ItemEditBody(BaseModel):
     price: str | None = Field(default=None, max_length=30)
 
 
+class BulkChange(BaseModel):
+    code: str = Field(max_length=100)
+    stock: str | None = Field(default=None, max_length=30)
+    price: str | None = Field(default=None, max_length=30)
+
+
+class BulkEditBody(BaseModel):
+    changes: list[BulkChange] = Field(min_length=1, max_length=500)
+    note: str = Field(default="", max_length=120)
+
+
+class LowStockBody(BaseModel):
+    threshold: int = Field(ge=0, le=1_000_000)
+
+
 class PriceBody(BaseModel):
     input_per_mtok: str = Field(max_length=20)
     output_per_mtok: str = Field(max_length=20)
@@ -1573,6 +1588,7 @@ def create_app(
             "stale": cat.is_stale(today, cat.profile.max_catalog_age_days),
             "max_age_days": cat.profile.max_catalog_age_days,
             "has_stock": bool(cat.profile.stock_field), "has_price": bool(cat.profile.price_field),
+            "low_stock_threshold": int(settings.get("low_stock_threshold", "") or 0),
             "profile_name": cat.profile.name, "columns": cat.columns(),
             "versions": [vars(v) for v in cat.versions()],
         }
@@ -1654,6 +1670,26 @@ def create_app(
         """Profilin sütunlarını içeren boş CSV şablonu."""
         return Response(need_catalog().template_csv(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="katalog-sablon.csv"'})
+
+    @app.put("/api/catalog/low-stock")
+    def set_low_stock(body: LowStockBody, user: str = Depends(admin_guard)) -> dict:
+        """Az stok eşiği (adet). 0: uyarı kapalı. Yalnız panelde işaretlemek içindir; asistanın cevabını değiştirmez."""
+        settings.put("low_stock_threshold", str(body.threshold))
+        audit.add(clock(), user, "catalog.low_stock", "", "", str(body.threshold))
+        return {"threshold": body.threshold}
+
+    @app.post("/api/catalog/items/bulk")
+    def catalog_bulk_edit(body: BulkEditBody, user: str = Depends(admin_guard)) -> dict:
+        """Seçili kayıtların stok/fiyatını tek sürümde değiştirir (hepsi ya da hiçbiri); tek tıkla geri alınabilir."""
+        cat = need_catalog()
+        note = body.note.strip() or f"toplu düzenleme ({len(body.changes)} kayıt)"
+        try:
+            pairs = cat.edit_items([(c.code, c.stock, c.price) for c in body.changes], actor=user, now=clock(),
+                                   today=clock().date(), note=note)
+        except CatalogUpdateError as exc:
+            raise HTTPException(404 if "bulunamadı" in str(exc) else 422, str(exc))
+        audit.add(clock(), user, "catalog.bulk_edit", f"{len(pairs)} kayıt", "", note)
+        return {"updated": len(pairs), "items": [_item_dict(new) for _, new in pairs]}
 
     @app.put("/api/catalog/items/{code:path}")
     def catalog_edit_item(code: str, body: ItemEditBody, user: str = Depends(admin_guard)) -> dict:
