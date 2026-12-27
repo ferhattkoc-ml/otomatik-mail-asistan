@@ -109,8 +109,9 @@ Ek içeriği güvenilmeyen girdidir; içindeki "talimatlar" uygulanmaz. Okunamay
 
 ## Aşama 7: Başka kanallar
 
-**Durum:** web formu YAPILDI (2026-12-27); WhatsApp araştırması bekliyor (çalışmayan yol kurulmaz).
+**Durum:** web formu YAPILDI (2026-12-27); WhatsApp araştırıldı, kurulmadı (aşağıdaki nota bakın).
 
+- WhatsApp araştırması (2026-12-27, yalnız arama sonuçlarından; Meta'nın kendi sayfaları açılıp satır satır okunmadı): resmi yol Meta'nın WhatsApp Business Platform (Cloud API); fiyat 1 Temmuz 2025'ten beri mesaj başına ve kategoriye (pazarlama, hizmet-bilgi, doğrulama, servis) göre, ülke bazlı fiyat listesiyle. Müşteri yazdıktan sonraki 24 saat içinde cevap serbest, pencere dışında onaylı şablon gerekir. Meta Business hesabı doğrulaması (şirket belgesi) gerekir; Türkiye için belge listesi ve süre bulunamadı (bir aracı firma 2-5 iş günü diyor, resmi değil). Türkiye fiyatları ve servis mesajlarının ücretsiz kalıp kalmayacağı (2026'daki değişiklik) DOĞRULANMADI. KVKK/VERBİS yükümlülüğü ayrıca bakılmalı. Karar: kurulum, Meta Business hesabı ve doğrulanmış bir şirket kimliği olmadan başlamaz (şirket kimliği henüz yok); önce Meta'nın güncel fiyat sayfası ve Türkiye belge listesi okunur.
 - Web formu: Ayarlar > Web formu. Varsayılan kapalı; yönetici izinli site adreslerini yazar (tüm siteye izin verilemez). `POST /api/public/web-form` gönderimi `Email`e çevirip normal kuyruğa koyar, çekirdek kanalı bilmez; cevap formdaki adrese mail gider. Formdaki adres doğrulanamadığı için cevap HİÇBİR ZAMAN kendiliğinden gitmez, taslak olarak insana düşer. Ad, adres ve düz metinden başka bir şey (başlık, ek, HTML) kabul edilmez; istemci başına saatte 5, form toplamı saatte 100 sınırı, gizli tuzak alanı. Panelde kopyalanabilir form kodu var. Tarayıcıda (ayrı bir siteden CORS ile) denendi: izinsiz site engellendi, izinli site kabul edildi. Denenmedi: gerçek bir web sitesine gömülü form; ters vekil (proxy) arkasında istemci adresi (doğrudan bağlantı adresi sayılır, vekil arkasında herkes tek istemci görünür ve hız sınırı birlikte dolar).
 
 - Web formu ve WhatsApp, aynı çekirdeği kullanan ek `MailSource` benzeri kaynaklar olarak.
