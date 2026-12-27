@@ -56,9 +56,15 @@ export class ApiError extends Error {
 }
 /** Geçici parolayla girilmiş: önce parola değiştirilmeli. */
 export class PasswordChangeRequired extends Error {}
-export type Me = { username: string; role: "admin" | "operator"; must_change: boolean; email: string; csrf_token: string };
-export type UserRow = { username: string; role: "admin" | "operator"; active: boolean; must_change: boolean; email: string };
+export type Level = "view" | "edit";
+export type Me = { username: string; role: "admin" | "operator" | "custom"; role_name: string; must_change: boolean; email: string; csrf_token: string; permissions: Record<string, Level> };
+export type UserRow = { username: string; role: "admin" | "operator" | "custom"; role_id: number | null; role_name: string; active: boolean; must_change: boolean; email: string };
 export const ROLE_LABEL: Record<string, string> = { admin: "Yönetici", operator: "Operatör" };
+/** Kullanıcının rolünün görünen adı: özel rolde yöneticinin verdiği ad. */
+export const roleLabel = (u: { role: string; role_name?: string }) => (u.role === "custom" ? u.role_name || "Özel rol" : ROLE_LABEL[u.role] ?? u.role);
+export type Area = { key: string; label: string; group: string; hint: string; sensitive: boolean };
+export type RoleInfo = { id: number | null; key?: string; name: string; description: string; builtin: boolean; permissions: Record<string, Level>; user_count: number };
+export type RolesView = { areas: Area[]; roles: RoleInfo[] };
 export class LockedByOther extends Error {
   constructor(public holder: string) { super(`${holder} düzenliyor`); }
 }

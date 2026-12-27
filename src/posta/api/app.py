@@ -54,6 +54,7 @@ from ..stock_layer import StockStore
 from ..store import SqliteConversationStore, SqliteRequestStore, conversation_to_dict
 from .audit import AuditLog
 from .claims import Claims, Locked
+from . import permissions
 from .auth import CODE_MINUTES, AdminAuth, AuthError, LockedOut, Principal, SetupError
 
 COOKIE = "posta_session"
@@ -175,6 +176,7 @@ class PasswordBody(BaseModel):
 class NewUserBody(BaseModel):
     username: str = Field(max_length=64)
     role: str = Field(default="operator", max_length=20)
+    role_id: int | None = Field(default=None, ge=1)  # özel rol verilirse `role` yok sayılır
     email: str = Field(default="", max_length=254)
 
 
@@ -188,9 +190,16 @@ class ResetBody(BaseModel):
     new: str = Field(max_length=256)
 
 
+class RoleBody(BaseModel):
+    name: str = Field(max_length=permissions.MAX_NAME)
+    description: str = Field(default="", max_length=permissions.MAX_DESCRIPTION)
+    permissions: dict[str, str] = Field(max_length=32)
+
+
 class UserUpdateBody(BaseModel):
     email: str | None = Field(default=None, max_length=254)
     role: str | None = Field(default=None, max_length=20)
+    role_id: int | None = Field(default=None, ge=1)
     active: bool | None = None
 
 
@@ -340,29 +349,56 @@ def create_app(
         if not header or not secrets.compare_digest(header, auth.csrf_token(token or "")):
             raise HTTPException(403, "CSRF belirteci eksik veya geçersiz")
 
-    def current_user(request: Request, token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
-        return _active_principal(token).username
+    def _authorize(p, request: Request, admin_endpoint: bool) -> None:
+        """Yönetici her şeyi yapar. Yerleşik operatör eski kuralla çalışır (yönetici uçları kapalı). Özel rol: alan izinleri."""
+        if p.is_admin:
+            return
+        if not p.custom:
+            if admin_endpoint:
+                raise HTTPException(403, "bu işlem için yönetici yetkisi gerekir")
+            return
+        if not permissions.allows(p.perms, request.url.path, request.method):
+            raise HTTPException(403, "bu işlem için rolünüzün yetkisi yok")
 
-    def csrf_guard(token: str | None = Cookie(default=None, alias=COOKIE),
+    def current_user(request: Request, token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
+        p = _active_principal(token)
+        _authorize(p, request, False)
+        return p.username
+
+    def csrf_guard(request: Request, token: str | None = Cookie(default=None, alias=COOKIE),
                    x_csrf_token: str | None = Header(default=None)) -> str:
         """Veri değiştiren uçlar: geçerli oturum + oturuma bağlı CSRF başlığı."""
         p = _active_principal(token)
+        _authorize(p, request, False)
         _csrf_ok(token, x_csrf_token)
         return p.username
 
-    def admin_read(token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
+    def admin_read(request: Request, token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
         p = _active_principal(token)
-        if not p.is_admin:
-            raise HTTPException(403, "bu işlem için yönetici yetkisi gerekir")
+        _authorize(p, request, True)
         return p.username
 
-    def admin_guard(token: str | None = Cookie(default=None, alias=COOKIE),
+    def admin_guard(request: Request, token: str | None = Cookie(default=None, alias=COOKIE),
                     x_csrf_token: str | None = Header(default=None)) -> str:
-        """Yalnız yönetici: kullanıcılar, ayarlar, katalog, fiyatlar."""
+        """Yönetici uçları: kullanıcılar, ayarlar, katalog, fiyatlar. Özel rol yalnız izin verilen alanlarda geçer."""
+        p = _active_principal(token)
+        _authorize(p, request, True)
+        _csrf_ok(token, x_csrf_token)
+        return p.username
+
+    def admin_only(token: str | None = Cookie(default=None, alias=COOKIE),
+                   x_csrf_token: str | None = Header(default=None)) -> str:
+        """Yalnız gerçek yönetici (özel rol bile geçemez): kullanıcı ve rol yönetimi."""
         p = _active_principal(token)
         if not p.is_admin:
             raise HTTPException(403, "bu işlem için yönetici yetkisi gerekir")
         _csrf_ok(token, x_csrf_token)
+        return p.username
+
+    def admin_only_read(token: str | None = Cookie(default=None, alias=COOKIE)) -> str:
+        p = _active_principal(token)
+        if not p.is_admin:
+            raise HTTPException(403, "bu işlem için yönetici yetkisi gerekir")
         return p.username
 
     # --- kimlik ---------------------------------------------------------
@@ -462,8 +498,10 @@ def create_app(
     @app.get("/api/me")
     def me(token: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, object]:
         p = _principal(token)
-        return {"username": p.username, "role": p.role, "must_change": p.must_change, "email": auth.email_of(p.username),
-                "csrf_token": auth.csrf_token(token or "")}
+        role = "custom" if p.custom else p.role
+        return {"username": p.username, "role": role, "role_name": p.role_name, "must_change": p.must_change,
+                "email": auth.email_of(p.username), "csrf_token": auth.csrf_token(token or ""),
+                "permissions": permissions.effective(p.role, p.role_id, p.perms)}
 
     @app.put("/api/me/password", status_code=204)
     def change_own_password(body: PasswordBody, token: str | None = Cookie(default=None, alias=COOKIE),
@@ -481,8 +519,8 @@ def create_app(
     # --- kullanıcı yönetimi (yalnız yönetici) -----------------------------------
 
     def _user_dict(u) -> dict[str, object]:
-        return {"username": u.username, "role": u.role, "active": u.active, "must_change": u.must_change,
-                "email": u.email}
+        return {"username": u.username, "role": "custom" if u.role_id is not None else u.role, "role_id": u.role_id,
+                "role_name": u.role_name, "active": u.active, "must_change": u.must_change, "email": u.email}
 
     def _users_guarded(fn):
         try:
@@ -491,16 +529,16 @@ def create_app(
             raise HTTPException(409 if "bulunamadı" not in str(exc) else 404, str(exc))
 
     @app.get("/api/users")
-    def list_users(_: str = Depends(admin_read)) -> list[dict]:
+    def list_users(_: str = Depends(admin_only_read)) -> list[dict]:
         return [_user_dict(u) for u in auth.list_users()]
 
     @app.post("/api/users", status_code=201)
-    def create_user(body: NewUserBody, user: str = Depends(admin_guard)) -> dict:
+    def create_user(body: NewUserBody, user: str = Depends(admin_only)) -> dict:
         """Adres verilmişse ve posta kutusu bağlıysa davet kodu o adrese gider; aksi halde geçici parola yalnız bu cevapta
         döner (bir daha gösterilemez)."""
-        temp = _users_guarded(lambda: auth.create_user(body.username, body.role, clock(), body.email))
+        temp = _users_guarded(lambda: auth.create_user(body.username, body.role, clock(), body.email, body.role_id))
         name = body.username.strip()
-        audit.add(clock(), user, "user.create", name, "", body.role)
+        audit.add(clock(), user, "user.create", name, "", f"rol #{body.role_id}" if body.role_id else body.role)
         if body.email.strip():
             issued = auth.issue_code(body.email, clock())
             if issued and _send_code(body.email.strip(), issued[0], invite=True, username=name):
@@ -510,13 +548,13 @@ def create_app(
                 "temporary_password": temp}
 
     @app.put("/api/users/{username}")
-    def update_user(username: str, body: UserUpdateBody, user: str = Depends(admin_guard)) -> list[dict]:
+    def update_user(username: str, body: UserUpdateBody, user: str = Depends(admin_only)) -> list[dict]:
         if body.email is not None:
             _users_guarded(lambda: auth.set_email(username, body.email))
             audit.add(clock(), user, "user.email", username, "", "ayarlandı" if body.email.strip() else "kaldırıldı")
-        if body.role is not None:
-            _users_guarded(lambda: auth.set_role(username, body.role))
-            audit.add(clock(), user, "user.role", username, "", body.role)
+        if body.role is not None or body.role_id is not None:
+            _users_guarded(lambda: auth.set_role(username, body.role or "operator", body.role_id))
+            audit.add(clock(), user, "user.role", username, "", f"rol #{body.role_id}" if body.role_id else body.role)
         if body.active is not None:
             if username.lower() == user.lower() and not body.active:
                 raise HTTPException(409, "kendi hesabınızı kapatamazsınız")
@@ -525,10 +563,49 @@ def create_app(
         return [_user_dict(u) for u in auth.list_users()]
 
     @app.post("/api/users/{username}/reset")
-    def reset_user_password(username: str, user: str = Depends(admin_guard)) -> dict:
+    def reset_user_password(username: str, user: str = Depends(admin_only)) -> dict:
         temp = _users_guarded(lambda: auth.reset_password(username))
         audit.add(clock(), user, "user.reset", username, "", "geçici parola verildi")
         return {"username": username, "temporary_password": temp}
+
+    # --- roller ve yetkiler (yalnız yönetici) -----------------------------------
+
+    @app.get("/api/roles")
+    def list_roles(_: str = Depends(admin_only_read)) -> dict:
+        users = auth.list_users()
+        admins = sum(1 for u in users if u.role == "admin")
+        ops = sum(1 for u in users if u.role == "operator" and u.role_id is None)
+        builtin = [
+            {"id": None, "key": "admin", "name": "Yönetici", "description": "Her şeyi yapar: ayarlar, kullanıcılar, katalog dahil.",
+             "builtin": True, "permissions": {k: "edit" for k in permissions.AREA_KEYS}, "user_count": admins},
+            {"id": None, "key": "operator", "name": "Operatör", "description": "Müşteri taleplerine, giden maillere ve müşterilere bakar; ayarlara giremez.",
+             "builtin": True, "permissions": dict(permissions.OPERATOR_PRESET), "user_count": ops},
+        ]
+        return {"areas": permissions.describe_areas(), "roles": builtin + [dict(r, builtin=False) for r in auth.list_roles()]}
+
+    def _roles_guarded(fn):
+        try:
+            return fn()
+        except SetupError as exc:
+            msg = str(exc)
+            raise HTTPException(404 if "böyle bir rol yok" in msg else 409, msg)
+
+    @app.post("/api/roles", status_code=201)
+    def create_role(body: RoleBody, user: str = Depends(admin_only)) -> dict:
+        rid = _roles_guarded(lambda: auth.create_role(body.name, body.description, body.permissions, clock()))
+        audit.add(clock(), user, "role.create", body.name.strip(), "", f"{len(body.permissions)} alan")
+        return {"id": rid}
+
+    @app.put("/api/roles/{role_id}")
+    def update_role(role_id: int, body: RoleBody, user: str = Depends(admin_only)) -> dict:
+        _roles_guarded(lambda: auth.update_role(role_id, body.name, body.description, body.permissions))
+        audit.add(clock(), user, "role.update", body.name.strip(), "", f"{len(body.permissions)} alan")
+        return {"id": role_id}
+
+    @app.delete("/api/roles/{role_id}", status_code=204)
+    def delete_role(role_id: int, user: str = Depends(admin_only)) -> None:
+        _roles_guarded(lambda: auth.delete_role(role_id))
+        audit.add(clock(), user, "role.delete", f"rol #{role_id}", "", "silindi")
 
     # --- okuma uçları -----------------------------------------------------
 

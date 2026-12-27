@@ -6,7 +6,7 @@ import { Empty, Loading, Notice, PageHead, Stat, Table } from "@/components/ui";
 import { api, Counts, Me, OutboxRow, RequestRow, Unauthorized } from "@/lib/api";
 import { loadSetup, Step } from "@/lib/setup";
 
-type Today = { counts: Counts; requests: RequestRow[]; drafts: OutboxRow[]; setup: Step[] | null };
+type Today = { counts: Counts; requests: RequestRow[]; drafts: OutboxRow[]; setup: Step[] | null; perms: Record<string, string> | null };
 
 export default function TodayPage() {
   const [data, setData] = useState<Today | null>(null);
@@ -15,13 +15,14 @@ export default function TodayPage() {
   useEffect(() => {
     (async () => {
       const me = await api<Me>("/api/me");
+      const can = (a: string) => me.role !== "custom" || !!me.permissions?.[a];  // özel rolde yalnız izinli veriler çekilir
       const [counts, requests, drafts, setup] = await Promise.all([
-        api<Counts>("/api/queue"),
-        api<RequestRow[]>("/api/requests?status=yeni"),
-        api<OutboxRow[]>("/api/outbox?kind=draft&status=pending"),
+        can("giden") ? api<Counts>("/api/queue") : Promise.resolve({ queued: 0, processing: 0, done: 0, failed: 0 } as Counts),
+        can("talepler") ? api<RequestRow[]>("/api/requests?status=yeni") : Promise.resolve([] as RequestRow[]),
+        can("giden") ? api<OutboxRow[]>("/api/outbox?kind=draft&status=pending") : Promise.resolve([] as OutboxRow[]),
         me.role === "admin" ? loadSetup().then((s) => s.steps).catch(() => null) : Promise.resolve(null),
       ]);
-      setData({ counts, requests, drafts, setup });
+      setData({ counts, requests, drafts, setup, perms: me.role === "custom" ? me.permissions : null });
     })().catch((e) => {
       if (e instanceof Unauthorized) window.location.href = "/login";
       else setError("Veriler alınamadı. Sunucu çalışıyor mu?");
@@ -31,7 +32,10 @@ export default function TodayPage() {
   if (error) return <Notice kind="error" title="Sayfa yüklenemedi">{error}</Notice>;
   if (!data) return <Loading />;
 
-  const { counts, requests, drafts, setup } = data;
+  const { counts, requests, drafts, setup, perms } = data;
+  if (perms && !perms.talepler && !perms.giden) {
+    return (<><PageHead title="Bugün" lead="Hoş geldiniz." /><Empty title="Soldaki menüden devam edin">Rolünüze tanımlı alanlar menüde görünür.</Empty></>);
+  }
   const left = setup?.filter((s) => !s.done).length ?? 0;
   const todo = requests.length + drafts.length + counts.failed;
   return (

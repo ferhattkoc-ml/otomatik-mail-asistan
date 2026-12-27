@@ -21,16 +21,19 @@ Kendi tablolarını kendi bağlantısında kurar; isterse iş verisiyle aynı do
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import secrets
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 from ..db import epoch
+from ..prefilter import _fold
+from . import permissions
 
 MIN_PASSWORD_CHARS = 12
 MAX_PASSWORD_CHARS = 256
@@ -77,6 +80,14 @@ CREATE TABLE IF NOT EXISTS auth_reset (
     tries      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS auth_reset_user ON auth_reset(user_id, created_at);
+CREATE TABLE IF NOT EXISTS auth_role (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    name_key    TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    permissions TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+);
 """
 
 ROLES = ("admin", "operator")
@@ -108,10 +119,18 @@ class Principal:
     username: str
     role: str
     must_change: bool
+    role_id: int | None = None          # özel rol (role='operator' ile saklanır; yerleşik operatörde None)
+    role_name: str = ""
+    perms: dict = field(default_factory=dict)  # özel rolün izinleri
 
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def custom(self) -> bool:
+        """Yöneticinin tanımladığı özel rol (izinler alan alan denetlenir)."""
+        return self.role_id is not None
 
 
 @dataclass(frozen=True)
@@ -122,6 +141,8 @@ class UserRow:
     must_change: bool
     created_at: int
     email: str = ""
+    role_id: int | None = None
+    role_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -132,6 +153,10 @@ class Session:
 
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def key_of(name: str) -> str:
+    return _fold(name)
 
 
 class AdminAuth:
@@ -146,6 +171,8 @@ class AdminAuth:
         if "email" not in ucols:
             self.conn.execute("ALTER TABLE auth_user ADD COLUMN email TEXT NOT NULL DEFAULT ''")
             self.conn.execute("ALTER TABLE auth_user ADD COLUMN email_key TEXT NOT NULL DEFAULT ''")
+        if "role_id" not in ucols:
+            self.conn.execute("ALTER TABLE auth_user ADD COLUMN role_id INTEGER")
         self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS auth_user_email ON auth_user(email_key) WHERE email_key!=''")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(auth_session)")}
         if "user_id" not in cols:
@@ -201,11 +228,14 @@ class AdminAuth:
     def _temp_password() -> str:
         return secrets.token_urlsafe(TEMP_PASSWORD_CHARS)[:TEMP_PASSWORD_CHARS]
 
-    def create_user(self, username: str, role: str, now: datetime, email: str = "") -> str:
+    def create_user(self, username: str, role: str, now: datetime, email: str = "", role_id: int | None = None) -> str:
         """Kullanıcı ekler; rastgele geçici parolayı döner (yalnız bir kez gösterilir, ilk girişte değiştirilir)."""
         username = self._check_username(username)
         if role not in ROLES:
             raise SetupError("rol admin veya operator olmalı")
+        if role_id is not None:
+            role = "operator"
+            self._role_row(role_id)
         if self.conn.execute("SELECT 1 FROM auth_user WHERE username_key=?", (username.lower(),)).fetchone():
             raise SetupError("bu kullanıcı adı zaten var")
         email = self._check_email(email) if email.strip() else ""
@@ -213,9 +243,9 @@ class AdminAuth:
             self._email_free(email)
         temp = self._temp_password()
         self.conn.execute(
-            "INSERT INTO auth_user(username, username_key, password_hash, role, must_change, created_at, email, email_key)"
-            " VALUES (?,?,?,?,1,?,?,?)",
-            (username, username.lower(), _HASHER.hash(temp), role, epoch(now), email, email.lower()))
+            "INSERT INTO auth_user(username, username_key, password_hash, role, must_change, created_at, email, email_key, role_id)"
+            " VALUES (?,?,?,?,1,?,?,?,?)",
+            (username, username.lower(), _HASHER.hash(temp), role, epoch(now), email, email.lower(), role_id))
         return temp
 
     def _email_free(self, email: str, except_id: int = 0) -> None:
@@ -249,8 +279,9 @@ class AdminAuth:
         return others == 0
 
     def list_users(self) -> list[UserRow]:
-        return [UserRow(r["username"], r["role"], bool(r["active"]), bool(r["must_change"]), r["created_at"], r["email"])
-                for r in self.conn.execute("SELECT * FROM auth_user ORDER BY id")]
+        return [UserRow(r["username"], r["role"], bool(r["active"]), bool(r["must_change"]), r["created_at"], r["email"],
+                        r["role_id"], r["role_name"] or "")
+                for r in self.conn.execute("SELECT u.*, r.name AS role_name FROM auth_user u LEFT JOIN auth_role r ON r.id=u.role_id ORDER BY u.id")]
 
     def usernames(self) -> list[str]:
         """Atanabilecek (etkin) kullanıcılar."""
@@ -264,13 +295,68 @@ class AdminAuth:
         if not active:
             self.conn.execute("DELETE FROM auth_session WHERE user_id=?", (row["id"],))
 
-    def set_role(self, username: str, role: str) -> None:
+    def set_role(self, username: str, role: str, role_id: int | None = None) -> None:
         if role not in ROLES:
             raise SetupError("rol admin veya operator olmalı")
+        if role_id is not None:
+            role = "operator"
+            self._role_row(role_id)
         row = self._user(username)
         if role != "admin" and self._would_leave_no_admin(row):
             raise SetupError("son etkin yöneticinin rolü düşürülemez")
-        self.conn.execute("UPDATE auth_user SET role=? WHERE id=?", (role, row["id"]))
+        self.conn.execute("UPDATE auth_user SET role=?, role_id=? WHERE id=?", (role, role_id if role != "admin" else None, row["id"]))
+
+    # --- özel roller ---------------------------------------------------------
+
+    def _role_row(self, role_id: int) -> sqlite3.Row:
+        row = self.conn.execute("SELECT * FROM auth_role WHERE id=?", (role_id,)).fetchone()
+        if row is None:
+            raise SetupError("böyle bir rol yok")
+        return row
+
+    @staticmethod
+    def _role_dict(r: sqlite3.Row, users: int) -> dict:
+        return {"id": r["id"], "name": r["name"], "description": r["description"],
+                "permissions": json.loads(r["permissions"]), "user_count": users, "created_at": r["created_at"]}
+
+    def list_roles(self) -> list[dict]:
+        counts = {r[0]: r[1] for r in self.conn.execute("SELECT role_id, COUNT(*) FROM auth_user WHERE role_id IS NOT NULL GROUP BY role_id")}
+        return [self._role_dict(r, counts.get(r["id"], 0)) for r in self.conn.execute("SELECT * FROM auth_role ORDER BY name_key")]
+
+    def _role_input(self, name: str, description: str, perms: object, except_id: int = 0) -> tuple[str, str, dict]:
+        try:
+            name = permissions.check_name(name)
+            clean = permissions.validate(perms)
+        except permissions.RoleError as exc:
+            raise SetupError(str(exc)) from None
+        description = " ".join(str(description).split())
+        if len(description) > permissions.MAX_DESCRIPTION:
+            raise SetupError(f"açıklama en fazla {permissions.MAX_DESCRIPTION} karakter olabilir")
+        key = _fold(name)
+        if key in ("yonetici", "operator", "admin") or self.conn.execute(
+                "SELECT 1 FROM auth_role WHERE name_key=? AND id!=?", (key, except_id)).fetchone():
+            raise SetupError("bu ada sahip bir rol zaten var")
+        return name, description, clean
+
+    def create_role(self, name: str, description: str, perms: object, now: datetime) -> int:
+        if self.conn.execute("SELECT COUNT(*) FROM auth_role").fetchone()[0] >= permissions.MAX_ROLES:
+            raise SetupError(f"en fazla {permissions.MAX_ROLES} rol tanımlanabilir")
+        name, description, clean = self._role_input(name, description, perms)
+        cur = self.conn.execute("INSERT INTO auth_role(name, name_key, description, permissions, created_at) VALUES (?,?,?,?,?)",
+                                (name, key_of(name), description, json.dumps(clean), epoch(now)))
+        return int(cur.lastrowid)
+
+    def update_role(self, role_id: int, name: str, description: str, perms: object) -> None:
+        self._role_row(role_id)
+        name, description, clean = self._role_input(name, description, perms, except_id=role_id)
+        self.conn.execute("UPDATE auth_role SET name=?, name_key=?, description=?, permissions=? WHERE id=?",
+                          (name, key_of(name), description, json.dumps(clean), role_id))
+
+    def delete_role(self, role_id: int) -> None:
+        self._role_row(role_id)
+        if self.conn.execute("SELECT 1 FROM auth_user WHERE role_id=?", (role_id,)).fetchone():
+            raise SetupError("bu role atanmış kullanıcılar var; önce onların rolünü değiştirin")
+        self.conn.execute("DELETE FROM auth_role WHERE id=?", (role_id,))
 
     def reset_password(self, username: str) -> str:
         """Yeni geçici parola üretir, kullanıcının oturumlarını kapatır, ilk girişte değiştirme zorunlu olur."""
@@ -399,9 +485,14 @@ class AdminAuth:
         if not token:
             return None
         row = self.conn.execute(
-            "SELECT u.id, u.username, u.role, u.must_change FROM auth_session s JOIN auth_user u ON u.id=s.user_id "
+            "SELECT u.id, u.username, u.role, u.must_change, u.role_id, r.name AS role_name, r.permissions AS perms "
+            "FROM auth_session s JOIN auth_user u ON u.id=s.user_id LEFT JOIN auth_role r ON r.id=u.role_id "
             "WHERE s.token_hash=? AND s.expires_at>? AND u.active=1", (_digest(token), epoch(now))).fetchone()
-        return Principal(row["id"], row["username"], row["role"], bool(row["must_change"])) if row else None
+        if not row:
+            return None
+        custom = row["role_id"] is not None and row["perms"] is not None  # silinmiş rol: izinsiz (yalnız açık uçlar)
+        return Principal(row["id"], row["username"], row["role"], bool(row["must_change"]), row["role_id"],
+                         row["role_name"] or "", json.loads(row["perms"]) if custom else {})
 
     def username_for(self, token: str | None, now: datetime) -> str | None:
         p = self.principal_for(token, now)

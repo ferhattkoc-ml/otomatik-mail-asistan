@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Loading, Notice, PageHead, Table } from "@/components/ui";
-import { api, ROLE_LABEL, send, Unauthorized, UserRow } from "@/lib/api";
+import { UsersTabs } from "@/components/UsersTabs";
+import { api, RolesView, send, Unauthorized, UserRow } from "@/lib/api";
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserRow[] | null>(null);
+  const [roles, setRoles] = useState<RolesView["roles"]>([]);
   const [me, setMe] = useState("");
   const [temp, setTemp] = useState<{ username: string; password: string } | null>(null);
   const [error, setError] = useState("");
@@ -14,7 +16,7 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<{ username: string; value: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { setUsers(await api<UserRow[]>("/api/users")); setMe((await api<{ username: string }>("/api/me")).username); }
+    try { setUsers(await api<UserRow[]>("/api/users")); setRoles((await api<RolesView>("/api/roles")).roles); setMe((await api<{ username: string }>("/api/me")).username); }
     catch (e) { if (e instanceof Unauthorized) window.location.href = "/login"; else setError("Kullanıcılar alınamadı."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -32,7 +34,8 @@ export default function UsersPage() {
   if (!users) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
   return (
     <>
-      <PageHead title="Kullanıcılar" lead="Panele girebilecek kişiler. Yönetici her şeyi yapar; operatör yalnız müşteri taleplerine ve giden maillere bakar, ayarlara giremez." />
+      <PageHead title="Kullanıcılar" lead="Panele girebilecek kişiler ve her birinin rolü. Hangi rolün nelere erişeceğini “Roller ve yetkiler” sekmesinde siz belirlersiniz." />
+      <UsersTabs />
       {error && <Notice kind="error">{error}</Notice>}
       {temp && (
         <Notice kind="warn" title={`${temp.username} için geçici parola (yalnız şimdi gösterilir)`}>
@@ -46,7 +49,7 @@ export default function UsersPage() {
         <tbody>
           {users.map((u) => (
             <tr key={u.username}>
-              <td><strong>{u.username}</strong>{u.username === me && <> <span className="badge accent">siz</span></>}</td>
+              <td><div className="userline"><span className="avatar" aria-hidden="true">{u.username.slice(0, 1).toUpperCase()}</span><div><strong>{u.username}</strong>{u.username === me && <> <span className="badge accent">siz</span></>}</div></div></td>
               <td>
                 {editing?.username === u.username ? (
                   <form className="actions" style={{ margin: 0 }} onSubmit={(e) => { e.preventDefault(); const v = editing.value.trim(); void run(async () => { await send("PUT", `/api/users/${encodeURIComponent(u.username)}`, { email: v }); setEditing(null); }, "E-posta kaydedilemedi. Adres geçerli olmalı ve başka hesapta kayıtlı olmamalı."); }}>
@@ -61,9 +64,14 @@ export default function UsersPage() {
                 )}
               </td>
               <td>
-                <select aria-label={`${u.username} rolü`} value={u.role} disabled={busy} style={{ minWidth: 150 }}
-                        onChange={(e) => run(() => send("PUT", `/api/users/${encodeURIComponent(u.username)}`, { role: e.target.value }), "Rol değiştirilemedi (son etkin yönetici düşürülemez).")}>
-                  <option value="admin">{ROLE_LABEL.admin}</option><option value="operator">{ROLE_LABEL.operator}</option>
+                <select aria-label={`${u.username} rolü`} value={u.role === "custom" ? `c${u.role_id}` : u.role} disabled={busy} style={{ minWidth: 170 }}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          const body = v.startsWith("c") ? { role_id: Number(v.slice(1)) } : { role: v };
+                          void run(() => send("PUT", `/api/users/${encodeURIComponent(u.username)}`, body), "Rol değiştirilemedi (son etkin yönetici düşürülemez).");
+                        }}>
+                  {roles.filter((r) => r.builtin).map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
+                  {roles.some((r) => !r.builtin) && <optgroup label="Özel roller">{roles.filter((r) => !r.builtin).map((r) => <option key={r.id} value={`c${r.id}`}>{r.name}</option>)}</optgroup>}
                 </select>
               </td>
               <td>{u.active ? <span className="badge ok">Etkin</span> : <span className="badge danger">Kapalı</span>}{u.must_change && <> <span className="badge warn">parolasını henüz değiştirmedi</span></>}</td>

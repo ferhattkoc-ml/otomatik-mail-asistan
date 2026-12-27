@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Notice, PageHead } from "@/components/ui";
-import { ROLE_LABEL, send } from "@/lib/api";
+import { api, RolesView, send } from "@/lib/api";
 
 export default function NewUser() {
   const [created, setCreated] = useState<{ username: string; password: string; email: string; invited: boolean } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [roles, setRoles] = useState<RolesView["roles"]>([]);
+  useEffect(() => { api<RolesView>("/api/roles").then((r) => setRoles(r.roles)).catch(() => {}); }, []);
 
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -16,7 +18,7 @@ export default function NewUser() {
     const f = new FormData(form);
     setBusy(true); setError("");
     try {
-      const r = await send<{ username: string; email: string; invited: boolean; temporary_password?: string }>("POST", "/api/users", { username: String(f.get("username")).trim(), role: f.get("role"), email: String(f.get("email") ?? "").trim() });
+      const r = await send<{ username: string; email: string; invited: boolean; temporary_password?: string }>("POST", "/api/users", { username: String(f.get("username")).trim(), ...(String(f.get("role")).startsWith("c") ? { role_id: Number(String(f.get("role")).slice(1)) } : { role: f.get("role") }), email: String(f.get("email") ?? "").trim() });
       setCreated({ username: r.username, password: r.temporary_password ?? "", email: r.email, invited: r.invited }); form.reset();
     } catch { setError("Kullanıcı eklenemedi. Ad 3-64 karakter olmalı, boşluk içermemeli ve daha önce kullanılmamış olmalı; e-posta adresi geçerli olmalı ve başka hesapta kayıtlı olmamalı."); }
     setBusy(false);
@@ -46,9 +48,10 @@ export default function NewUser() {
           <p className="help">Girişte kullanıcı adı yerine de geçer; parola kodu bu adrese gider.</p></div>
         <div className="field"><label htmlFor="role">Rolü</label>
           <select id="role" name="role" defaultValue="operator">
-            <option value="operator">{ROLE_LABEL.operator}: talep, giden mail, devralma</option>
-            <option value="admin">{ROLE_LABEL.admin}: ayar, katalog, kullanıcı, maliyet</option>
-          </select></div>
+            {roles.filter((r) => r.builtin).map((r) => <option key={r.key} value={r.key}>{r.name} — {r.description}</option>)}
+            {roles.some((r) => !r.builtin) && <optgroup label="Özel roller">{roles.filter((r) => !r.builtin).map((r) => <option key={r.id} value={`c${r.id}`}>{r.name}{r.description ? ` — ${r.description}` : ""}</option>)}</optgroup>}
+          </select>
+          <p className="help">Yeni bir rol gerekiyorsa <Link href="/kullanicilar/roller">Roller ve yetkiler</Link> sayfasından oluşturabilirsiniz.</p></div>
         <div className="actions" style={{ marginTop: 0 }}><button className="primary" type="submit" disabled={busy}>Ekle</button></div>
       </form>
     </>

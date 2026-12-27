@@ -490,3 +490,32 @@ tr.picked td { background: var(--accent-soft); }
 .topic-body { padding: 0 16px 16px; }
 .topic-foot { display: flex; justify-content: space-between; align-items: center; margin-top: var(--space-2); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Kullanıcılar ve roller */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 0 0 var(--space-5); }
+.tabs a { padding: 10px 16px; color: var(--text-muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+.rolegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+.rolecard { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4) var(--space-5); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.rolecard header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.rolecard h3 { margin: 0; }
+.rolecard footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.chip.static { cursor: default; font-size: 13px; padding: 4px 10px; background: var(--surface-2, var(--bg)); color: var(--text); border: 1px solid var(--border); }
+.chip.static.edit { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.permhead { display: flex; align-items: center; justify-content: space-between; margin: var(--space-4) 0 var(--space-2); }
+.permgroup h4 { margin: var(--space-4) 0 var(--space-2); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.permrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px 0; border-bottom: 1px solid var(--border); }
+.permtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.permtext .badge { margin-left: 8px; }
+.seg { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.seg label { margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text-muted); background: var(--surface); border-right: 1px solid var(--border); position: relative; }
+.seg label:last-child { border-right: 0; }
+.seg label.on { background: var(--accent); color: var(--accent-text); }
+.seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.seg label:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.userline { display: flex; align-items: center; gap: 10px; }
+.avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.sidepanel .savebar { background: var(--surface); border-top: 1px solid var(--border); margin: var(--space-4) calc(var(--space-5) * -1) 0; padding: var(--space-3) var(--space-5); bottom: calc(var(--space-6) * -1); z-index: 2; }
+.seg label.on.none { background: var(--surface-2, var(--bg)); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+@media (max-width: 560px) { .permrow { flex-direction: column; align-items: stretch; } .seg { align-self: flex-start; } }

@@ -135,7 +135,7 @@ def test_auth_tables_separate_from_business_schema():
     biz = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     AdminAuth(conn)
     after = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {t for t in after - biz} == {"auth_user", "auth_session", "auth_failure", "auth_reset"}
+    assert {t for t in after - biz} == {"auth_user", "auth_session", "auth_failure", "auth_reset", "auth_role"}
 
 
 # --- okuma uçları ----------------------------------------------------------
@@ -1001,3 +1001,113 @@ def test_outbox_rows_carry_the_incoming_mail_they_answer(env):
     assert rows["ali@musteri.com"]["incoming"]["text"] == "10 mm vida fiyatı nedir?"
     assert rows["ali@musteri.com"]["incoming"]["sender"] == "ali@musteri.com"
     assert rows["b@x.com"]["incoming"] is None
+
+
+# --- özel roller ve alan yetkileri --------------------------------------------------------------
+
+
+def _role(client, name="Satış", perms=None, description=""):
+    perms = perms if perms is not None else {"talepler": "view", "katalog": "edit"}
+    return client.post("/api/roles", json={"name": name, "description": description, "permissions": perms}, headers=_csrf(client))
+
+
+def _login_custom(client, role_id, name="can"):
+    r = client.post("/api/users", json={"username": name, "role_id": role_id}, headers=_csrf(client))
+    assert r.status_code == 201, r.text
+    temp = r.json()["temporary_password"]
+    cu = TestClient(client.app)
+    cu.post("/api/login", json={"username": name, "password": temp})
+    me = cu.get("/api/me").json()
+    h = {"X-CSRF-Token": me["csrf_token"], "X-Client-Id": "t"}
+    cu.put("/api/me/password", json={"current": temp, "new": "yepyeni-parola-12"}, headers=h)
+    return cu, {"X-CSRF-Token": cu.get("/api/me").json()["csrf_token"], "X-Client-Id": "t"}
+
+
+def test_role_validation_and_listing(env):
+    _, _, client = env
+    login(client)
+    assert _role(client).status_code == 201
+    assert _role(client).status_code == 409                          # aynı ad
+    assert _role(client, name="YÖNETİCİ").status_code == 409         # yerleşik ad
+    assert _role(client, name="Boş", perms={}).status_code == 409    # izin yok
+    assert _role(client, name="Hatalı", perms={"yok_alan": "edit"}).status_code == 409
+    assert _role(client, name="Hatalı2", perms={"katalog": "sil"}).status_code == 409
+    assert _role(client, name="x", perms={"katalog": "view"}).status_code == 409  # ad çok kısa
+    body = client.get("/api/roles").json()
+    assert {r["name"] for r in body["roles"]} == {"Yönetici", "Operatör", "Satış"}
+    assert "kullanicilar" not in {a["key"] for a in body["areas"]}   # kullanıcı yönetimi devredilemez
+
+
+def test_custom_role_gets_only_its_areas(env):
+    conn, _, client = env
+    login(client)
+    rid = _role(client, perms={"talepler": "view", "katalog": "edit"}).json()["id"]
+    cu, h = _login_custom(client, rid)
+    me = cu.get("/api/me").json()
+    assert me["role"] == "custom" and me["role_name"] == "Satış" and me["permissions"] == {"talepler": "view", "katalog": "edit"}
+    assert cu.get("/api/requests").status_code == 200                       # görüntüle
+    _save_request(conn)
+    assert cu.put("/api/requests/<k1@x>/status", json={"status": "arandi"}, headers=h).status_code == 403  # düzenleme yok
+    assert cu.get("/api/outbox").status_code == 403                         # alan verilmemiş
+    assert cu.get("/api/settings").status_code == 403
+    assert cu.get("/api/notifications").status_code == 200                  # açık uç
+    assert cu.get("/api/catalog").status_code != 403                        # katalog alanı geçer (katalog yoksa 404 gelebilir)
+    assert cu.put("/api/catalog/maintenance", json={"on": True}, headers=h).status_code != 403
+
+
+def test_custom_role_can_never_manage_users_or_roles(env):
+    _, _, client = env
+    login(client)
+    all_edit = {a["key"]: "edit" for a in client.get("/api/roles").json()["areas"]}
+    rid = _role(client, name="Tam yetkili", perms=all_edit).json()["id"]
+    cu, h = _login_custom(client, rid)
+    assert cu.get("/api/users").status_code == 403
+    assert cu.post("/api/users", json={"username": "x1y", "role": "admin"}, headers=h).status_code == 403
+    assert cu.get("/api/roles").status_code == 403
+    assert cu.post("/api/roles", json={"name": "Yeni", "permissions": {"katalog": "edit"}}, headers=h).status_code == 403
+    assert cu.put("/api/users/can", json={"role": "admin"}, headers=h).status_code == 403
+    assert cu.get("/api/settings").status_code == 200                      # kendi alanı
+
+
+def test_role_change_applies_to_open_session_and_delete_rules(env):
+    _, _, client = env
+    login(client)
+    rid = _role(client, perms={"talepler": "view"}).json()["id"]
+    cu, _ = _login_custom(client, rid)
+    assert cu.get("/api/requests").status_code == 200 and cu.get("/api/outbox").status_code == 403
+    r = client.put(f"/api/roles/{rid}", json={"name": "Satış", "description": "", "permissions": {"giden": "view"}}, headers=_csrf(client))
+    assert r.status_code == 200
+    assert cu.get("/api/requests").status_code == 403 and cu.get("/api/outbox").status_code == 200  # oturum açıkken geçerli
+    assert client.delete(f"/api/roles/{rid}", headers=_csrf(client)).status_code == 409               # kullanıcı var
+    assert client.put("/api/users/can", json={"role": "operator"}, headers=_csrf(client)).status_code == 200
+    assert client.delete(f"/api/roles/{rid}", headers=_csrf(client)).status_code == 204
+    assert client.delete(f"/api/roles/{rid}", headers=_csrf(client)).status_code == 404
+
+
+def test_builtin_operator_keeps_old_behaviour(env):
+    _, _, client = env
+    login(client)
+    temp = _new_operator(client)
+    op = TestClient(client.app)
+    op.post("/api/login", json={"username": "ayse", "password": temp})
+    me = op.get("/api/me").json()
+    op.put("/api/me/password", json={"current": temp, "new": "yepyeni-parola-12"}, headers={"X-CSRF-Token": me["csrf_token"]})
+    me = op.get("/api/me").json()
+    assert me["role"] == "operator" and me["permissions"]["talepler"] == "edit" and "katalog" not in me["permissions"]
+    assert op.get("/api/requests").status_code == 200
+    assert op.put("/api/catalog/maintenance", json={"on": True}, headers={"X-CSRF-Token": me["csrf_token"]}).status_code == 403
+    assert op.get("/api/users").status_code == 403
+
+
+def test_old_database_without_role_column_is_migrated():
+    import sqlite3
+    from posta.api.auth import AdminAuth
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE auth_user (id INTEGER PRIMARY KEY, username TEXT NOT NULL, username_key TEXT NOT NULL UNIQUE,"
+                 " password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','operator')), active INTEGER NOT NULL DEFAULT 1,"
+                 " must_change INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, email TEXT NOT NULL DEFAULT '', email_key TEXT NOT NULL DEFAULT '')")
+    conn.execute("INSERT INTO auth_user(username, username_key, password_hash, role, created_at) VALUES ('eski','eski','x','admin',1)")
+    auth = AdminAuth(conn)
+    assert [(u.username, u.role, u.role_id) for u in auth.list_users()] == [("eski", "admin", None)]
