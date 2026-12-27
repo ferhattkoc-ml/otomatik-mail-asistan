@@ -138,15 +138,26 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
               </Link>
             )}
             <div className="usercard">
-              <span className="avatar" aria-hidden="true">{me.username.slice(0, 1)}</span>
-              <span className="who"><strong>{me.username}</strong><span>{ROLE_LABEL[me.role]}</span></span>
-              <button className="icon" onClick={toggleTheme} aria-pressed={dark} aria-label={dark ? "Açık temaya geç" : "Koyu temaya geç"} title={dark ? "Açık tema" : "Koyu tema"}>
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {dark ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></> : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
-                </svg>
-              </button>
+              <div className="uc-top">
+                <span className="avatar" aria-hidden="true">{me.username.slice(0, 1)}</span>
+                <span className="who"><strong>{me.username}</strong><span>{ROLE_LABEL[me.role]}</span></span>
+                <button className="icon" onClick={toggleTheme} aria-pressed={dark} aria-label={dark ? "Açık temaya geç" : "Koyu temaya geç"} title={dark ? "Açık tema" : "Koyu tema"}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {dark ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></> : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
+                  </svg>
+                </button>
+              </div>
+              <div className="uc-actions">
+                <Link href="/parola">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="3.5" /><path d="M10.5 12.5 19 4M16 7l2.5 2.5" /></svg>
+                  Parola
+                </Link>
+                <button type="button" onClick={logout}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" /></svg>
+                  Çıkış
+                </button>
+              </div>
             </div>
-            <div className="userlinks"><Link href="/parola">Parolamı değiştir</Link><button type="button" className="linkbtn" onClick={logout}>Çıkış yap</button></div>
           </div>
         </div>
       </aside>
