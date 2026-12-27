@@ -24,6 +24,7 @@ export default function CompanyInfo() {
   const [busy, setBusy] = useState(false);
   const [learn, setLearn] = useState<Learn | null>(null);
   const [newQ, setNewQ] = useState("");
+  const [adding, setAdding] = useState(false);
   const [focusIdx, setFocusIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export default function CompanyInfo() {
   function addTopic(question: string) {
     setMessage("");
     setTopics((cur) => { setFocusIdx(cur.length); return [...cur, { id: "", question, answer: "", custom: true, hint: "" }]; });
-    setNewQ("");
+    setNewQ(""); setAdding(false);
   }
   const card = (t: Topic, i: number) => (
     <div className="card" key={t.id || `new-${i}`} style={{ maxWidth: 720 }}>
@@ -93,21 +94,16 @@ export default function CompanyInfo() {
           </p>}
         </Notice>
       )}
-      <p className="hint">{answered} / {topics.length} soru cevaplı. Asistan cevabı kendi yazmaz, yalnız hangi sorunun sorulduğunu seçer; bu yüzden ne yazarsanız o gider. Fiyat, indirim ya da söz niteliğinde bir şey yazmayın.</p>
-
-      <h2>Hazır sorular</h2>
-      {topics.map((t, i) => t.custom ? null : card(t, i))}
-
-      <h2>Kendi sorularınız <span className="badge">isteğe bağlı</span></h2>
-      <p className="help" style={{ marginTop: -4, maxWidth: 720 }}>Müşterilerinizin sık sorduğu ama yukarıda olmayan bir konu varsa kendi sorunuzu ve cevabınızı ekleyin (ör. numune, minimum sipariş, garanti). Ekleme zorunlu değildir; eklemezseniz asistan yalnız hazır sorularla çalışır.</p>
-      {topics.map((t, i) => t.custom ? card(t, i) : null)}
-      {topics.some((t) => t.custom) || <p className="muted" style={{ margin: "0 0 12px" }}>Henüz kendi sorunuz yok.</p>}
-
-      <div className="card" style={{ maxWidth: 720 }}>
+      <div className="actions" style={{ marginTop: 0 }}>
+        <button type="button" className="primary" aria-expanded={adding} onClick={() => setAdding(!adding)} disabled={topics.length >= 30}>{adding ? "Eklemeyi kapat" : "+ Soru ekle"}</button>
+        {topics.length >= 30 && <span className="help" style={{ margin: 0 }}>En fazla 30 soru eklenebilir.</span>}
+      </div>
+      {adding && (
+      <div className="card" style={{ maxWidth: 720, marginBottom: 20 }}>
         <form onSubmit={(e) => { e.preventDefault(); if (newQ.trim()) addTopic(newQ.trim()); }} style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div className="field" style={{ flex: "1 1 280px", margin: 0 }}>
             <label htmlFor="newq">Yeni soru</label>
-            <input id="newq" value={newQ} maxLength={view.max_question} onChange={(e) => setNewQ(e.target.value)} placeholder="Müşterinin soracağı gibi yazın, ör. Numune veriyor musunuz?" disabled={topics.length >= 30} />
+            <input id="newq" autoFocus value={newQ} maxLength={view.max_question} onChange={(e) => setNewQ(e.target.value)} placeholder="Müşterinin soracağı gibi yazın, ör. Numune veriyor musunuz?" disabled={topics.length >= 30} />
           </div>
           <button type="submit" disabled={!newQ.trim() || topics.length >= 30}>Soruyu ekle</button>
         </form>
@@ -119,6 +115,17 @@ export default function CompanyInfo() {
         )}
         {topics.length >= 30 && <p className="help">En fazla 30 soru eklenebilir.</p>}
       </div>
+
+      )}
+      <p className="hint">{answered} / {topics.length} soru cevaplı. Asistan cevabı kendi yazmaz, yalnız hangi sorunun sorulduğunu seçer; bu yüzden ne yazarsanız o gider. Fiyat, indirim ya da söz niteliğinde bir şey yazmayın.</p>
+
+      <h2>Hazır sorular</h2>
+      {topics.map((t, i) => t.custom ? null : card(t, i))}
+
+      <h2 id="kendi">Kendi sorularınız <span className="badge">isteğe bağlı</span></h2>
+      <p className="help" style={{ marginTop: -4, maxWidth: 720 }}>Müşterilerinizin sık sorduğu ama yukarıda olmayan bir konu varsa kendi sorunuzu ve cevabınızı ekleyin (ör. numune, minimum sipariş, garanti). Ekleme zorunlu değildir; eklemezseniz asistan yalnız hazır sorularla çalışır.</p>
+      {topics.map((t, i) => t.custom ? card(t, i) : null)}
+      {topics.some((t) => t.custom) || <p className="muted" style={{ margin: "0 0 12px" }}>Henüz kendi sorunuz yok. Yukarıdaki &quot;+ Soru ekle&quot; düğmesiyle ekleyebilirsiniz.</p>}
 
       <div className="actions savebar">
         <button type="button" className="primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
