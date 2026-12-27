@@ -40,9 +40,9 @@ export function Field({ id, label, help, children }: { id: string; label: string
   );
 }
 
-export function Stat({ label, value, hint, alert, href }: { label: string; value: ReactNode; hint?: string; alert?: boolean; href?: string }) {
+export function Stat({ label, value, hint, alert, tone, href }: { label: string; value: ReactNode; hint?: string; alert?: boolean; tone?: "accent"; href?: string }) {
   const body = (<><div className="label">{label}</div><div className="value">{value}</div>{hint && <div className="hint">{hint}</div>}</>);
-  return href ? <Link href={href} className={`card${alert ? " alert" : ""}`}>{body}</Link> : <div className={`card${alert ? " alert" : ""}`}>{body}</div>;
+  return href ? <Link href={href} className={`card${alert ? " alert" : tone ? ` ${tone}` : ""}`}>{body}</Link> : <div className={`card${alert ? " alert" : tone ? ` ${tone}` : ""}`}>{body}</div>;
 }
 
 export function Table({ children }: { children: ReactNode }) {

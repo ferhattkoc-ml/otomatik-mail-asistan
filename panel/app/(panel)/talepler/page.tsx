@@ -44,9 +44,9 @@ export default function RequestsPage() {
                 <td><button className="rowlink" onClick={() => setOpen(r)}>{r.contact.name || r.contact.email || "Adsız müşteri"}</button>
                   {r.contact.name && <div className="hint">{r.contact.email}</div>}</td>
                 <td className="num">{r.lines.length}{r.notes.length > 0 && <> <span className="badge warn">inceleme</span></>}</td>
-                <td className="num">{r.grand_total ?? r.lines[0]?.total ?? "-"}</td>
+                <td className="num">{r.grand_total ?? r.lines[0]?.total ?? <span className="hint">—</span>}</td>
                 <td><span className={`badge ${TONE[r.status] ?? ""}`}>{STATUS_LABEL[r.status] ?? r.status}</span>{r.owner && r.owner !== "asistan" && <> <span className="badge">ekipte</span></>}</td>
-                <td>{r.assignee || <span className="hint">atanmamış</span>}</td>
+                <td>{r.assignee || <span className="hint">—</span>}</td>
                 <td>{r.created}</td>
               </tr>
             ))}

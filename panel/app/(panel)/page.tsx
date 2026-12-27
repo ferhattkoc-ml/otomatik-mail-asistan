@@ -45,8 +45,8 @@ export default function TodayPage() {
       )}
 
       <section className="cards" aria-label="Özet">
-        <Stat label="Yeni müşteri talebi" value={requests.length} hint="henüz ele alınmadı" href="/talepler" alert={requests.length > 0} />
-        <Stat label="Onayınızı bekleyen cevap" value={drafts.length} hint="gönderilmeden önce sizin kararınız" href="/kuyruk" alert={drafts.length > 0} />
+        <Stat label="Yeni müşteri talebi" value={requests.length} hint="henüz ele alınmadı" href="/talepler" tone={requests.length > 0 ? "accent" : undefined} />
+        <Stat label="Onayınızı bekleyen cevap" value={drafts.length} hint="gönderilmeden önce sizin kararınız" href="/kuyruk" tone={drafts.length > 0 ? "accent" : undefined} />
         <Stat label="Gönderilemeyen cevap" value={counts.failed} hint="tekrar denemek gerekebilir" href="/kuyruk" alert={counts.failed > 0} />
         <Stat label="Bugüne kadar işlenen mail" value={counts.done} hint={counts.queued ? `${counts.queued} tanesi sırada` : "sırada bekleyen yok"} href="/istatistik" />
       </section>
@@ -64,7 +64,7 @@ export default function TodayPage() {
               <tr key={r.key}>
                 <td><Link href={`/talepler/ayrinti?key=${encodeURIComponent(r.key)}`}>{r.contact.name || r.contact.email || "Adsız müşteri"}</Link></td>
                 <td>{r.lines.length} ürün{r.notes.length > 0 && <> <span className="badge warn">inceleme gerekli</span></>}</td>
-                <td>{r.grand_total ?? r.lines[0]?.total ?? "-"}</td>
+                <td>{r.grand_total ?? r.lines[0]?.total ?? <span className="hint">—</span>}</td>
                 <td>{r.created}</td>
               </tr>
             ))}

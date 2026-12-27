@@ -39,6 +39,19 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   const [health, setHealth] = useState<Health | null>(null);
   const [open, setOpen] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    const t = document.documentElement.getAttribute("data-theme");
+    setDark(t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches));
+  }, []);
+
+  function toggleTheme() {
+    const next = dark ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("posta-tema", next); } catch { /* saklanamadı */ }
+    setDark(!dark);
+  }
 
   useEffect(() => { setOpen(false); }, [path]);
 
@@ -124,19 +137,20 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                 Otomatik gönderim: {auto ? "açık" : "KAPALI"}
               </Link>
             )}
+            <div className="usercard">
+              <span className="avatar" aria-hidden="true">{me.username.slice(0, 1)}</span>
+              <span className="who"><strong>{me.username}</strong><span>{ROLE_LABEL[me.role]}</span></span>
+              <button className="icon" onClick={toggleTheme} aria-pressed={dark} aria-label={dark ? "Açık temaya geç" : "Koyu temaya geç"} title={dark ? "Açık tema" : "Koyu tema"}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {dark ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></> : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
+                </svg>
+              </button>
+            </div>
+            <div className="userlinks"><Link href="/parola">Parolamı değiştir</Link><button type="button" className="linkbtn" onClick={logout}>Çıkış yap</button></div>
           </div>
         </div>
       </aside>
       <main className="main">
-        <div className="topbar">
-          <div className="userchip">
-            <span className="avatar" aria-hidden="true">{me.username.slice(0, 1)}</span>
-            <span className="who"><strong>{me.username}</strong><span>{ROLE_LABEL[me.role]}</span></span>
-            <span className="sep" aria-hidden="true" />
-            <Link href="/parola" className="btn small">Parolamı değiştir</Link>
-            <button className="small" onClick={logout}>Çıkış yap</button>
-          </div>
-        </div>
         {adminOnly && !isAdmin ? <div className="notice warn" role="alert">Bu sayfa için yönetici yetkisi gerekir.</div> : children}
       </main>
     </div>
