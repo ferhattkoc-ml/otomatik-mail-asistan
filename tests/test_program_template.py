@@ -106,8 +106,8 @@ def _create_tables(sql_path: Path) -> list[dict]:
     """Sahte veritabanının CREATE TABLE ifadelerinden şema çıkarır: şablonlar uydurma ad içermesin."""
     tables = []
     for schema, name, body in re.findall(r"CREATE TABLE (?:(dbo)\.)?(\w+) \((.*?)\n\)[^;]*;", sql_path.read_text(encoding="utf-8"), re.S):
-        cols = [m.group(1) for line in body.split("\n") for m in [re.match(r"\s*(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|NVARCHAR|DECIMAL|BIT)", line)] if m]
-        cols += re.findall(r",\s+(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|NVARCHAR|DECIMAL|BIT)", body)
+        cols = [m.group(1) for line in body.split("\n") for m in [re.match(r"\s*(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|NVARCHAR|DECIMAL|BIT|INTEGER|INT)", line)] if m]
+        cols += re.findall(r",\s+(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|NVARCHAR|DECIMAL|BIT|INTEGER|INT)", body)
         tables.append({"key": name, "schema": schema or "public", "table": name, "columns": [{"name": c, "type": "x"} for c in dict.fromkeys(cols)]})
     return tables
 
@@ -115,7 +115,7 @@ def _create_tables(sql_path: Path) -> list[dict]:
 @pytest.mark.parametrize("file, sql", [("ornek_depo.yaml", "sahte_stok_postgres"), ("ornek_depo_mysql.yaml", "sahte_stok_mysql"), ("ornek_depo_mssql.yaml", "sahte_stok_mssql")])
 def test_depodaki_ornek_sablonlar_sahte_veritabaniyla_uyumlu(file, sql):
     tables = _create_tables(ROOT / "scripts" / sql / "init" / "01-veri.sql")
-    assert {t["table"] for t in tables} == {"urun", "depo_stok"}
+    assert {"urun", "depo_stok", "erp_kart", "erp_fiyat", "erp_bakiye"} <= {t["table"] for t in tables}
     template = load_template(DIR / file)
     out = apply_template(template, tables, CATALOG)
     assert out["missing"] == [] and out["suggest"]["products"] and out["suggest"]["stock"]
@@ -128,3 +128,62 @@ def test_depodaki_tum_sablonlar_gecerli_ve_durumu_durust():
     for path in files:
         t = load_template(path)
         assert t.verification, path.name
+
+
+# --- birleştirmeli şablonlar ---------------------------------------------------------------------
+
+def _joined_raw(**over):
+    raw = _raw(
+        urunler={"tablo": "kart", "birlestir": [{"ad": "fiyat", "tablo": "fiyat", "ana": "id", "onun": "kart_id"}],
+                 "sutunlar": {"kod": "kod", "tur": "grup", "birim_fiyat": "fiyat.tutar"}},
+        stok={"tablo": "bakiye", "birlestir": [{"ad": "kart", "tablo": "kart", "ana": "kart_id", "onun": "id", "ic": True}], "kod": "kart.kod", "miktar": "mevcut", "rezerve": "rezerve"},
+    )
+    raw.update(over)
+    return raw
+
+
+def _joined_tables():
+    def table(name, *cols):
+        return {"key": name, "schema": "public", "table": name, "columns": [{"name": c, "type": "x"} for c in cols]}
+    return [table("kart", "id", "kod", "grup"), table("fiyat", "kart_id", "tutar"), table("bakiye", "kart_id", "mevcut", "rezerve")]
+
+
+def test_birlestirmeli_sablon_hazir_sorgu_uretir():
+    out = apply_template(parse_template(_joined_raw(), "deneme"), _joined_tables(), CATALOG)
+    assert out["missing"] == [] and out["suggest"] == {"products": None, "stock": None}
+    assert out["queries"]["urun_sorgusu"] == ('SELECT t0."kod" AS "kod", t0."grup" AS "tur", j1."tutar" AS "birim_fiyat" FROM "public"."kart" AS t0 '
+                                             'LEFT JOIN "public"."fiyat" AS j1 ON t0."id" = j1."kart_id" ORDER BY t0."kod"')
+    assert out["queries"]["stok_sorgusu"].startswith('SELECT j1."kod", SUM(COALESCE(t0."mevcut", 0) - COALESCE(t0."rezerve", 0)) FROM "public"."bakiye" AS t0 INNER JOIN')
+
+
+def test_birlestirmeli_sablonda_eksikler_bildirilir_ve_sorgu_kurulmaz():
+    tables = [t for t in _joined_tables() if t["table"] != "fiyat"]
+    out = apply_template(parse_template(_joined_raw(), "deneme"), tables, CATALOG)
+    assert "urun_sorgusu" not in out["queries"] and "stok_sorgusu" in out["queries"]
+    assert any("birleştirilen tablo: fiyat" in m for m in out["missing"])
+    tables = _joined_tables()
+    tables[2]["columns"] = [{"name": "kart_id", "type": "x"}]
+    out = apply_template(parse_template(_joined_raw(), "deneme"), tables, CATALOG)
+    assert "stok_sorgusu" not in out["queries"] and any("stok miktarı" in m for m in out["missing"])
+
+
+@pytest.mark.parametrize("over, hint", [
+    ({"urunler": {"tablo": "k", "sutunlar": {"kod": "yok.kod"}}}, "tanımsız bir birleştirmeye"),
+    ({"urunler": {"tablo": "k", "birlestir": [{"ad": "Buyuk", "tablo": "f", "ana": "a", "onun": "b"}], "sutunlar": {"kod": "kod"}}}, "birlestir.ad"),
+    ({"urunler": {"tablo": "k", "birlestir": [{"ad": "f", "tablo": "f", "ana": "a"}], "sutunlar": {"kod": "kod"}}}, "birlestir.onun"),
+    ({"urunler": {"tablo": "k", "birlestir": [{"ad": "f", "tablo": "f", "ana": "a", "onun": "b", "sorgu": "x"}], "sutunlar": {"kod": "kod"}}}, "bilinmeyen alan"),
+    ({"urunler": {"tablo": "k", "birlestir": [{"ad": f"f{i}", "tablo": "f", "ana": "a", "onun": "b"} for i in range(4)], "sutunlar": {"kod": "kod"}}}, "en çok 3"),
+    ({"urunler": {"tablo": "k", "birlestir": [{"ad": "f", "tablo": "f", "ana": "a", "onun": "b"}] * 2, "sutunlar": {"kod": "kod"}}}, "tekrarlanmamalı"),
+])
+def test_birlestirmeli_sablon_gecersiz_tanimlar_reddedilir(over, hint):
+    with pytest.raises(TemplateError) as exc:
+        parse_template(_raw(**over), "deneme")
+    assert hint in str(exc.value)
+
+
+@pytest.mark.parametrize("file, sql", [("ornek_erp.yaml", "sahte_stok_postgres"), ("ornek_erp_mysql.yaml", "sahte_stok_mysql"), ("ornek_erp_mssql.yaml", "sahte_stok_mssql")])
+def test_depodaki_birlestirmeli_sablonlar_sahte_veritabaniyla_uyumlu(file, sql):
+    tables = _create_tables(ROOT / "scripts" / sql / "init" / "01-veri.sql")
+    out = apply_template(load_template(DIR / file), tables, CATALOG)
+    assert out["missing"] == [] and set(out["queries"]) == {"urun_sorgusu", "stok_sorgusu"}
+    assert " JOIN " in out["queries"]["urun_sorgusu"] and "GROUP BY" in out["queries"]["stok_sorgusu"]

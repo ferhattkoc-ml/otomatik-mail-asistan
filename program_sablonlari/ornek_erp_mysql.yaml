@@ -1,0 +1,23 @@
+# Birleştirmeli şablon örneği: ürün kodu, fiyat ve stok miktarı ayrı tablolarda (uydurma adlar; bu depodaki sahte veritabanının ikinci şeması).
+# Gerçek bir program değildir. "ad.sutun" = birleştirilen tablonun sütunu; ürün başına tek satır veren tablolarla birleştirin.
+id: ornek_erp_mysql
+ad: Örnek ERP, birleştirmeli (MySQL)
+veritabani: mysql
+durum: dogrulandi
+aciklama: Ürün kodu, fiyat ve stok ayrı tablolarda duran bir programı taklit eden deneme şeması. Gerçek bir stok programı değildir.
+dogrulama: Sahte MySQL veritabanına karşı sorgu üretilip önizlenerek denendi (scripts/sahte_stok_mysql).
+urunler:
+  tablo: erp_kart
+  birlestir:
+    - {ad: fiyat, tablo: erp_fiyat, ana: id, onun: kart_id}
+  sutunlar:
+    kod: kod
+    tur: grup
+    birim_fiyat: fiyat.tutar
+stok:
+  tablo: erp_bakiye
+  birlestir:
+    - {ad: kart, tablo: erp_kart, ana: kart_id, onun: id, ic: true}
+  kod: kart.kod
+  miktar: eldeki
+  rezerve: rezerve

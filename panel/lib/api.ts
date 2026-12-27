@@ -186,13 +186,13 @@ export type ConnectorView = {
 };
 export type SchemaTable = { key: string; schema: string | null; table: string; columns: { name: string; type: string }[] };
 export type ProductMapping = { table: string; columns: Record<string, { column: string } | { value: string }> };
-export type StockMapping = { table: string; code: string; quantity: string; reserved: string | null };
+export type StockMapping = { table: string; code: string; quantity: string; reserved: string | null; sellable?: boolean };
 export type ProgramTemplate = { id: string; name: string; dialect: string; status: "dogrulandi" | "dogrulanmadi"; note: string; verification: string };
 export type Suggest = { products: ProductMapping | null; stock: StockMapping | null };
 export type SchemaResult =
   | { ok: false; message: string }
   | { ok: true; dialect: string; tables: SchemaTable[]; columns: string[]; suggest: Suggest; templates: ProgramTemplate[] };
-export type TemplateResult = { ok: false; message: string } | { ok: true; template: ProgramTemplate; suggest: Suggest; missing: string[] };
+export type TemplateResult = { ok: false; message: string } | { ok: true; template: ProgramTemplate; suggest: Suggest; queries: { urun_sorgusu?: string; stok_sorgusu?: string }; missing: string[] };
 export type ConnectorPreview =
   | { ok: false; message: string }
   | { ok: true;

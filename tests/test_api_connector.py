@@ -223,7 +223,7 @@ def test_sema_listeler_ve_oneri_verir(sihirbaz):
     r = client.post("/api/connector/schema", json={"name": "sahte_sql", "options": {}}, headers=h).json()
     assert r["ok"] and r["dialect"] == "postgres" and [t["key"] for t in r["tables"]] == ["urun", "depo"]
     assert r["suggest"]["products"]["table"] == "urun" and r["suggest"]["products"]["columns"]["birim_fiyat"] == {"column": "fiyat"}
-    assert r["suggest"]["stock"] == {"table": "depo", "code": "kod", "quantity": "eldeki", "reserved": "rezerve"}
+    assert r["suggest"]["stock"] == {"table": "depo", "code": "kod", "quantity": "eldeki", "reserved": "rezerve", "sellable": False}
     assert "kod" in r["columns"]
 
 

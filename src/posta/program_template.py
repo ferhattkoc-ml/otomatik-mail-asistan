@@ -17,6 +17,8 @@ from typing import Mapping, Sequence
 
 import yaml
 
+from .sql_mapping import MappingError, build_products_joined, build_stock_joined
+
 log = logging.getLogger("posta.program_template")
 
 DIALECTS = ("postgres", "mysql", "mssql")
@@ -37,8 +39,8 @@ class ProgramTemplate:
     status: str
     note: str            # kullanıcıya gösterilen açıklama
     verification: str    # doğrulandıysa: neye karşı denendi; doğrulanmadıysa: neye dayanıyor
-    products: Mapping[str, object] | None   # {"table", "schema"?, "columns": {katalog_sütunu: kaynak_sütun}}
-    stock: Mapping[str, object] | None      # {"table", "schema"?, "code", "quantity", "reserved"?}
+    products: Mapping[str, object] | None   # {"table", "schema"?, "columns": {katalog_sütunu: kaynak_sütun}, "joins": [...]}
+    stock: Mapping[str, object] | None      # {"table", "schema"?, "kod", "miktar", "rezerve"?, "joins": [...]}
 
     def public(self) -> dict[str, object]:
         return {"id": self.id, "name": self.name, "dialect": self.dialect, "status": self.status, "note": self.note, "verification": self.verification}
@@ -90,6 +92,48 @@ def _table_part(raw: object, what: str, fields: Sequence[str], optional: Sequenc
     return out
 
 
+MAX_JOINS = 3
+JOIN_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
+
+
+def _joins(raw: object, what: str) -> list[dict[str, object]]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_JOINS:
+        raise TemplateError(f"'{what}.birlestir' en çok {MAX_JOINS} birleştirme içeren bir liste olmalı")
+    out: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, Mapping):
+            raise TemplateError(f"'{what}.birlestir' öğesi bir sözlük olmalı")
+        unknown = set(item) - {"ad", "tablo", "sema", "ana", "onun", "ic"}
+        if unknown:
+            raise TemplateError(f"'{what}.birlestir' içinde bilinmeyen alan: {', '.join(sorted(map(str, unknown)))}")
+        name = item.get("ad")
+        if not isinstance(name, str) or not JOIN_NAME_RE.match(name) or name in seen:
+            raise TemplateError(f"'{what}.birlestir.ad' küçük harf/rakam/alt çizgiden oluşmalı ve tekrarlanmamalı")
+        seen.add(name)
+        entry: dict[str, object] = {"name": name, "inner": bool(item.get("ic", False))}
+        for key, target in (("tablo", "table"), ("ana", "main"), ("onun", "other"), ("sema", "schema")):
+            value = item.get(key)
+            if value is None and key != "sema":
+                raise TemplateError(f"'{what}.birlestir.{key}' yazılmalı")
+            if value is not None:
+                if not isinstance(value, str) or not value.strip() or len(value) > 128:
+                    raise TemplateError(f"'{what}.birlestir.{key}' geçersiz")
+                entry[target] = value.strip()
+        out.append(entry)
+    return out
+
+
+def _check_refs(refs: Sequence[str], joins: Sequence[Mapping[str, object]], what: str) -> None:
+    """'ad.sutun' başvurusundaki ad tanımlı bir birleştirme olmalı."""
+    names = {str(j["name"]) for j in joins}
+    for ref in refs:
+        if "." in ref and ref.split(".", 1)[0] not in names:
+            raise TemplateError(f"{what}: '{ref}' tanımsız bir birleştirmeye başvuruyor")
+
+
 def parse_template(raw: object, file_id: str) -> ProgramTemplate:
     if not isinstance(raw, Mapping):
         raise TemplateError("dosya bir sözlük olmalı")
@@ -108,12 +152,16 @@ def parse_template(raw: object, file_id: str) -> ProgramTemplate:
     verification = _text(raw, "dogrulama", 400)  # iki durumda da zorunlu: ya neye karşı denendi, ya neye dayanıyor
     products = stock = None
     if raw.get("urunler") is not None:
-        products = _table_part(raw["urunler"], "urunler", (), extra=("sutunlar",))
+        products = _table_part(raw["urunler"], "urunler", (), extra=("sutunlar", "birlestir"))
         products["columns"] = _names((raw["urunler"] or {}).get("sutunlar"), "urunler.sutunlar")
+        products["joins"] = _joins((raw["urunler"] or {}).get("birlestir"), "urunler")
         if "kod" not in products["columns"]:  # type: ignore[operator]
             raise TemplateError("urunler.sutunlar içinde 'kod' eşlenmeli")
+        _check_refs(list(products["columns"].values()), products["joins"], "urunler.sutunlar")  # type: ignore[union-attr,arg-type]
     if raw.get("stok") is not None:
-        stock = _table_part(raw["stok"], "stok", ("kod", "miktar"), ("rezerve",))
+        stock = _table_part(raw["stok"], "stok", ("kod", "miktar"), ("rezerve",), extra=("birlestir",))
+        stock["joins"] = _joins(raw["stok"].get("birlestir"), "stok")
+        _check_refs([str(stock[k]) for k in ("kod", "miktar", "rezerve") if stock.get(k)], stock["joins"], "stok")  # type: ignore[arg-type]
     if products is None and stock is None:
         raise TemplateError("'urunler' ya da 'stok' bölümünden en az biri olmalı")
     return ProgramTemplate(tid, _text(raw, "ad", 80), dialect, status, _text(raw, "aciklama", 600, required=False), verification, products, stock)
@@ -173,7 +221,7 @@ def _column(names: Sequence[str], wanted: str) -> str | None:
     return None
 
 
-def apply_template(template: ProgramTemplate, tables: Sequence[Mapping[str, object]], catalog_columns: Sequence[str]) -> dict[str, object]:
+def _apply_simple(template: ProgramTemplate, tables: Sequence[Mapping[str, object]], catalog_columns: Sequence[str]) -> dict[str, object]:
     """Şablonu gerçek şemaya uygular. Döner: ``suggest`` (sihirbazla aynı biçim) ve ``missing`` (bulunamayanlar, kullanıcıya gösterilir)."""
     missing: list[str] = []
     products = stock = None
@@ -214,4 +262,98 @@ def apply_template(template: ProgramTemplate, tables: Sequence[Mapping[str, obje
                 missing.append(f"stok miktarı: '{template.stock['miktar']}' sütunu tabloda yok")
             if code and qty:
                 stock = {"table": table["key"], "code": code, "quantity": qty, "reserved": reserved}
-    return {"suggest": {"products": products, "stock": stock}, "missing": missing}
+    return {"suggest": {"products": products, "stock": stock}, "queries": {}, "missing": missing}
+
+
+def _real_columns(table: Mapping[str, object]) -> list[str]:
+    return [str(c["name"]) for c in table["columns"]]  # type: ignore[index]
+
+
+def _resolve_joins(part: Mapping[str, object], main: Mapping[str, object], tables: Sequence[Mapping[str, object]], missing: list[str]) -> list[dict[str, object]] | None:
+    out: list[dict[str, object]] = []
+    ok = True
+    for join in part.get("joins") or []:  # type: ignore[union-attr]
+        other = _find_table(tables, {"table": join["table"], "schema": join.get("schema")})
+        if other is None:
+            missing.append(f"birleştirilen tablo: {join['table']}")
+            ok = False
+            continue
+        main_col, other_col = _column(_real_columns(main), str(join["main"])), _column(_real_columns(other), str(join["other"]))
+        if main_col is None or other_col is None:
+            missing.append(f"birleştirme sütunu: {join['name']} ({join['main']} / {join['other']})")
+            ok = False
+            continue
+        out.append({"name": join["name"], "table": other["key"], "main": main_col, "other": other_col, "inner": join["inner"]})
+    return out if ok else None
+
+
+def _resolve_ref(ref: str, main: Mapping[str, object], joins: Sequence[Mapping[str, object]], tables: Sequence[Mapping[str, object]]) -> dict[str, object] | None:
+    """'sutun' ya da 'birlestirme.sutun' başvurusunu gerçek sütun yazılışıyla çözer; bulunamazsa None."""
+    if "." in ref:
+        name, column = ref.split(".", 1)
+        for join in joins:
+            if join["name"] == name:
+                table = next(t for t in tables if t["key"] == join["table"])
+                real = _column(_real_columns(table), column)
+                return {"column": real, "join": name} if real else None
+        return None
+    real = _column(_real_columns(main), ref)
+    return {"column": real} if real else None
+
+
+def _apply_joined(template: ProgramTemplate, tables: Sequence[Mapping[str, object]], catalog_columns: Sequence[str]) -> dict[str, object]:
+    """Birleştirme içeren şablon: öneri yerine doğrudan SELECT sorguları üretilir (panel \"elle sorgu\" kipine geçer, kullanıcı önizler)."""
+    missing: list[str] = []
+    queries: dict[str, str] = {}
+    dialect = template.dialect
+    if template.products:
+        part = template.products
+        main = _find_table(tables, part)
+        if main is None:
+            missing.append(f"ürün tablosu: {part['table']}")
+        else:
+            joins = _resolve_joins(part, main, tables, missing)
+            cols: dict[str, object] = {}
+            for cat, source in part["columns"].items():  # type: ignore[union-attr]
+                if cat not in catalog_columns:
+                    missing.append(f"{cat}: bu firmanın katalog sütunlarında yok")
+                    continue
+                ref = _resolve_ref(str(source), main, joins or [], tables) if joins is not None else None
+                if ref is None:
+                    if joins is not None:
+                        missing.append(f"{cat}: '{source}' sütunu bulunamadı")
+                else:
+                    cols[cat] = ref
+            if joins is not None and "kod" in cols:
+                try:
+                    queries["urun_sorgusu"] = build_products_joined(dialect, catalog_columns, tables, {"table": main["key"], "joins": joins, "columns": cols})
+                except MappingError as exc:
+                    missing.append(f"ürün sorgusu kurulamadı: {exc}")
+            elif joins is not None:
+                missing.append("ürün kodu sütunu bulunamadığı için ürün sorgusu kurulmadı")
+    if template.stock:
+        part = template.stock
+        main = _find_table(tables, part)
+        if main is None:
+            missing.append(f"stok tablosu: {part['table']}")
+        else:
+            joins = _resolve_joins(part, main, tables, missing)
+            refs = {k: (_resolve_ref(str(part[k]), main, joins or [], tables) if joins is not None and part.get(k) else None) for k in ("kod", "miktar", "rezerve")}
+            if joins is not None:
+                for key, label in (("kod", "stok ürün kodu"), ("miktar", "stok miktarı"), ("rezerve", "rezerve")):
+                    if part.get(key) and refs[key] is None:
+                        missing.append(f"{label}: '{part[key]}' sütunu bulunamadı")
+                if refs["kod"] and refs["miktar"]:
+                    try:
+                        queries["stok_sorgusu"] = build_stock_joined(dialect, tables, {"table": main["key"], "joins": joins, "code": refs["kod"],
+                                                                                          "quantity": refs["miktar"], "reserved": refs["rezerve"]})
+                    except MappingError as exc:
+                        missing.append(f"stok sorgusu kurulamadı: {exc}")
+    return {"suggest": {"products": None, "stock": None}, "queries": queries, "missing": missing}
+
+
+def apply_template(template: ProgramTemplate, tables: Sequence[Mapping[str, object]], catalog_columns: Sequence[str]) -> dict[str, object]:
+    """Şablonu gerçek şemaya uygular. Döner: ``suggest`` (sihirbazla aynı biçim; birleştirmesiz şablon), ``queries`` (birleştirmeli şablon:
+    hazır SELECT sorguları) ve ``missing`` (bulunamayanlar, kullanıcıya gösterilir)."""
+    joined = any((part or {}).get("joins") for part in (template.products, template.stock))
+    return _apply_joined(template, tables, catalog_columns) if joined else _apply_simple(template, tables, catalog_columns)

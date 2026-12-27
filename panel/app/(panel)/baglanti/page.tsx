@@ -41,6 +41,7 @@ export default function ConnectionPage() {
   const [schema, setSchema] = useState<Extract<SchemaResult, { ok: true }> | null>(null);
   const [useProducts, setUseProducts] = useState(true);
   const [useStock, setUseStock] = useState(true);
+  const [sellable, setSellable] = useState(false);
   const [tpl, setTpl] = useState("");
   const [tplResult, setTplResult] = useState<Extract<TemplateResult, { ok: true }> | null>(null);
   const [pTable, setPTable] = useState("");
@@ -112,6 +113,7 @@ export default function ConnectionPage() {
     for (const c of r.columns) { const g = p?.columns[c]; m[c] = g && "column" in g ? { mode: "c", col: g.column, val: "" } : g && "value" in g ? { mode: "v", col: "", val: g.value } : EMPTY; }
     setPMap(m);
     setSMap({ table: s?.table ?? r.tables[0]?.key ?? "", code: s?.code ?? "", quantity: s?.quantity ?? "", reserved: s?.reserved ?? "" });
+    setSellable(!!s?.sellable);
   }
 
   const fetchSchema = () => run("schema", async () => {
@@ -127,7 +129,12 @@ export default function ConnectionPage() {
     const r = await send<TemplateResult>("POST", "/api/connector/template", { ...body(), template: tpl });
     if (!r.ok) { setTplResult(null); setError(r.message); return; }
     setPreview(null); setTplResult(r);
-    applySuggest(schema, r.suggest);
+    const q = r.queries;
+    if (q.urun_sorgusu || q.stok_sorgusu) {  // birleştirmeli şablon: hazır sorgular elle sorgu bölümüne konur, kullanıcı önizler
+      setManual(true); setQueries({ urun_sorgusu: q.urun_sorgusu ?? "", stok_sorgusu: q.stok_sorgusu ?? "" });
+    } else {
+      setManual(false); applySuggest(schema, r.suggest);
+    }
   });
 
   function mappings(): { products: ProductMapping | null; stock: StockMapping | null } {
@@ -138,7 +145,7 @@ export default function ConnectionPage() {
     }
     return {
       products: useProducts ? { table: pTable, columns: cols } : null,
-      stock: useStock ? { table: sMap.table, code: sMap.code, quantity: sMap.quantity, reserved: sMap.reserved || null } : null,
+      stock: useStock ? { table: sMap.table, code: sMap.code, quantity: sMap.quantity, reserved: sellable ? null : sMap.reserved || null } : null,
     };
   }
 
@@ -319,6 +326,7 @@ export default function ConnectionPage() {
                         ? <Notice kind="warn" title="Bu şablon gerçek bir veritabanıyla doğrulanmadı.">{tplResult.template.verification} Aşağıdaki eşlemeyi ve önizlemeyi dikkatle kontrol edin.</Notice>
                         : <Notice kind="ok" title="Doğrulanmış şablon.">{tplResult.template.verification}</Notice>}
                       {tplResult.template.note && <p className="help">{tplResult.template.note}</p>}
+                      {(tplResult.queries.urun_sorgusu || tplResult.queries.stok_sorgusu) && <p className="help">Bu şablon birkaç tabloyu birleştiriyor. Hazır sorgular aşağıda "Sorguları elle yazmak istiyorum" bölümüne konuldu; önizleyip kontrol edin.</p>}
                       {tplResult.missing.length > 0
                         ? <Notice kind="warn" title="Şablonda olup veritabanınızda bulunamayanlar:"><ul>{tplResult.missing.map((m) => <li key={m}>{m}</li>)}</ul>Bu alanları aşağıdan elle eşleyebilirsiniz.</Notice>
                         : <p className="help">Şablondaki tüm tablo ve sütunlar veritabanınızda bulundu.</p>}
@@ -327,6 +335,10 @@ export default function ConnectionPage() {
                 </div>
               )}
 
+              {manual ? (
+                <p className="help">Elle sorgu kipindesiniz: aşağıdaki sorgular kullanılır, alan eşleme kartları gizlendi. Eşlemeyle çalışmak için "Sorguları elle yazmak istiyorum" işaretini kaldırın.</p>
+              ) : (
+                <>
               <div className="card">
                 <label className="check"><input type="checkbox" checked={useProducts} onChange={(e) => setUseProducts(e.target.checked)} /><span><strong>Ürün bilgisini de bu programdan al</strong> (kod, özellikler, fiyat). Yeni ürünler kataloga girmeden önce size onaya düşer.</span></label>
                 {useProducts && (
@@ -371,15 +383,18 @@ export default function ConnectionPage() {
                     <Field id="scode" label="Ürün kodu sütunu" help="Katalogdaki koda karşılık gelmeli.">
                       <select id="scode" value={sMap.code} onChange={(e) => setSMap({ ...sMap, code: e.target.value })}><option value="">Seçin</option>{colOptions(sMap.table).map((n) => <option key={n}>{n}</option>)}</select>
                     </Field>
-                    <Field id="sqty" label="Eldeki miktar sütunu" help="Aynı ürün birden çok depodaysa miktarlar toplanır.">
+                    <Field id="sqty" label="Miktar sütunu" help="Aynı ürün birden çok depodaysa miktarlar toplanır.">
                       <select id="sqty" value={sMap.quantity} onChange={(e) => setSMap({ ...sMap, quantity: e.target.value })}><option value="">Seçin</option>{colOptions(sMap.table).map((n) => <option key={n}>{n}</option>)}</select>
                     </Field>
-                    <Field id="sres" label="Rezerve (ayrılmış) miktar sütunu" help="Varsa satılabilir stok = eldeki − rezerve olur.">
-                      <select id="sres" value={sMap.reserved} onChange={(e) => setSMap({ ...sMap, reserved: e.target.value })}><option value="">(yok)</option>{colOptions(sMap.table).map((n) => <option key={n}>{n}</option>)}</select>
+                    <Field id="sres" label="Rezerve (ayrılmış) miktar sütunu" help={sellable ? "Seçtiğiniz miktar zaten satılabilir stok olduğu için rezerve düşülmez." : "Varsa satılabilir stok = eldeki − rezerve olur."}>
+                      <select id="sres" disabled={sellable} value={sellable ? "" : sMap.reserved} onChange={(e) => setSMap({ ...sMap, reserved: e.target.value })}><option value="">(yok)</option>{colOptions(sMap.table).map((n) => <option key={n}>{n}</option>)}</select>
                     </Field>
+                    <label className="check" style={{ gridColumn: "1 / -1" }}><input type="checkbox" checked={sellable} onChange={(e) => setSellable(e.target.checked)} /><span><strong>Seçtiğim miktar sütunu zaten satılabilir stok</strong> (programım rezerveyi kendisi düşüyor). İşaretliyse rezerve düşülmez; işaretli değilse seçtiğiniz miktar eldeki stok sayılır.</span></label>
                   </div>
                 )}
               </div>
+                </>
+              )}
             </>
           )}
 

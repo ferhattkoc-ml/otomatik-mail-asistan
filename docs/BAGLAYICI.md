@@ -157,7 +157,7 @@ Sorgu yazmak zorunda değilsiniz. Panelin arkasındaki API şunu yapar:
 3. `POST /api/connector/build`: eşlemeyi **gerçek şemaya karşı doğrular** ve SELECT sorgularını üretir. Tablo ve sütun yalnız şemada varsa kullanılır, hepsi tırnaklanır; sabit değerde noktalı virgül kabul edilmez. Üretilen sorgu ekranda gösterilir, isterseniz elle düzeltebilirsiniz.
 4. Önizleme ve kayıt, elle yazılmış sorguyla aynı yoldan geçer.
 
-Stok eşlemesinde ürün kodu + miktar (+ isteğe bağlı rezerve) seçilir; aynı ürün birden çok depoda ise miktarlar toplanır.
+Stok eşlemesinde ürün kodu + miktar (+ isteğe bağlı rezerve) seçilir; aynı ürün birden çok depoda ise miktarlar toplanır. **Satılabilir stok:** programınızda zaten "satılabilir/kullanılabilir stok" sütunu varsa (rezerveyi program düşüyorsa) onu miktar olarak seçip "zaten satılabilir stok" kutusunu işaretleyin; rezerve düşülmez. Sütun adı `satılabilir`, `kullanılabilir` ya da `available` gibiyse sihirbaz bunu kendisi önerir ve kutuyu işaretler. Kutu boşsa seçilen miktar *eldeki* stok sayılır ve rezerve sütunu seçilirse düşülür.
 Eşlemede "aktif/pasif" süzgeci yoktur: pasif ürünleri dışarıda bırakmak için sorguyu elle yazın.
 
 ## Hazır program şablonları
@@ -182,7 +182,24 @@ urunler:
 stok: {tablo: BAKIYE, kod: STOK_KODU, miktar: MIKTAR, rezerve: REZERVE}   # rezerve isteğe bağlı
 ```
 
-Şablonda SQL yoktur ve kod çalışmaz; bilinmeyen alan içeren ya da bozuk dosya yüklenmez (günlüğe yazılır, panel çalışmaya devam eder). Sunucuda klasör `POSTA_PROGRAM_SABLONLARI` ile değiştirilebilir. Sınır: şablon tek tablodan ürün ve tek tablodan stok eşler; birden çok tabloyu birleştirmek gereken programlar için henüz şablon biçimi yok (sorguyu elle yazın).
+Şablonda SQL yoktur ve kod çalışmaz; bilinmeyen alan içeren ya da bozuk dosya yüklenmez (günlüğe yazılır, panel çalışmaya devam eder). Sunucuda klasör `POSTA_PROGRAM_SABLONLARI` ile değiştirilebilir. **Birleştirmeli şablon.** Ürün kodu, fiyat ya da stok miktarı ayrı tablolardaysa bölüme `birlestir` eklenir (en çok 3). Birleştirilen tablonun sütununa `ad.sutun` diye başvurulur:
+
+```yaml
+urunler:
+  tablo: KART
+  birlestir:
+    - {ad: fiyat, tablo: FIYAT, ana: ID, onun: KART_ID}            # ana: bu bölümün tablosundaki sütun, onun: birleştirilen tablodaki sütun
+  sutunlar: {kod: KOD, tur: GRUP, birim_fiyat: fiyat.TUTAR}
+stok:
+  tablo: BAKIYE
+  birlestir:
+    - {ad: kart, tablo: KART, ana: KART_ID, onun: ID, ic: true}    # ic: true = INNER JOIN (varsayılan LEFT)
+  kod: kart.KOD
+  miktar: ELDEKI
+  rezerve: REZERVE
+```
+
+Birleştirmeli şablonda panel eşleme önerisi yerine **hazır SELECT sorgularını** üretir ve "Sorguları elle yazmak istiyorum" bölümüne koyar; önizleyip kontrol edersiniz. Sorgu yine yalnız gerçek şemada bulunan tablo ve sütunlardan, sabit takma adlarla (t0, j1...) kurulur. Birleştirilen tablo ürün başına tek satır vermeli; vermezse aynı kod birden çok kez gelir ve önizleme/katalog doğrulaması bunu gösterir. Süzgeç (WHERE) ve hesaplanmış sütun desteklenmez; gerekiyorsa sorguyu elle yazın. Örnekler: `program_sablonlari/ornek_erp*.yaml`.
 
 ## Parola nerede durur?
 

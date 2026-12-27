@@ -4,6 +4,8 @@ Sürümleme: [SemVer](https://semver.org/lang/tr/). 1.0 öncesi küçük sürüm
 
 ## [0.1.0] - yayımlanmadı
 
+- Birleştirmeli program şablonları: şablonda `birlestir` ile en çok 3 tablo birleştirilir (`ad.sutun` başvurusu); panel eşleme önerisi yerine hazır SELECT sorgularını üretip "elle sorgu" bölümüne koyar. Satılabilir stok işareti: programı zaten satılabilir stok veriyorsa sihirbazda işaretlenir (rezerve düşülmez); `satılabilir/kullanılabilir/available` adlı sütun otomatik önerilir. Örnekler: `program_sablonlari/ornek_erp*.yaml` (sahte veritabanlarının ikinci şeması).
+
 - SQL Server bağlayıcısı (`connectors/mssql.py`, `pip install ".[mssql]"`, sürücü pymssql): PostgreSQL ve MySQL ile aynı sözleşme, panelde sihirbaz ve hazır şablon desteği. SQL Server'da salt okunur oturum olmadığı için güvence SELECT yetkili girişe ve sorgu denetimine dayanır; sertifika doğrulaması yoktur (`sslmode` yalnız disable/require). Sahte SQL Server: `scripts/sahte_stok_mssql`. Docker compose sürücüyü varsayılan olarak ekler (`POSTA_EKLER` ile çıkarılır).
 
 - Hazır program şablonları: `program_sablonlari/<id>.yaml` bilinen bir programın tablo ve sütun adlarını taşır; panelde Stok programı sayfasında "Hazır program şablonu" seçilince gerçek şemaya uygulanır, bulunamayanlar listelenir, eşleme dolar (kaydetmez, sorguyu yine sihirbaz üretir). Her şablonun doğrulama durumu vardır (`dogrulandi` / `dogrulanmadi`); doğrulanmamış olanlar panelde uyarıyla görünür. Depoda yalnız deneme veritabanlarının şablonları var; Logo/Mikro/Netsis şablonu yok (SQL Server bağlayıcısı ve birleştirmeli şablon biçimi gerekir). Rehber: `docs/BAGLAYICI.md`.

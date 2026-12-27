@@ -35,11 +35,11 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 **1c. Stok tazeliği**
 - Her senkronun saati tutulur. Eşik süreden eskiyse asistan stok sayısı söylemez, "teyit edip döneceğiz" der ve görüşme panele düşer.
 - Stok gösterimi firma ayarı: kesin sayı, bant (var / sınırlı / yok; varsayılan) veya söyleme. **Yapıldı** (panelde Stok programı sayfası).
-- "Satılabilir stok" sütununu firma işaretler (eldeki stok ile satılabilir stok farklıdır).
+- "Satılabilir stok" sütununu firma işaretler (eldeki stok ile satılabilir stok farklıdır). **Yapıldı** (2026-12-27): panelde "seçtiğim sütun zaten satılabilir stok" işareti; `satılabilir/kullanılabilir/available` adlı sütun varsa sihirbaz kendisi önerir.
 
 **1d. Hazır program şablonları**
 - Logo, Mikro, Netsis gibi programlar için şablon. Bakımcının elinde gerçek bir stok programı yoktur; bu yüzden her şablonun açık bir doğrulama durumu vardır: `dogrulandi` (hangi gerçek şemaya karşı denendiği yazılı) ya da `dogrulanmadi` (belge veya tahminden yazıldı, panelde uyarıyla görünür, hiçbir zaman "hazır" diye sunulmaz). Topluluk gerçek programla doğrulayıp durumu yükseltir.
-- **Durum (2026-12-27):** şablon mekanizması yapıldı (`program_sablonlari/*.yaml`, `src/posta/program_template.py`, panelde "Hazır program şablonu" seçimi, testli, sahte PostgreSQL ve MySQL'e karşı tarayıcıda denendi). Depoda yalnız deneme veritabanının şablonları var. **Logo, Mikro, Netsis şablonları yazılmadı:** SQL Server bağlayıcısı artık var (sahte SQL Server'a karşı denendi), ama bu programlarda stok değerleri çoğunlukla birkaç tablonun birleştirilmesiyle çıkar ve şablon biçimimiz tek tablodan eşler; gerçek şema olmadan tahminle yazılmaz. Önce birleştirmeli (join'li) şablon biçimi gerekir, sonra gerçek şemayla doğrulanarak ya da `dogrulanmadi` işaretiyle eklenir.
+- **Durum (2026-12-27):** şablon mekanizması yapıldı (`program_sablonlari/*.yaml`, `src/posta/program_template.py`, panelde "Hazır program şablonu" seçimi, testli, sahte PostgreSQL ve MySQL'e karşı tarayıcıda denendi). Depoda yalnız deneme veritabanının şablonları var. **Birleştirmeli (join'li) şablon biçimi yapıldı** (`birlestir`, en çok 3 tablo; panel hazır SELECT sorgularını üretir; PostgreSQL, MySQL ve SQL Server'daki sahte ERP şemasına karşı tarayıcıda denendi). **Logo, Mikro, Netsis şablonları hâlâ yazılmadı:** gerçek şema olmadan tahminle yazılmaz; gerçek bir veritabanı gelince doğrulanarak ya da `dogrulanmadi` işaretiyle eklenir. Biçimin sınırı: süzgeç (WHERE) ve hesaplanmış sütun yok.
 - Bağlantı, bu depodaki sahte bir stok veritabanıyla (PostgreSQL, uydurma şema, Docker ile ayağa kalkar) denenir ve testlenir.
 - Cevap anında canlı sorgu bu aşamada yok; ilk sürüm senkron tabanlıdır.
 
