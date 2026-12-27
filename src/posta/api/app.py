@@ -201,6 +201,10 @@ class ForgetBody(BaseModel):
     email: str = Field(max_length=254)
 
 
+class WeeklyBody(BaseModel):
+    enabled: bool
+
+
 class WebhookBody(BaseModel):
     url: str = Field(max_length=512)
 
@@ -545,6 +549,22 @@ def create_app(
     def measure_report(days: int = 30, _: str = Depends(current_user)) -> dict:
         """Ölçüm: kategori, konu, devir nedeni ve giden cevapların akıbeti sayımları (başarı iddiası yok)."""
         return {"days": days, **measure.report(conn, _since(days), clock())}
+
+    @app.get("/api/measure/weekly")
+    def measure_weekly(_: str = Depends(current_user)) -> dict:
+        """Biten son tam haftanın özeti (önceki haftayla karşılaştırmalı)."""
+        w = measure.weekly(conn, clock())
+        return {"start": w["start"], "end": w["end"], "text": w["text"], "mails": w["current"]["mails"],
+                "enabled": settings.get(measure.WEEKLY_SETTING, "") == "1", "last": settings.get("weekly_summary_note", "")}
+
+    @app.put("/api/settings/weekly-summary")
+    def set_weekly_summary(body: WeeklyBody, user: str = Depends(admin_guard)) -> dict:
+        if body.enabled and not settings.webhook_host():
+            raise HTTPException(409, "önce Bildirimler ayarından bir webhook adresi girin")
+        before = settings.get(measure.WEEKLY_SETTING, "") or "0"
+        settings.put(measure.WEEKLY_SETTING, "1" if body.enabled else "0")
+        audit.add(clock(), user, "settings.weekly_summary", "", before, "1" if body.enabled else "0")
+        return {"enabled": body.enabled}
 
     @app.get("/api/usage")
     def usage_report(days: int = 30, _: str = Depends(admin_read)) -> dict:

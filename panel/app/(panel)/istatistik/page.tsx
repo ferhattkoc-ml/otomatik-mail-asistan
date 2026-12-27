@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Empty, Loading, Notice, PageHead, Stat, Table } from "@/components/ui";
-import { api, INTENT_LABEL, Measure, RESULT_LABEL, Stats, Unauthorized } from "@/lib/api";
+import { api, INTENT_LABEL, Measure, RESULT_LABEL, Stats, Unauthorized, Weekly } from "@/lib/api";
 
 // Teknik neden kodlarını sade Türkçeye çevirir; bilinmeyeni olduğu gibi bırakır.
 const SKIP: Record<string, string> = {
@@ -20,11 +20,13 @@ export default function StatsPage() {
   const [days, setDays] = useState(30);
   const [s, setS] = useState<Stats | null>(null);
   const [m, setM] = useState<Measure | null>(null);
+  const [w, setW] = useState<Weekly | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     setS(null); setM(null);
     Promise.all([api<Stats>(`/api/stats?days=${days}`), api<Measure>(`/api/measure?days=${days}`)]).then(([a, b]) => { setS(a); setM(b); }).catch((e) => { if (e instanceof Unauthorized) window.location.href = "/login"; else setError("İstatistikler alınamadı."); });
   }, [days]);
+  useEffect(() => { api<Weekly>("/api/measure/weekly").then(setW).catch(() => setW(null)); }, []);
   if (error) return <Notice kind="error">{error}</Notice>;
   return (
     <>
@@ -32,6 +34,16 @@ export default function StatsPage() {
       <div className="tabs" role="group" aria-label="Dönem">
         {[7, 30, 90].map((d) => <button key={d} className={days === d ? "tab on" : "tab"} aria-pressed={days === d} onClick={() => setDays(d)}>Son {d} gün</button>)}
       </div>
+      {w && (
+        <section className="card" aria-label="Geçen haftanın özeti">
+          <h2 style={{ marginTop: 0 }}>Geçen hafta ({w.start.slice(8)}.{w.start.slice(5, 7)} - {w.end.slice(8)}.{w.end.slice(5, 7)})</h2>
+          <p style={{ whiteSpace: "pre-line", margin: 0 }}>{w.text.split("\n").slice(1).join("\n")}</p>
+          <p className="help" style={{ marginBottom: 0 }}>
+            {w.enabled ? "Bu özet her hafta bildirim webhook'unuza da gönderilir." : "İsterseniz bu özet her hafta Slack gibi bir yere gönderilir: Ayarlar, Bildirimler."}
+            {w.last && <> Son gönderim: {w.last}</>}
+          </p>
+        </section>
+      )}
       {!s ? <Loading /> : s.total === 0 || !m ? <Empty title="Bu dönemde işlenen mail yok">Asistan mail işlemeye başlayınca burada özet görünür.</Empty> : <Body s={s} m={m} />}
     </>
   );

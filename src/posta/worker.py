@@ -12,12 +12,12 @@ import os
 import signal
 import threading
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable, Mapping
 
-from . import company_info
+from . import company_info, measure
 from .catalog_source import CatalogSource
 from .conversation import ConversationSettings
 from .health import WorkerStatus
@@ -178,6 +178,7 @@ class Worker:
         self.status.beat(now, "calisiyor", "", ran=True, mail=summary.fetched > 0, processed=summary.processed,
                          fetch_error=summary.fetch_error)
         self._notify(now)
+        self._weekly(now)
         self._purge_daily(now)
         self._sync_catalog(now)
         self._sync_connector(now)
@@ -236,6 +237,26 @@ class Worker:
                 self.settings.put("webhook_last", f"{now.isoformat(timespec='minutes')} · {note}")
         except SecretsUnavailable:
             pass
+
+    def _weekly(self, now: datetime) -> None:
+        """Açıksa, biten haftanın özetini webhook'a haftada bir kez yollar. Hata olursa en erken 1 saat sonra yeniden dener."""
+        due, week = measure.weekly_due(self.settings.get, now)
+        if not due:
+            return
+        tried = self.settings.get(measure.WEEKLY_TRIED, "")
+        if tried and now - datetime.fromisoformat(tried) < timedelta(hours=1):
+            return
+        try:
+            url = self.settings.webhook()
+        except SecretsUnavailable:
+            return
+        if not url:
+            return
+        self.settings.put(measure.WEEKLY_TRIED, now.isoformat(timespec="seconds"))
+        ok, note = self.notifier.post(url, str(measure.weekly(self.conn, now)["text"]), self.provider_transport)
+        if ok:
+            self.settings.put(measure.WEEKLY_LAST, week)
+        self.settings.put("weekly_summary_note", f"{now.isoformat(timespec='minutes')} · {note}")
 
     def run_forever(self, interval: float, stop: threading.Event | None = None, log: Callable[[str], None] = print) -> None:
         stop = stop or threading.Event()

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from .db import epoch
 from .stats import ensure_schema
@@ -86,3 +86,61 @@ def report(conn: sqlite3.Connection, since: datetime, until: datetime | None = N
         "reasons": sorted(({"reason": k, "count": v} for k, v in reasons.items()), key=lambda x: (-x["count"], x["reason"]))[:MAX_TOP],
         "fate": fate,
     }
+
+
+# --- haftalık özet ------------------------------------------------------------------------------------------------------
+
+WEEKLY_SETTING = "weekly_summary"        # "1" ise webhook'a haftalık özet gider
+WEEKLY_TRIED = "weekly_summary_tried"     # son deneme zamanı (hata sonrası bekleme için)
+WEEKLY_LAST = "weekly_summary_last"      # son gönderilen haftanın başlangıç günü (YYYY-MM-DD)
+_INTENT = {"stok_ozellik": "stok / özellik", "fiyat": "fiyat", "adet_teklif": "adet / teklif", "genel_bilgi": "genel bilgi",
+           "sikayet": "şikayet", "diger": "diğer", "-": "anlaşılmayan"}
+
+
+def last_full_week(now: datetime) -> tuple[datetime, datetime]:
+    """`now`dan önceki son tam hafta: pazartesi 00:00 (UTC) dahil, sonraki pazartesi hariç."""
+    today = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    end = today - timedelta(days=today.weekday())
+    return end - timedelta(days=7), end
+
+
+def _delta(now_n: int, prev_n: int) -> str:
+    if prev_n == 0 and now_n == 0:
+        return ""
+    diff = now_n - prev_n
+    return f" (önceki hafta {prev_n}, {'+' if diff > 0 else ''}{diff})" if diff else f" (önceki hafta aynı: {prev_n})"
+
+
+def weekly(conn: sqlite3.Connection, now: datetime) -> dict[str, object]:
+    start, end = last_full_week(now)
+    cur, prev = report(conn, start, end), report(conn, start - timedelta(days=7), start)
+    return {"start": start.date().isoformat(), "end": (end - timedelta(days=1)).date().isoformat(), "current": cur, "previous": prev,
+            "text": weekly_text(start, end, cur, prev)}
+
+
+def weekly_text(start: datetime, end: datetime, cur: dict, prev: dict) -> str:
+    """Düz metin özet. Yalnız sayı ve konu adı içerir (müşteri adı, adres, mail metni yok); başarı iddiası taşımaz."""
+    head = f"Posta Asistan haftalık özet ({start.strftime('%d.%m')} - {(end - timedelta(days=1)).strftime('%d.%m.%Y')})"
+    if cur["mails"] == 0:
+        return head + "\nBu hafta işlenen mail yok."
+    t, p = cur["totals"], prev["totals"]
+    lines = [head,
+             f"İşlenen mail: {cur['mails']}{_delta(cur['mails'], prev['mails'])}; cevap gereken: {cur['needs_reply']}, atlanan: {t['elenen']}.",
+             f"Asistanın kendi cevapladığı: {t['otomatik']}{_delta(t['otomatik'], p['otomatik'])}.",
+             f"Taslağa düşen: {t['taslak']}{_delta(t['taslak'], p['taslak'])}.",
+             f"Size kalan: {t['insana']}{_delta(t['insana'], p['insana'])}."]
+    fate = cur["fate"]
+    lines.append(f"Otomatik cevaplardan {fate['auto']['sent']} tanesi gitti, {fate['auto']['cancelled']} tanesini siz iptal ettiniz; "
+                 f"taslaklardan {fate['draft']['sent']} tanesi onaylanıp gitti, {fate['draft']['cancelled']} tanesi silindi, "
+                 f"{fate['draft']['pending'] + fate['draft']['sending']} tanesi hâlâ onay bekliyor.")
+    kept = [x for x in cur["topics"] if x["taslak"] + x["insana"] > 0][:3]
+    if kept:
+        lines.append("Size en çok kalan konular: " + ", ".join(f"{_INTENT.get(x['intent'], x['intent'])} ({x['taslak'] + x['insana']})" for x in kept) + ".")
+    lines.append("Bunlar sayımdır; cevapların doğru olup olmadığını göstermez.")
+    return "\n".join(lines)
+
+
+def weekly_due(settings_get, now: datetime) -> tuple[bool, str]:
+    """Bu hafta (yani az önce biten tam hafta) için özet gönderilecek mi? (gönderilecek mi, hafta başlangıcı)"""
+    start = last_full_week(now)[0].date().isoformat()
+    return settings_get(WEEKLY_SETTING, "") == "1" and settings_get(WEEKLY_LAST, "") != start, start

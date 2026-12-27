@@ -1,11 +1,14 @@
 "use client";
 
 import { Loading, Notice, PageHead } from "@/components/ui";
-import { send } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, send, Weekly } from "@/lib/api";
 import { useSettings } from "@/lib/useSettings";
 
 export default function NotificationSettings() {
   const { s, run, busy, setBusy, message, setMessage, error, setError } = useSettings();
+  const [weekly, setWeekly] = useState<Weekly | null>(null);
+  useEffect(() => { api<Weekly>("/api/measure/weekly").then(setWeekly).catch(() => setWeekly(null)); }, []);
   if (!s) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
   return (
     <>
@@ -38,6 +41,15 @@ export default function NotificationSettings() {
           </>}
         </div>
       </form>
+      {s.webhook.set && weekly && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <label className="check"><input type="checkbox" checked={weekly.enabled} disabled={busy}
+            onChange={(e) => run(async () => { await send("PUT", "/api/settings/weekly-summary", { enabled: e.target.checked }); setWeekly({ ...weekly, enabled: e.target.checked }); },
+              e.target.checked ? "Haftalık özet açıldı. Her pazartesi geçen haftanın özeti gönderilir." : "Haftalık özet kapatıldı.")} />
+            Her hafta geçen haftanın özetini de gönder</label>
+          <p className="help">Pazartesi günü, çalıştırıcı açıkken bir kez gider. İçinde yalnız sayılar ve konu adları olur; müşteri adı, adres ya da mail metni olmaz.</p>
+        </div>
+      )}
       <p className="help" style={{ marginTop: 16 }}>Mesajlar <code>posta bildir</code> komutuyla (ya da çalıştırıcı açıkken kendiliğinden) gider.</p>
     </>
   );

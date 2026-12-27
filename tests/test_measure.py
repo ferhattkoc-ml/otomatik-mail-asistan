@@ -111,3 +111,99 @@ def test_bos_donem_ve_sinirlar():
     seed(conn)
     assert report(conn, T0 + timedelta(days=7), T0 + timedelta(days=7))["mails"] == 0   # boş aralık
     assert report(conn, T0)["mails"] == 16                                              # until yok: sonrası dahil, önceki hafta hariç
+
+
+# --- haftalık özet ---------------------------------------------------------------------------------------------------
+
+def test_son_tam_hafta_pazartesiden_pazartesiye():
+    from posta.measure import last_full_week
+    monday = T0.replace(hour=0)
+    assert last_full_week(monday + timedelta(days=7, hours=1)) == (monday, monday + timedelta(days=7))             # sonraki pazartesi sabahı
+    assert last_full_week(monday + timedelta(days=9, hours=15)) == (monday, monday + timedelta(days=7))           # çarşamba
+    assert last_full_week(monday + timedelta(days=13, hours=23)) == (monday, monday + timedelta(days=7))          # pazar gecesi
+    assert last_full_week(monday + timedelta(days=6, hours=20))[0] == monday - timedelta(days=7)                  # hafta henüz bitmedi
+
+
+def test_haftalik_metin_sayilari_karsilastirir_ve_kisisel_veri_icermez():
+    from posta.measure import weekly
+    conn = connect(); seed(conn)
+    w = weekly(conn, T0 + timedelta(days=7, hours=1))
+    text = w["text"]
+    assert w["start"] == "2026-12-21" and w["end"] == "2026-12-27" and w["current"]["mails"] == 15 and w["previous"]["mails"] == 1
+    assert "İşlenen mail: 15 (önceki hafta 1, +14)" in text
+    assert "Size kalan: 4" in text and "doğru olup olmadığını göstermez" in text
+    assert "Size en çok kalan konular: fiyat (2)" in text
+    assert "@" not in text and "firma.com" not in text  # adres/ad yok
+
+
+def test_bos_hafta_metni():
+    from posta.measure import weekly
+    assert "işlenen mail yok" in weekly(connect(), T0 + timedelta(days=8))["text"]
+
+
+def test_isci_ozeti_haftada_bir_kez_yollar_hata_olursa_saat_sonra_dener():
+    from posta.measure import WEEKLY_LAST, WEEKLY_SETTING
+    from tests.test_worker import make_worker  # noqa: PLC0415
+    sent, status = [], [500]
+
+    def transport(url, headers, body, timeout):
+        sent.append(body)
+        return status[0], b""
+
+    worker, clock = make_worker()
+    worker.provider_transport = transport
+    worker.settings.set_webhook("https://hooks.example.com/x")
+    seed(worker.conn)
+    monday = T0 + timedelta(days=7, hours=1)
+
+    clock.now = monday
+    worker._weekly(monday)
+    assert sent == []                                     # ayar kapalı
+    worker.settings.put(WEEKLY_SETTING, "1")
+    worker._weekly(monday)
+    assert len(sent) == 1 and worker.settings.get(WEEKLY_LAST) == ""        # 500: işaretlenmedi
+    worker._weekly(monday + timedelta(minutes=30))
+    assert len(sent) == 1                                 # bir saat dolmadan yeniden denemez
+    status[0] = 200
+    worker._weekly(monday + timedelta(hours=1, minutes=1))
+    assert len(sent) == 2 and worker.settings.get(WEEKLY_LAST) == "2026-12-21"
+    worker._weekly(monday + timedelta(days=2))
+    assert len(sent) == 2                                 # aynı hafta için ikinci kez gitmez
+    worker._weekly(monday + timedelta(days=7))
+    assert len(sent) == 3                                 # ertesi hafta yeni özet
+
+
+def _api():
+    from fastapi.testclient import TestClient
+    from posta.api.app import create_app
+    from posta.api.auth import AdminAuth
+    from posta.settings_store import generate_master_key
+    conn = connect()
+    AdminAuth(conn).create_admin("yonetici", "uzun-ve-guclu-parola-1", T0)
+    app = create_app(conn, master_key=generate_master_key(), cookie_secure=False, clock=lambda: T0 + timedelta(days=7, hours=1))
+    client = TestClient(app)
+    client.post("/api/login", json={"username": "yonetici", "password": "uzun-ve-guclu-parola-1"})
+    return conn, client, {"X-CSRF-Token": client.get("/api/me").json()["csrf_token"]}
+
+
+def test_api_olcum_ve_haftalik_uclari():
+    conn, client, h = _api()
+    seed(conn)
+    m = client.get("/api/measure?days=30").json()
+    assert m["totals"]["otomatik"] == 6 and m["mails"] == 16    # son 30 gün: önceki haftanınki dahil, "şimdi"den sonraki mail hariç
+    w = client.get("/api/measure/weekly").json()
+    assert w["start"] == "2026-12-21" and w["mails"] == 15 and w["enabled"] is False and "haftalık özet" in w["text"]
+    from fastapi.testclient import TestClient
+    from posta.api.app import create_app
+    assert TestClient(create_app(conn, cookie_secure=False)).get("/api/measure/weekly").status_code == 401
+
+
+def test_api_haftalik_ozet_acmak_icin_webhook_gerekir_ve_csrf_ister():
+    _, client, h = _api()
+    assert client.put("/api/settings/weekly-summary", json={"enabled": True}).status_code == 403
+    r = client.put("/api/settings/weekly-summary", headers=h, json={"enabled": True})
+    assert r.status_code == 409 and "webhook" in r.json()["detail"]
+    assert client.put("/api/settings/weekly-summary", headers=h, json={"enabled": False}).json() == {"enabled": False}
+    client.put("/api/settings/webhook", headers=h, json={"url": "https://hooks.example.com/x"})
+    assert client.put("/api/settings/weekly-summary", headers=h, json={"enabled": True}).json() == {"enabled": True}
+    assert client.get("/api/measure/weekly").json()["enabled"] is True
