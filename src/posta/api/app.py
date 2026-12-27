@@ -20,7 +20,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Re
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import company_info, measure
+from .. import company_info, learning, measure
 from ..catalog_manager import CatalogUpdateError, ManagedCatalog, MAX_UPLOAD_BYTES
 from ..catalog_sync import (CatalogSync, KINDS, SourceFetcher, SyncError, SyncService, new_token, parse_webhook_body, token_digest,
                             validate_config, _default_get, _resolve)
@@ -963,6 +963,12 @@ def create_app(
     @app.get("/api/company-info")
     def get_company_info(_: str = Depends(current_user)) -> dict:
         return _info_view()
+
+    @app.get("/api/company-info/suggestions")
+    def company_info_suggestions(days: int = 30, _: str = Depends(current_user)) -> dict:
+        """Size kalan genel sorulardan, cevabı yazılırsa asistanın kendisi cevaplayacağı konular (kural tabanlı, modelsiz)."""
+        topics = company_info.load(settings.get(company_info.SETTING_KEY))
+        return {"days": days, **learning.suggestions(conn, _since(days), topics)}
 
     @app.put("/api/company-info")
     def put_company_info(body: CompanyInfoBody, user: str = Depends(admin_guard)) -> dict:

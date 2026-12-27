@@ -5,6 +5,8 @@ import { Loading, Notice, PageHead } from "@/components/ui";
 import { api, ApiError, send, Unauthorized } from "@/lib/api";
 
 type Topic = { id: string; question: string; answer: string; custom: boolean; hint: string };
+type Sugg = { id: string; question: string; count: number };
+type Learn = { days: number; total: number; suggestions: Sugg[]; missed: Sugg[]; unmatched: number; expired: number };
 type View = { topics: Topic[]; max_answer: number; max_question: number };
 
 export default function CompanyInfo() {
@@ -13,11 +15,14 @@ export default function CompanyInfo() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [learn, setLearn] = useState<Learn | null>(null);
 
   useEffect(() => {
     api<View>("/api/company-info").then((v) => { setView(v); setTopics(v.topics); })
       .catch((e) => { if (e instanceof Unauthorized) window.location.href = "/login"; else setError("Firma bilgileri alınamadı."); });
   }, []);
+
+  useEffect(() => { api<Learn>("/api/company-info/suggestions?days=30").then(setLearn).catch(() => setLearn(null)); }, []);
 
   if (!view) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
 
@@ -42,6 +47,18 @@ export default function CompanyInfo() {
         lead="Müşteriler ürün dışında da sorar: ne iş yaptığınızı, adresinizi, saatlerinizi. Aşağıdaki soruların cevabını bir kez yazın; müşteri sorduğunda asistan yazdığınız metni aynen gönderir. Cevabını yazmadığınız soru cevaplanmaz, mail size düşer." />
       {message && <Notice kind="ok">{message}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
+      {learn && (learn.suggestions.length > 0 || learn.missed.length > 0) && (
+        <Notice kind="info">
+          {learn.suggestions.length > 0 && <>
+            <strong>Son {learn.days} günde size kalan genel sorulardan şu konuların cevabı boş:</strong>
+            <ul style={{ margin: "6px 0" }}>{learn.suggestions.map((x) => <li key={x.id}>{x.question} ({x.count} mail)</li>)}</ul>
+            Cevabını yazarsanız asistan bu soruları kendisi cevaplar. Bu yalnız bir sayımdır; yazıp yazmamak size kalmış.
+          </>}
+          {learn.missed.length > 0 && <p style={{ margin: "8px 0 0" }}>
+            Cevabı yazılı olduğu halde asistanın seçmeyip size bıraktığı konular: {learn.missed.map((x) => `${x.question} (${x.count})`).join(", ")}. Sorunun ifadesini müşterilerin yazdığı gibi sadeleştirmek yardımcı olabilir.
+          </p>}
+        </Notice>
+      )}
       <p className="hint">{answered} / {topics.length} soru cevaplı. Asistan cevabı kendi yazmaz, yalnız hangi sorunun sorulduğunu seçer; bu yüzden ne yazarsanız o gider. Fiyat, indirim ya da söz niteliğinde bir şey yazmayın.</p>
 
       {topics.map((t, i) => (
