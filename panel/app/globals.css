@@ -35,17 +35,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f131b; --surface: #181e29; --surface-2: #222a38; --border: #2b3445;
-    --text: #e8ecf3; --text-muted: #9aa5b8; --accent: #7a9bff; --accent-hover: #9bb4ff; --accent-soft: #1f2a48; --accent-text: #0f1524;
-    --ok: #5fcf97; --ok-soft: #14291f; --warn: #f0b45a; --warn-soft: #2d2412; --danger: #ff8b82; --danger-soft: #331a18;
-    --side-bg: #0b0f17; --side-text: #c9d2e4; --side-muted: #7f8aa3; --side-active: #1b2438; --side-active-text: #fff; --side-hover: #151c2b; --side-border: #1a2233;
+    --bg: #1a2233; --surface: #232d42; --surface-2: #2d3950; --border: #3a4863;
+    --text: #edf1f8; --text-muted: #aab5ca; --accent: #8aa8ff; --accent-hover: #a9bfff; --accent-soft: #2b3a63; --accent-text: #0f1524;
+    --ok: #6fd8a4; --ok-soft: #21392f; --warn: #f2bd6c; --warn-soft: #3b3220; --danger: #ff9a92; --danger-soft: #432829;
+    --side-bg: #151c2c; --side-text: #d3dbec; --side-muted: #8e9bb5; --side-active: #2a3960; --side-active-text: #fff; --side-hover: #1f2940; --side-border: #28334b;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0f131b; --surface: #181e29; --surface-2: #222a38; --border: #2b3445;
-  --text: #e8ecf3; --text-muted: #9aa5b8; --accent: #7a9bff; --accent-hover: #9bb4ff; --accent-soft: #1f2a48; --accent-text: #0f1524;
-  --ok: #5fcf97; --ok-soft: #14291f; --warn: #f0b45a; --warn-soft: #2d2412; --danger: #ff8b82; --danger-soft: #331a18;
-  --side-bg: #0b0f17; --side-text: #c9d2e4; --side-muted: #7f8aa3; --side-active: #1b2438; --side-active-text: #fff; --side-hover: #151c2b; --side-border: #1a2233;
+  --bg: #1a2233; --surface: #232d42; --surface-2: #2d3950; --border: #3a4863;
+  --text: #edf1f8; --text-muted: #aab5ca; --accent: #8aa8ff; --accent-hover: #a9bfff; --accent-soft: #2b3a63; --accent-text: #0f1524;
+  --ok: #6fd8a4; --ok-soft: #21392f; --warn: #f2bd6c; --warn-soft: #3b3220; --danger: #ff9a92; --danger-soft: #432829;
+  --side-bg: #151c2c; --side-text: #d3dbec; --side-muted: #8e9bb5; --side-active: #2a3960; --side-active-text: #fff; --side-hover: #1f2940; --side-border: #28334b;
 }
 :root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="light"] { color-scheme: light; }
@@ -417,3 +417,7 @@ td:not(.num) > .badge:first-child { vertical-align: -4px; }
 .usercard .uc-actions a, .usercard .uc-actions button { min-height: 38px; border: 0; border-radius: 0; background: transparent; color: var(--side-text); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); text-decoration: none; cursor: pointer; }
 .usercard .uc-actions button { border-left: 1px solid var(--side-border); }
 .usercard .uc-actions a:hover, .usercard .uc-actions button:hover { background: var(--side-hover); color: var(--accent); }
+
+/* Koyu temada açık renkli rozetlerde koyu yazı (kontrast) */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nav .badge { color: #2a0f0d; } }
+:root[data-theme="dark"] .nav .badge { color: #2a0f0d; }
