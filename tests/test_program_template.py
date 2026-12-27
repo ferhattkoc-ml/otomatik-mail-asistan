@@ -105,14 +105,14 @@ def test_klasor_listesi_bozuk_dosyayi_atlar_ve_ceker_yolunu_kapatir(tmp_path):
 def _create_tables(sql_path: Path) -> list[dict]:
     """Sahte veritabanının CREATE TABLE ifadelerinden şema çıkarır: şablonlar uydurma ad içermesin."""
     tables = []
-    for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\)[^;]*;", sql_path.read_text(encoding="utf-8"), re.S):
-        cols = [m.group(1) for line in body.split("\n") for m in [re.match(r"\s*(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|DECIMAL)", line)] if m]
-        cols += re.findall(r",\s+(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|DECIMAL)", body)
-        tables.append({"key": name, "schema": "public", "table": name, "columns": [{"name": c, "type": "x"} for c in dict.fromkeys(cols)]})
+    for schema, name, body in re.findall(r"CREATE TABLE (?:(dbo)\.)?(\w+) \((.*?)\n\)[^;]*;", sql_path.read_text(encoding="utf-8"), re.S):
+        cols = [m.group(1) for line in body.split("\n") for m in [re.match(r"\s*(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|NVARCHAR|DECIMAL|BIT)", line)] if m]
+        cols += re.findall(r",\s+(\w+)\s+(?:TEXT|NUMERIC|BOOLEAN|VARCHAR|NVARCHAR|DECIMAL|BIT)", body)
+        tables.append({"key": name, "schema": schema or "public", "table": name, "columns": [{"name": c, "type": "x"} for c in dict.fromkeys(cols)]})
     return tables
 
 
-@pytest.mark.parametrize("file, sql", [("ornek_depo.yaml", "sahte_stok_postgres"), ("ornek_depo_mysql.yaml", "sahte_stok_mysql")])
+@pytest.mark.parametrize("file, sql", [("ornek_depo.yaml", "sahte_stok_postgres"), ("ornek_depo_mysql.yaml", "sahte_stok_mysql"), ("ornek_depo_mssql.yaml", "sahte_stok_mssql")])
 def test_depodaki_ornek_sablonlar_sahte_veritabaniyla_uyumlu(file, sql):
     tables = _create_tables(ROOT / "scripts" / sql / "init" / "01-veri.sql")
     assert {t["table"] for t in tables} == {"urun", "depo_stok"}

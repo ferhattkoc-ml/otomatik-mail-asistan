@@ -1,0 +1,15 @@
+# Bağlayıcı denemesi için SAHTE SQL Server stok veritabanı (gerçek veri yok).
+#   export STOK_DB_YONETICI_PAROLA=...  STOK_DB_OKUR_PAROLA=...   # yalnız bu deneme için; SQL Server parola kuralı: en az 8 karakter, büyük+küçük harf+rakam+simge
+#   docker compose -f scripts/sahte_stok_mssql/docker-compose.yml up -d
+#   python scripts/sahte_stok_mssql/kur.py        # veritabanını ve salt okunur girişi kurar (pymssql gerekir: pip install ".[mssql]")
+# Port yalnız bu bilgisayara açılır (127.0.0.1:1434). Bağlayıcı `stok_okur` girişiyle bağlanır; yalnız SELECT yapabilir.
+# İmaj: varsayılan Azure SQL Edge (Apple Silicon'da doğal çalışır; ürün olarak kullanımdan kaldırıldı, deneme için yeterli).
+# Intel/AMD makinede gerçek SQL Server için:  export MSSQL_IMAGE=mcr.microsoft.com/mssql/server:2022-latest
+# (Apple Silicon'da bu imaj yalnız Docker Desktop'ta "Use Rosetta" açıksa çalışır; kapalıyken QEMU ile çöker.)
+services:
+  stok-db:
+    image: ${MSSQL_IMAGE:-mcr.microsoft.com/azure-sql-edge:latest}
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${STOK_DB_YONETICI_PAROLA:?STOK_DB_YONETICI_PAROLA gerekli}
+    ports: ["127.0.0.1:1434:1433"]

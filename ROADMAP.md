@@ -25,7 +25,7 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 - Örnek: sahte bir stok programı, sözleşme testi, "Kendi bağlayıcını yaz" rehberi.
 
 **1b. Panelden veritabanı bağlantısı** (Katalog sayfasında "Bağlantılar")
-- İlk sürüm PostgreSQL ve MySQL; SQL Server isteğe bağlı ek paket.
+- İlk sürüm PostgreSQL ve MySQL; SQL Server isteğe bağlı ek paket (**yapıldı 2026-12-27**: `connectors/mssql.py`, `pip install ".[mssql]"`).
 - Bağlantı bilgisi şifreli; bağlantıyı dene; tablo veya sorgu seç, 10 satır önizleme.
 - Sütun eşleme: sütun adlarından tahmin, kullanıcı düzeltir.
 - Zamanlama 1-5 dakika; değişiklik gelince önce inceleme.
@@ -39,7 +39,7 @@ Bugün zaten var: CSV adresi, REST/JSON, SQLite, dosya ve webhook bağlayıcıla
 
 **1d. Hazır program şablonları**
 - Logo, Mikro, Netsis gibi programlar için şablon. Bakımcının elinde gerçek bir stok programı yoktur; bu yüzden her şablonun açık bir doğrulama durumu vardır: `dogrulandi` (hangi gerçek şemaya karşı denendiği yazılı) ya da `dogrulanmadi` (belge veya tahminden yazıldı, panelde uyarıyla görünür, hiçbir zaman "hazır" diye sunulmaz). Topluluk gerçek programla doğrulayıp durumu yükseltir.
-- **Durum (2026-12-27):** şablon mekanizması yapıldı (`program_sablonlari/*.yaml`, `src/posta/program_template.py`, panelde "Hazır program şablonu" seçimi, testli, sahte PostgreSQL ve MySQL'e karşı tarayıcıda denendi). Depoda yalnız deneme veritabanının şablonları var. **Logo, Mikro, Netsis şablonları yazılmadı:** bu programlar SQL Server üstünde çalışır ve bağlayıcımız yalnız PostgreSQL/MySQL; ayrıca stok değerleri birleştirme (join) gerektirdiği için eşleme biçimi yetmez. Önce SQL Server bağlayıcısı ve birleştirmeli şablon biçimi gerekir.
+- **Durum (2026-12-27):** şablon mekanizması yapıldı (`program_sablonlari/*.yaml`, `src/posta/program_template.py`, panelde "Hazır program şablonu" seçimi, testli, sahte PostgreSQL ve MySQL'e karşı tarayıcıda denendi). Depoda yalnız deneme veritabanının şablonları var. **Logo, Mikro, Netsis şablonları yazılmadı:** SQL Server bağlayıcısı artık var (sahte SQL Server'a karşı denendi), ama bu programlarda stok değerleri çoğunlukla birkaç tablonun birleştirilmesiyle çıkar ve şablon biçimimiz tek tablodan eşler; gerçek şema olmadan tahminle yazılmaz. Önce birleştirmeli (join'li) şablon biçimi gerekir, sonra gerçek şemayla doğrulanarak ya da `dogrulanmadi` işaretiyle eklenir.
 - Bağlantı, bu depodaki sahte bir stok veritabanıyla (PostgreSQL, uydurma şema, Docker ile ayağa kalkar) denenir ve testlenir.
 - Cevap anında canlı sorgu bu aşamada yok; ilk sürüm senkron tabanlıdır.
 

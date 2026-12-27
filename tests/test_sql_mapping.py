@@ -102,3 +102,19 @@ def test_stok_sorgusu_uretimi():
 def test_stok_eslemesi_gecersiz(mapping):
     with pytest.raises(MappingError):
         build_stock("postgres", TABLES, mapping)
+
+
+def test_mssql_koseli_parantez_ve_unicode_sabit():
+    assert quote_identifier("mssql", "Stok]Kodu") == "[Stok]]Kodu]" and quote_literal("mssql", "O'Neil çelik") == "N'O''Neil çelik'"
+    assert quote_literal("mssql", "a\\b") == "N'a\\b'"  # ters eğik çizgi SQL Server'da özel değil
+    t = [{"key": "urun", "schema": "dbo", "table": "urun", "columns": [{"name": "Stok Kodu", "type": "nvarchar"}, {"name": "Fiyat", "type": "decimal"}]}]
+    sql = build_products("mssql", CATALOG, t, {"table": "urun", "columns": {"kod": {"column": "Stok Kodu"}, "birim_fiyat": {"column": "Fiyat"}, "para_birimi": {"value": "TL"}}})
+    assert sql == "SELECT [Stok Kodu] AS [kod], [Fiyat] AS [birim_fiyat], N'TL' AS [para_birimi] FROM [dbo].[urun] ORDER BY [Stok Kodu]"
+
+
+def test_mssql_stok_sorgusu_ve_enjeksiyon_reddi():
+    t = [{"key": "depo_stok", "schema": "dbo", "table": "depo_stok", "columns": [{"name": n, "type": "x"} for n in ("kod", "eldeki", "rezerve")]}]
+    m = {"table": "depo_stok", "code": "kod", "quantity": "eldeki", "reserved": "rezerve"}
+    assert build_stock("mssql", t, m) == "SELECT [kod], SUM(COALESCE([eldeki], 0) - COALESCE([rezerve], 0)) FROM [dbo].[depo_stok] GROUP BY [kod]"
+    with pytest.raises(MappingError):
+        build_stock("mssql", t, dict(m, code="kod]; DROP TABLE x;--"))

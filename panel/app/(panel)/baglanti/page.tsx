@@ -7,9 +7,9 @@ import {
   send, StockDisplayView, StockMapping, Suggest, TemplateResult, Unauthorized, errorText,
 } from "@/lib/api";
 
-const SQL_PROGRAMS = ["postgres", "mysql"];
+const SQL_PROGRAMS = ["postgres", "mysql", "mssql"];
 const PROGRAM_LABEL: Record<string, string> = {
-  postgres: "PostgreSQL veritabanı", mysql: "MySQL veritabanı", ornek_stok: "Örnek stok programı (deneme dosyası)",
+  postgres: "PostgreSQL veritabanı", mysql: "MySQL veritabanı", mssql: "SQL Server veritabanı", ornek_stok: "Örnek stok programı (deneme dosyası)",
 };
 const SSL_LABEL: Record<string, string> = {
   "": "Otomatik (bu bilgisayardaysa şifresiz, değilse şifreli)", require: "Şifreli bağlantı (sertifika denetlenmez)",
@@ -271,7 +271,7 @@ export default function ConnectionPage() {
               <>
                 <div className="grid2">
                   <Field id="host" label="Adres" help="Örn. 192.168.1.20 veya db.firma.local"><input id="host" value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} autoComplete="off" /></Field>
-                  <Field id="port" label="Port" help={name === "mysql" ? "Boşsa 3306" : "Boşsa 5432"}><input id="port" inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></Field>
+                  <Field id="port" label="Port" help={name === "mysql" ? "Boşsa 3306" : name === "mssql" ? "Boşsa 1433" : "Boşsa 5432"}><input id="port" inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></Field>
                   <Field id="db" label="Veritabanı adı"><input id="db" value={f.veritabani} onChange={(e) => setF({ ...f, veritabani: e.target.value })} autoComplete="off" /></Field>
                   <Field id="usr" label="Kullanıcı adı" help="Yalnız okuma (SELECT) yetkisi olan bir kullanıcı açın."><input id="usr" value={f.kullanici} onChange={(e) => setF({ ...f, kullanici: e.target.value })} autoComplete="off" /></Field>
                 </div>
@@ -280,7 +280,7 @@ export default function ConnectionPage() {
                 </Field>
                 <Field id="ssl" label="Bağlantı güvenliği" help="Veritabanı başka bir bilgisayardaysa şifreli bağlantı zorunludur.">
                   <select id="ssl" value={f.sslmode} onChange={(e) => setF({ ...f, sslmode: e.target.value })}>
-                    {Object.keys(SSL_LABEL).filter((k) => name !== "mysql" || k !== "prefer").map((k) => <option key={k} value={k}>{SSL_LABEL[k]}</option>)}
+                    {Object.keys(SSL_LABEL).filter((k) => (name !== "mysql" || k !== "prefer") && (name !== "mssql" || ["", "require", "disable"].includes(k))).map((k) => <option key={k} value={k}>{SSL_LABEL[k]}</option>)}
                   </select>
                 </Field>
                 {name === "mysql" && (f.sslmode === "verify-ca" || f.sslmode === "verify-full") && (

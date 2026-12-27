@@ -131,6 +131,19 @@ posta baglayici dene --ad mysql \
 Farklar: `sslmode` değerleri `disable | require | verify-ca | verify-full` (`prefer` yok); `verify-ca` ve `verify-full` için `ssl_ca` gerekir;
 `INTO OUTFILE/DUMPFILE` reddedilir; oturum `READ ONLY` açılır ve sorgu 30 saniyede kesilir. Denemek için `scripts/sahte_stok_mysql/`.
 
+## Hazır bağlayıcı: SQL Server
+
+`connectors/mssql.py`: Logo, Mikro, Netsis gibi programların çoğunun kullandığı Microsoft SQL Server'dan (2012 ve sonrası) okur. Kurulum: `pip install "posta-asistan[mssql]"` (Docker'da compose bunu varsayılan olarak ekler). Sürücü `pymssql`'dir; ayrıca ODBC sürücüsü kurmak gerekmez.
+
+Seçenekler PostgreSQL ve MySQL ile aynıdır (`host`, `port` varsayılan 1433, `veritabani`, `kullanici`, panelde parola, `urun_sorgusu`, `stok_sorgusu`). Farklar:
+
+- **Salt okunur oturum yoktur.** SQL Server bunu oturum düzeyinde sunmaz. Asıl güvence, veritabanında yalnız SELECT yetkili bir giriş açmanızdır (`db_datareader` rolü yeter). Bağlayıcı ek olarak sorguda `INTO`, `OPENROWSET`, `OPENQUERY`, `EXEC`, `INSERT/UPDATE/DELETE` gibi ifadeleri reddeder; ama yetkisi geniş bir kullanıcıyla bağlanmayın.
+- **Sertifika doğrulaması yoktur.** `sslmode` yalnız `disable` ya da `require` olabilir. `require` bağlantıyı şifreler ama sunucunun kimliğini doğrulamaz. Adres bu bilgisayarın dışındaysa `require` zorunludur.
+- Yalnız SQL Server girişi (kullanıcı adı + parola) desteklenir; Windows kimlik doğrulaması ve adlandırılmış örnek adı (`SUNUCU\ORNEK`) desteklenmez, örneğin portunu yazın.
+- Sihirbaz tabloları `dbo` dışındaki şemalar için `sema.tablo` adıyla listeler. Birden çok tabloyu birleştirmek gereken programlarda (örn. stok miktarı ayrı bir bakiye tablosunda, ürün kodu başka tabloda) sorguyu elle yazın.
+
+Denendiği ortam: bu depodaki sahte veritabanı (`scripts/sahte_stok_mssql`, Azure SQL Edge). Gerçek bir SQL Server sürümü ve Logo/Mikro/Netsis veritabanı denenmedi.
+
 ## Panelde: Ürün bilgisi → Stok programı
 
 Yönetici panelinde **Stok programı** sayfası şu adımları yürütür: bağlan → alanları eşle → önizle → zamanla ve kaydet. Kayıttan sonra aynı sayfada son çekimin durumu görünür; "Stoğu şimdi çek" ve "Ürünleri şimdi çek" düğmeleri vardır. Ürün güncellemeleri yine **Katalog** sayfasında onayınıza düşer ("onaysız uygula" seçilmedikçe).

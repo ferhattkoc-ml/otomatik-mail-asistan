@@ -1,0 +1,24 @@
+# Bu depodaki sahte stok veritabanının (scripts/sahte_stok_mssql) şeması.
+# Gerçek bir program değildir; şablon mekanizmasını denemek ve yeni şablon yazanlara örnek olmak içindir.
+id: ornek_depo_mssql
+ad: Örnek depo programı (deneme veritabanı, SQL Server)
+veritabani: mssql
+durum: dogrulandi
+aciklama: Bu depodaki sahte stok veritabanı. Gerçek bir stok programı değildir.
+dogrulama: Sahte SQL Server (Azure SQL Edge) veritabanına karşı bağlanıp önizlenerek denendi (scripts/sahte_stok_mssql).
+urunler:
+  tablo: urun
+  sema: dbo
+  sutunlar:
+    kod: kod
+    tur: tur
+    cap_mm: cap_mm
+    boy_mm: boy_mm
+    malzeme: malzeme
+    birim_fiyat: fiyat
+stok:
+  tablo: depo_stok
+  sema: dbo
+  kod: kod
+  miktar: eldeki
+  rezerve: rezerve

@@ -76,6 +76,8 @@ def guess_stock(tables: Sequence[Mapping[str, object]]) -> dict[str, object] | N
 def quote_identifier(dialect: str, name: str) -> str:
     if dialect == "mysql":
         return "`" + name.replace("`", "``") + "`"
+    if dialect == "mssql":
+        return "[" + name.replace("]", "]]") + "]"
     return '"' + name.replace('"', '""') + '"'
 
 
@@ -83,6 +85,8 @@ def quote_literal(dialect: str, value: str) -> str:
     if len(value) > MAX_CONST or any(ord(c) < 32 for c in value) or ";" in value:
         raise MappingError("sabit değer çok uzun, noktalı virgül veya geçersiz karakter içeriyor")
     text = value.replace("'", "''")
+    if dialect == "mssql":
+        return "N'" + text + "'"  # N: Türkçe karakterler SQL Server'da bozulmasın
     return "'" + (text.replace("\\", "\\\\") if dialect == "mysql" else text) + "'"
 
 

@@ -19,7 +19,7 @@ import yaml
 
 log = logging.getLogger("posta.program_template")
 
-DIALECTS = ("postgres", "mysql")
+DIALECTS = ("postgres", "mysql", "mssql")
 STATUSES = ("dogrulandi", "dogrulanmadi")
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 MAX_FILE_BYTES = 64 * 1024
