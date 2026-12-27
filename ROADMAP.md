@@ -131,7 +131,7 @@ Durum (2026-12-27): ertelendi, acelesi yok; diğer aşamalar bittikten sonra yap
 
 Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan sonra yazılır; böylece README yeni özelliği bir kez anlatır. Amaç: depo, kendini ilk kez gören biri için anlaşılır ve dürüst olsun.
 
-- [ ] Yayımlamadan önce `LICENSE` içindeki iki yer tutucu (telif hakkı sahibi adı, izin için iletişim) doldurulur; lisans metni bir avukata gösterilir. README'de "açık kaynak" denmez.
+- [ ] `LICENSE` içindeki telif sahibi adı ve iletişim adresi dolduruldu; yayımlamadan önce bu adres hâlâ doğru mu bakılır ve lisans metni bir avukata gösterilir. README'de "açık kaynak" denmez.
 - [ ] README yeniden yazılır: ne olduğu ilk ekranda, ekran görüntüleri, 60 saniyelik demo, mimari şeması, sınırlar. (Mevcut sürümde neyin zayıf olduğu bakımcıdan öğrenilecek.)
 - [ ] README'de ek okuma anlatılır: `pip install "posta-asistan[ek]"`, taranmış ek için Tesseract kurulumu (macOS: `brew install tesseract tesseract-lang`), hep-ya-da-hiç ilkesi, ekten okunan kalemin hep taslağa düşmesi, OCR'ın yalnız katalog koduyla sipariş okuması, bulanık görselin devredilmesi, gerçek fotoğrafla denenmediği (açık sınır), model çağrısı olmadığı, ek içeriğinin mail metniyle aynı sürede saklandığı.
 - [ ] `docs/PROFIL.md`: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
