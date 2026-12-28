@@ -10,3 +10,7 @@ node_modules/
 
 # Özel belgeler: depoda yer almaz, istek üzerine paylaşılır
 /_ozel-belgeler/
+
+# derleme çıktıları
+*.egg-info/
+*.tsbuildinfo
