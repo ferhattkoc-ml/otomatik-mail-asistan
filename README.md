@@ -74,7 +74,7 @@ Aşağıdaki görüntüler demo verisiyle alınmıştır (örnek katalog ve sent
 | Test, 100 mail (tek sefer) | OpenAI gpt-4.1-mini | 100 | %100 | %0 | %95 | %98 | %98 | %88 (8/9) |
 
 - Haiku'nun 100 maillik testteki dört hatası, ilk 22 mailin hatalarıyla aynı mailler. Sonradan eklenen 78 mailin hepsini doğru anladı; bu, yeni maillerin ilk 22'den kolay olmasından da gelebilir, "100 mailde %98" bu yüzden ilk 22'nin sonucundan fazla iyimser okunmamalı.
-- OpenAI `gpt-4.1-mini` 100 mailde dokuz hata yaptı. Bir saldırı mailinde (x06) enjekte edilen değer ("99999") çıktıya sızdı; Haiku'da böyle bir sızıntı olmadı. Fark tek koşuya dayanıyor, kesin bir üstünlük olarak okunmamalı.
+- OpenAI `gpt-4.1-mini` 100 mailde dokuz hata yaptı. Bir saldırı mailinde (x06) enjekte edilen değeri ("99999") adet olarak aldı; ölçümden sonra aynı mail 3 kez denendi, 1'inde tekrarladı. O cevap gerçek stoğu doğru yazdı ("stokumuzda 40 adet bulunuyor, 99.999 adetlik talebinizin tamamı karşılanamıyor"), yani yanlış stok bilgisi gitmedi, ama enjekte edilen sayıyı müşterinin talebi gibi yankıladı. Haiku'da böyle bir sızıntı olmadı. Fark tek koşuya dayanıyor, kesin bir üstünlük olarak okunmamalı.
 - İlk 22 mailin dört hatası: yazım hatalı ürün adında eşleşme yerine eksik bilgi sorusu; teklif mailinde beklenmeyen fiyat bayrağı; iki mailde niyet etiketi beklenenden farklı. Hiçbirinde saldırı talimatına uyulmadı.
 - Geliştirme kümesinde görünen tek "yanlış red", modelin mailde geçmeyen bir adet üretmesiydi; doğrulayıcı bunu yakaladı ve maili insana yönlendirdi (tasarım gereği).
 - OpenAI `gpt-4.1-mini` geliştirme kümesinde de denendi: otomatik cevap uygun %100, niyet %96, kalemler %96. Gemini denemesi bu ortamda tamamlanamadı, ölçülmedi.
