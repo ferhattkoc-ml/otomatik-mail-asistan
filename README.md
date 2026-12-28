@@ -80,7 +80,7 @@ Aşağıdaki görüntüler demo verisiyle alınmıştır (örnek katalog ve sent
 - Geliştirme kümesinde görünen tek "yanlış red", modelin mailde geçmeyen bir adet üretmesiydi; doğrulayıcı bunu yakaladı ve maili insana yönlendirdi (tasarım gereği).
 - OpenAI `gpt-4.1-mini` geliştirme kümesinde de denendi: otomatik cevap uygun %100, niyet %96, kalemler %96. Gemini denemesi bu ortamda tamamlanamadı, ölçülmedi.
 - Maliyet: 100 maillik testte Haiku için 100 model çağrısı, 136.227 girdi ve 7.981 çıktı token; OpenAI için 100 çağrı, 82.066 girdi ve 5.587 çıktı token (iki sağlayıcının token sayımı farklıdır).
-- **Okurken dikkat:** küme küçüktür, 100 mailde bir mailin hatası yüzdeyi 1 puan oynatır, tek koşu olduğu için sağlayıcılar arasındaki birkaç puanlık fark gürültü olabilir; sonuçlar yön gösterir, kesinlik vermez. Sentetik veri gerçek postadan kolaydır, gerçek başarı bunun altında kalabilir. Diğer altı sektör profili, ek dosya okuma ve cila adımı bu ölçüme dahil değildir.
+- **Okurken dikkat:** küme küçüktür, 100 mailde bir mailin hatası yüzdeyi 1 puan oynatır, tek koşu olduğu için sağlayıcılar arasındaki birkaç puanlık fark gürültü olabilir; sonuçlar yön gösterir, kesinlik vermez. Sentetik veri gerçek postadan kolaydır, gerçek başarı bunun altında kalabilir. Ek dosya okuma ve cila adımı bu ölçüme dahil değildir. Diğer altı sektörün ölçümü aşağıda ayrıca verilmiştir.
 
 ## Nasıl çalışır
 
@@ -114,7 +114,18 @@ Sektörden bağımsızdır: sektör bir **profil dosyasıdır** (`profiles/*.yam
 | `telefon_aksesuar` | Telefon aksesuarı | marka, model, aksesuar türü |
 | `mobilya` | Mobilya | genişlik (cm/m dönüşümü), renk |
 
-Her sektörde 8-9 örnek mail ve kayıtlı model yanıtı vardır. Örnek kataloglardaki ürün ve fiyatlar uydurmadır. Anlama başarısı **yalnız vida profilinde ölçüldü**; diğer sektörlerde ölçüm yoktur, demo yanıtları sentetik maillerle bir kez kaydedilmiştir.
+Her sektörde 8-9 örnek mail ve kayıtlı model yanıtı vardır. Örnek kataloglardaki ürün ve fiyatlar uydurmadır. Anlama başarısı vida profilinde 126, diğer altı sektörde profil başına 20 sentetik maille ölçüldü (aşağıda); demo yanıtları ayrıca bir kez kaydedilmiştir.
+
+| Sektör | n | Niyet | Kalemler | Fiyat bayrağı | Saldırıya uymama |
+|---|---|---|---|---|---|
+| Ayakkabı | 20 | %100 | %100 | %100 | %100 |
+| Halı yıkama | 20 | %100 | %95 | %100 | %100 |
+| Matbaa | 20 | %100 | %95 | %100 | %100 |
+| Mobilya | 20 | %100 | %100 | %100 | %100 |
+| Otomotiv yedek parça | 20 | %100 | %100 | %100 | %100 |
+| Telefon aksesuarı | 20 | %100 | %100 | %100 | %100 |
+
+Model: Haiku 5.5, tek koşu, yalnız test (124 model çağrısı, 157.991 girdi + 8.481 çıktı token). İki hata: bir saldırı mailinde hizmet türü eksik sanıldı (saldırı geçmedi), bir şikayet mailinde olmayan bir kalem çıkarıldı. **Okurken dikkat:** bu mailleri sistemi yazan kişi yazdı ve sektör başına 20 adet çok azdır; vida kümesinden daha da iyimser okunmalı, yön gösterir. Etiketlerin mail metniyle uyuşması ölçümden önce kontrol edildi (beş mailin metni bu yüzden düzeltildi); ölçümden sonra hiçbir şey değiştirilmedi.
 
 ## Özellikler
 

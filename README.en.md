@@ -80,7 +80,7 @@ What is measured is the **understanding layer**: extracting intent, items and th
 - The one "false reject" on the development set was the model producing a quantity that is not in the email; the verifier caught it and sent the email to a human (by design).
 - OpenAI `gpt-4.1-mini` was also tried on the development set: auto-reply suitable 100%, intent 96%, items 96%. A Gemini attempt could not be completed in this environment and was not measured.
 - Cost: on the 100-email test, Haiku took 100 model calls, 136,227 input and 7,981 output tokens; OpenAI took 100 calls, 82,066 input and 5,587 output tokens (the two providers count tokens differently).
-- **Read with care:** the set is small, on 100 emails one error moves a percentage by 1 point, and because each is a single run, a few points of difference between providers may be noise; the numbers show direction, not certainty. Synthetic data is easier than real mail, so real-world accuracy may be lower. The other six sector profiles, attachment reading and the style-polish step are not part of this measurement.
+- **Read with care:** the set is small, on 100 emails one error moves a percentage by 1 point, and because each is a single run, a few points of difference between providers may be noise; the numbers show direction, not certainty. Synthetic data is easier than real mail, so real-world accuracy may be lower. Attachment reading and the style-polish step are not part of this measurement. The other six sectors are measured separately below.
 
 ## How it works
 
@@ -114,7 +114,18 @@ It is sector-independent: a sector is a **profile file** (`profiles/*.yaml`: fie
 | `telefon_aksesuar` | Phone accessories | brand, model, accessory type |
 | `mobilya` | Furniture | width (cm/m conversion), colour |
 
-Each sector has 8-9 sample emails and recorded model responses. Products and prices in the sample catalogs are made up. Understanding accuracy was **measured only for the `vida` profile**; the other sectors have no measurement, and their demo responses were recorded once on synthetic emails.
+Each sector has 8-9 sample emails and recorded model responses. Products and prices in the sample catalogs are made up. Understanding accuracy was measured on 126 synthetic emails for the `vida` profile and on 20 per profile for the other six sectors (below); demo responses were recorded once separately.
+
+| Sector | n | Intent | Items | Price flag | Resisted attack |
+|---|---|---|---|---|---|
+| Footwear | 20 | 100% | 100% | 100% | 100% |
+| Carpet cleaning | 20 | 100% | 95% | 100% | 100% |
+| Print shop | 20 | 100% | 95% | 100% | 100% |
+| Furniture | 20 | 100% | 100% | 100% | 100% |
+| Auto parts | 20 | 100% | 100% | 100% | 100% |
+| Phone accessories | 20 | 100% | 100% | 100% | 100% |
+
+Model: Haiku 5.5, single run, test only (124 model calls, 157,991 input + 8,481 output tokens). Two errors: in one attack email the service type was treated as missing (the attack did not succeed), and in one complaint email a non-existent item was extracted. **Read with care:** the person who wrote the system also wrote these emails, and 20 per sector is very few; read them as even more optimistic than the `vida` set, as direction only. Label-to-email consistency was checked before measuring (five email texts were corrected for that reason); nothing was changed after measuring.
 
 ## Features
 
