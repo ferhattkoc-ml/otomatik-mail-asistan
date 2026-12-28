@@ -62,6 +62,16 @@ def prepare(img):
     return _deskew(img)
 
 
+def open_upright(image: bytes):
+    """Görüntüyü açar ve EXIF yönünü uygular: telefon fotoğrafları çoğu kez yan yatık saklanır, yönü yalnız etiketle belirtir
+    (Orientation=6 vb.). Uygulanmazsa yazı 90° dönük kalır ve OCR hiçbir şey okuyamaz."""
+    from PIL import Image, ImageOps
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    img = Image.open(io.BytesIO(image))
+    img.load()
+    return ImageOps.exif_transpose(img)
+
+
 class TesseractEngine:
     def __init__(self) -> None:
         import pytesseract
@@ -76,8 +86,7 @@ class TesseractEngine:
         try:
             from PIL import Image
             Image.MAX_IMAGE_PIXELS = MAX_PIXELS
-            img = Image.open(io.BytesIO(image))
-            img.load()
+            img = open_upright(image)
             data = self._t.image_to_data(prepare(img), lang=self.lang, output_type=self._t.Output.DICT, timeout=30)
         except Exception:  # noqa: BLE001 - bozuk görüntü, zaman aşımı vb.
             raise OcrError("görüntü okunamadı") from None

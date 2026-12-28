@@ -372,3 +372,14 @@ def test_gercek_tesseract_egri_siparisi_okur(profile, catalog):
     img.rotate(3, fillcolor=255).save(buf, "PNG")
     r = read_attachments(email_with(att("e.png", buf.getvalue())), profile, catalog, o.default_engine())
     assert r.ok and [i["adet"] for i in r.items] == ["500", "20"]
+
+
+def test_ocr_telefon_fotografinin_exif_yonunu_uygular():
+    from PIL import Image
+    from posta.ocr import open_upright
+    img = Image.new("RGB", (40, 20), "white")
+    exif = img.getexif()
+    exif[274] = 6                      # Orientation=6: 90° saat yönünde döndürülerek gösterilir
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", exif=exif)
+    assert open_upright(buf.getvalue()).size == (20, 40)
