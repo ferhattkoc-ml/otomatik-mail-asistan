@@ -149,8 +149,8 @@ Sıra: Aşama 1 (stok bağlantısı) önce biter, README ve ilk sürüm ondan so
 - [ ] README'de ek okuma anlatılır: `pip install "posta-asistan[ek]"`, taranmış ek için Tesseract kurulumu (macOS: `brew install tesseract tesseract-lang`), hep-ya-da-hiç ilkesi, ekten okunan kalemin hep taslağa düşmesi, OCR'ın yalnız katalog koduyla sipariş okuması, bulanık görselin devredilmesi, gerçek fotoğrafla denenmediği (açık sınır), model çağrısı olmadığı, ek içeriğinin mail metniyle aynı sürede saklandığı.
 - [ ] özel belge PROFIL: yeni sektör profili yazma rehberi, `posta profil-kontrol <dosya>` komutu (alan, birim ve sözlük hatalarını gösterir).
 - [x] `docker compose up` sıfırdan denenir, özel belge KURULUM buna göre düzeltilir.
-- [ ] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi).
-- [ ] Yeni sektörlerin (ayakkabı, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır.
+- [x] Gerçek posta kutusu denemesinin bulguları belgelenir (ne çalıştı, ne devredildi). Bulgular: 2026-12-25, Gmail, 16 haneli uygulama parolasıyla (OAuth değil), kendi hesabımızdan gönderilen test mailleri alındı; bir şikayet/sipariş sorusuna otomatik cevap yaklaşık 4 dakika sonra gitti (ekran görüntüsüyle doğrulandı). Tek hesap ve birkaç test maili; kaç mailin işlendiği ve hangilerinin devredildiği o gün kaydedilmedi, o yüzden bu madde "çalıştı" der, oran vermez. Microsoft 365 ve OAuth ile Gmail gerçek hesapla denenmedi.
+- [x] Yeni sektörlerin (ayakkabı, halı yıkama, matbaa, telefon aksesuarı, mobilya, otomotiv) anlama ölçümü yapılır ya da README'de "ölçülmedi" kalır. Yapıldı (2026-12-28): profil başına 20 sentetik mail, Haiku 5.5, tek koşu; sonuç README'de.
 - [ ] Sürüm etiketi `v0.1.0` (Aşama 1 ve bu aşamanın maddeleri bitince).
 
 **Bitti:** temiz bir makinede README'deki komutlarla demo çalışır; CI yeşil; sınırlar bölümü gerçek durumu söyler.
