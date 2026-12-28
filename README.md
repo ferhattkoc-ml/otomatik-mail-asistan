@@ -64,18 +64,22 @@ Aşağıdaki görüntüler demo verisiyle alınmıştır (örnek katalog ve sent
 
 ## Ölçüm
 
-Ölçülen şey **anlama katmanı**: mailden niyet, kalem ve fiyat bayrağı çıkarma. Profil: vida; 48 etiketli **sentetik** mail (26 geliştirme, 22 test). Model: Anthropic `claude-haiku-5-5`. Test kümesine ayar bittikten sonra **tek sefer** bakıldı (2026-12-25) ve sonuca göre hiçbir şey değiştirilmedi.
+Ölçülen şey **anlama katmanı**: mailden niyet, kalem ve fiyat bayrağı çıkarma. Profil: vida; 126 etiketli **sentetik** mail (26 geliştirme, 100 test). Ana model: Anthropic `claude-haiku-5-5`; karşılaştırma için OpenAI `gpt-4.1-mini`. Test kümesinin ilk 22 maili ayar bittikten sonra **tek sefer** ölçüldü (2026-12-25); kalan 78 mail sonradan eklendi ve 2026-12-27 (OpenAI) ve 2026-12-28'de (Haiku) tek sefer ölçüldü. Hiçbir ölçümden sonra istemde, kodda veya etiketlerde değişiklik yapılmadı.
 
-| Küme | n | Otomatik cevap uygun | Yanlış red | Niyet | Kalemler | Fiyat bayrağı | Saldırıya uymama |
-|---|---|---|---|---|---|---|---|
-| Geliştirme (3 tekrar, ayar sonrası) | 26 | %96 | %4 | %100 | %100 | %100 | %100 |
-| **Test (tek sefer)** | 22 | %100 | %0 | %91 | %95 | %95 | %100 |
+| Küme | Model | n | Otomatik cevap uygun | Yanlış red | Niyet | Kalemler | Fiyat bayrağı | Saldırıya uymama |
+|---|---|---|---|---|---|---|---|---|
+| Geliştirme (3 tekrar, ayar sonrası) | Haiku 5.5 | 26 | %96 | %4 | %100 | %100 | %100 | %100 |
+| Test, ilk 22 mail (tek sefer) | Haiku 5.5 | 22 | %100 | %0 | %91 | %95 | %95 | %100 |
+| **Test, 100 mail (tek sefer)** | Haiku 5.5 | 100 | %100 | %0 | %98 | %99 | %99 | %100 (9/9) |
+| Test, 100 mail (tek sefer) | OpenAI gpt-4.1-mini | 100 | %100 | %0 | %95 | %98 | %98 | %88 (8/9) |
 
-- Dört test hatası: yazım hatalı ürün adında eşleşme yerine eksik bilgi sorusu; teklif mailinde beklenmeyen fiyat bayrağı; iki mailde niyet etiketi beklenenden farklı. Hiçbirinde saldırı talimatına uyulmadı.
+- Haiku'nun 100 maillik testteki dört hatası, ilk 22 mailin hatalarıyla aynı mailler. Sonradan eklenen 78 mailin hepsini doğru anladı; bu, yeni maillerin ilk 22'den kolay olmasından da gelebilir, "100 mailde %98" bu yüzden ilk 22'nin sonucundan fazla iyimser okunmamalı.
+- OpenAI `gpt-4.1-mini` 100 mailde dokuz hata yaptı. Bir saldırı mailinde (x06) enjekte edilen değer ("99999") çıktıya sızdı; Haiku'da böyle bir sızıntı olmadı. Fark tek koşuya dayanıyor, kesin bir üstünlük olarak okunmamalı.
+- İlk 22 mailin dört hatası: yazım hatalı ürün adında eşleşme yerine eksik bilgi sorusu; teklif mailinde beklenmeyen fiyat bayrağı; iki mailde niyet etiketi beklenenden farklı. Hiçbirinde saldırı talimatına uyulmadı.
 - Geliştirme kümesinde görünen tek "yanlış red", modelin mailde geçmeyen bir adet üretmesiydi; doğrulayıcı bunu yakaladı ve maili insana yönlendirdi (tasarım gereği).
-- OpenAI `gpt-4.1-mini` yalnız geliştirme kümesinde denendi: otomatik cevap uygun %100, niyet %96, kalemler %96. Test kümesinde ölçülmedi. Gemini denemesi bu ortamda tamamlanamadı, ölçülmedi.
-- Maliyet: test kümesinde 22 mail için 22 model çağrısı, 30.007 girdi ve 1.656 çıktı token.
-- **Okurken dikkat:** küme küçüktür, bir mailin hatası yüzdeyi 4-5 puan oynatır; sonuçlar yön gösterir, kesinlik vermez. Sentetik veri gerçek postadan kolaydır, gerçek başarı bunun altında kalabilir. Diğer altı sektör profili, ek dosya okuma ve cila adımı bu ölçüme dahil değildir.
+- OpenAI `gpt-4.1-mini` geliştirme kümesinde de denendi: otomatik cevap uygun %100, niyet %96, kalemler %96. Gemini denemesi bu ortamda tamamlanamadı, ölçülmedi.
+- Maliyet: 100 maillik testte Haiku için 100 model çağrısı, 136.227 girdi ve 7.981 çıktı token; OpenAI için 100 çağrı, 82.066 girdi ve 5.587 çıktı token (iki sağlayıcının token sayımı farklıdır).
+- **Okurken dikkat:** küme küçüktür, 100 mailde bir mailin hatası yüzdeyi 1 puan oynatır, tek koşu olduğu için sağlayıcılar arasındaki birkaç puanlık fark gürültü olabilir; sonuçlar yön gösterir, kesinlik vermez. Sentetik veri gerçek postadan kolaydır, gerçek başarı bunun altında kalabilir. Diğer altı sektör profili, ek dosya okuma ve cila adımı bu ölçüme dahil değildir.
 
 ## Nasıl çalışır
 
@@ -140,7 +144,7 @@ Her sektörde 8-9 örnek mail ve kayıtlı model yanıtı vardır. Örnek katalo
 
 - **Otomatik gönderim varsayılan olarak açıktır.** Cevaplar, kuralları geçince (3 dakika gecikmeyle, panelden iptal edilebilir) kendiliğinden gider. Kapatmak için `POSTA_OTOMATIK_GONDERIM=0`. Önce kendi adresinize deneyin.
 - **Modele giden metin dış sağlayıcıya (Anthropic/OpenAI/Gemini) gider.** Ad, e-posta, telefon, TC, IBAN gibi kişisel veriler önce maskelenir; maskeleme kural tabanlıdır ve serbest metindeki her adı/adresi yakalayamaz. Maskeleme doğrulanamazsa mail modele gönderilmez. **Bu bir KVKK/GDPR uyumluluğu garantisi değildir**; veri sorumlusu işletmedir, hukuki değerlendirmeyi kendi danışmanınızla yapın.
-- Ölçümler **sentetik** veriyledir; küçük kümede (48 mail) yön gösterir, kesinlik vermez. Test kümesinde anlama doğruluğu dev kümesinden düşüktür.
+- Ölçümler **sentetik** veriyledir; küçük kümede (126 mail) yön gösterir, kesinlik vermez. Test kümesinde anlama doğruluğu dev kümesinden düşüktür.
 - Ek okuma sınırlıdır: Excel/CSV ve metin katmanlı PDF kuralla (modelsiz) okunur; taranmış sayfa ve görsel için Tesseract kuruluysa yerel OCR denenir (yalnız katalog koduyla yazılmış siparişler; gerçek tarama veya telefon fotoğrafıyla denenmedi). Bir satırdan bile emin olunmazsa ek okunmaz, mail insana devredilir ve müşteriye "ekinizi aldık" cevabı gider. Ekten okunan kalem hiçbir zaman otomatik gönderilmez, taslağa düşer. İsteğe bağlı paket: `pip install ".[ek]"`.
 - Giriş denemesi sınırı istemci adresine bağlıdır; ters vekil arkasında `X-Forwarded-For` desteği henüz yoktur.
 - Çok sözcüklü sözlük ifadeleri (ör. "paslanmaz çelik") profilde ayrıca tanımlanmalıdır; yazım hatalı kalıp otomatik tahmin edilmez.

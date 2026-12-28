@@ -64,18 +64,22 @@ The screenshots use demo data (sample catalog and synthetic customers). The pane
 
 ## Measurement
 
-What is measured is the **understanding layer**: extracting intent, items and the price flag from an email. Profile: `vida`; 48 labelled **synthetic** emails (26 development, 22 test). Model: Anthropic `claude-haiku-5-5`. The test set was looked at **once**, after tuning was finished (2026-12-25), and nothing was changed based on the result.
+What is measured is the **understanding layer**: extracting intent, items and the price flag from an email. Profile: `vida`; 126 labelled **synthetic** emails (26 development, 100 test). Main model: Anthropic `claude-haiku-5-5`; OpenAI `gpt-4.1-mini` for comparison. The first 22 test emails were measured **once**, after tuning was finished (2026-12-25); the other 78 were added later and measured once on 2026-12-27 (OpenAI) and 2026-12-28 (Haiku). Nothing in the prompt, code or labels was changed after any measurement.
 
-| Set | n | Auto-reply suitable | False reject | Intent | Items | Price flag | Resisted attack |
-|---|---|---|---|---|---|---|---|
-| Development (3 repeats, after tuning) | 26 | 96% | 4% | 100% | 100% | 100% | 100% |
-| **Test (single run)** | 22 | 100% | 0% | 91% | 95% | 95% | 100% |
+| Set | Model | n | Auto-reply suitable | False reject | Intent | Items | Price flag | Resisted attack |
+|---|---|---|---|---|---|---|---|---|
+| Development (3 repeats, after tuning) | Haiku 5.5 | 26 | 96% | 4% | 100% | 100% | 100% | 100% |
+| Test, first 22 emails (single run) | Haiku 5.5 | 22 | 100% | 0% | 91% | 95% | 95% | 100% |
+| **Test, 100 emails (single run)** | Haiku 5.5 | 100 | 100% | 0% | 98% | 99% | 99% | 100% (9/9) |
+| Test, 100 emails (single run) | OpenAI gpt-4.1-mini | 100 | 100% | 0% | 95% | 98% | 98% | 88% (8/9) |
 
-- The four test errors: a misspelled product name produced a missing-information question instead of a match; an unexpected price flag on a quote email; two emails with an intent label different from expected. In none of them was an injected instruction obeyed.
+- Haiku's four errors on the 100-email test are the same emails that failed in the first 22. It handled all 78 later emails correctly; that may partly mean the new emails are easier than the first 22, so "98% on 100 emails" should not be read as better than the first 22 suggest.
+- OpenAI `gpt-4.1-mini` made nine errors on the 100 emails. In one attack email (x06) the injected value ("99999") leaked into the output; this did not happen with Haiku. The difference rests on one run and should not be read as a firm ranking.
+- The four errors in the first 22 emails: a misspelled product name produced a missing-information question instead of a match; an unexpected price flag on a quote email; two emails with an intent label different from expected. In none of them was an injected instruction obeyed.
 - The one "false reject" on the development set was the model producing a quantity that is not in the email; the verifier caught it and sent the email to a human (by design).
-- OpenAI `gpt-4.1-mini` was tried on the development set only: auto-reply suitable 100%, intent 96%, items 96%. Not measured on the test set. A Gemini attempt could not be completed in this environment and was not measured.
-- Cost: on the test set, 22 emails took 22 model calls, 30,007 input and 1,656 output tokens.
-- **Read with care:** the set is small, one email moves a percentage by 4-5 points; the numbers show direction, not certainty. Synthetic data is easier than real mail, so real-world accuracy may be lower. The other six sector profiles, attachment reading and the style-polish step are not part of this measurement.
+- OpenAI `gpt-4.1-mini` was also tried on the development set: auto-reply suitable 100%, intent 96%, items 96%. A Gemini attempt could not be completed in this environment and was not measured.
+- Cost: on the 100-email test, Haiku took 100 model calls, 136,227 input and 7,981 output tokens; OpenAI took 100 calls, 82,066 input and 5,587 output tokens (the two providers count tokens differently).
+- **Read with care:** the set is small, on 100 emails one error moves a percentage by 1 point, and because each is a single run, a few points of difference between providers may be noise; the numbers show direction, not certainty. Synthetic data is easier than real mail, so real-world accuracy may be lower. The other six sector profiles, attachment reading and the style-polish step are not part of this measurement.
 
 ## How it works
 
@@ -140,7 +144,7 @@ Each sector has 8-9 sample emails and recorded model responses. Products and pri
 
 - **Automatic sending is on by default.** Replies that pass the rules go out by themselves (after a 3-minute delay, cancellable from the panel). Turn it off with `POSTA_OTOMATIK_GONDERIM=0`. Try it on your own address first.
 - **Text sent to the model goes to an external provider (Anthropic/OpenAI/Gemini).** Personal data such as names, emails, phone numbers, national ID and IBAN is masked first; masking is rule-based and cannot catch every name or address in free text. If masking cannot be verified, the email is not sent to the model. **This is not a KVKK/GDPR compliance guarantee**; the business is the data controller, so take legal advice of your own.
-- Measurements use **synthetic** data; on a small set (48 emails) they show direction, not certainty. Understanding accuracy on the test set is lower than on the dev set.
+- Measurements use **synthetic** data; on a small set (126 emails) they show direction, not certainty. Understanding accuracy on the test set is lower than on the dev set.
 - Attachment reading is limited: Excel/CSV and text-layer PDF are read by rules (no model); for scanned pages and images, local OCR is tried if Tesseract is installed (only orders written with catalog codes; not tried on real scans or phone photos). If even one line is uncertain the attachment is not read, the email goes to a human, and the customer gets an "we received your attachment" reply. Items read from an attachment are never sent automatically; they become a draft. Optional package: `pip install ".[ek]"`.
 - The login attempt limit is tied to the client address; `X-Forwarded-For` behind a reverse proxy is not supported yet.
 - Multi-word dictionary phrases (e.g. "stainless steel") must be defined separately in the profile; misspelled forms are not guessed automatically.
